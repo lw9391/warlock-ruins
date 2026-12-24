@@ -28,6 +28,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run check
       # What is published is the same build that was just tested.
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
