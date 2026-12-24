@@ -1,0 +1,47 @@
+# Three warlocks to compare
+
+The owner picks the look of the main character by playing the same scene with three bodies. Only the
+body differs: skeleton, movement, light and staff are shared, so that nothing else sways the choice.
+
+| Name | Body | Clothes | Built by |
+|---|---|---|---|
+| `own` | Sculpted by code | Ours | `own/` |
+| `makehuman` | MakeHuman (CC0), through MPFB | Ours | `makehuman/` |
+| `quaternius` | Quaternius, Universal Base Characters | Quaternius, Modular Character Outfits | `quaternius/` |
+
+`?hero=<name>` in the address shows one; without it the game is as before. The target look is that of
+**Gothic 3**: human proportions, plain shapes, and textures that carry skin, dirt and folds.
+
+## What every body must keep to
+
+| | |
+|---|---|
+| File | `public/assets/characters/heroes/<name>.glb`, at most 3 MB |
+| Size | 1.7 to 2.1 m with the hood, feet at height 0, facing -Y in Blender, which is +Z in the file |
+| Skeleton | Exactly the bones of `skeleton.json`, same resting pose. Mould the body to the skeleton, never the other way round |
+| Mesh | One skinned mesh with one material, at most 12,000 triangles, at most 4 bones for each vertex |
+| Textures | One colour and one normal picture, each at most 1024 × 1024. No roughness, metal or other maps |
+| Colours | ART_DIRECTION, section 1: robe `#2B2F5A`, trim `#E8DCC0`, worn and dirty. No red and no jade |
+| Staff | Not in the body. It is shared, and hangs from the bone `weapon_r` |
+| Clips | None. `motion.glb` holds the skeleton and every clip |
+
+The bones `robe_*` hang from the hips, two in a row at six places around the legs. Skirts of the robe
+are bound to them, and code swings them. Trousers and boots under the robe follow the legs.
+
+`common.py` loads the skeleton, exports, checks all of the above and takes pictures. `tests/heroes.test.ts`
+checks the finished files again.
+
+## Who changes what
+
+Each body's builder touches only its own folder here and its own `.glb`. Everything else, this file,
+`common.py` and `skeleton.json` included, changes only by agreement, because all of them depend on it.
+
+## Running
+
+The builders are Python scripts for Blender as a module (`pip install bpy==5.3.1`, Python 3.13). They
+are run by hand and are no part of `npm run check` or of the game:
+
+    python tools/assets/heroes/own/build.py
+
+The skeleton comes from MakeHuman's `game_engine` rig: `make_skeleton.py`, which needs MPFB installed
+as a Blender extension. `BODY` in `common.py` holds the proportions it was made with.

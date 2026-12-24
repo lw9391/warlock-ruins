@@ -17,6 +17,20 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 | [x] | 0.7 Milestone review | Must-fix list empty. Focus: the loop, key presses never lost or doubled, folder boundaries |
 | [ ] | 0.8 (owner) Open the stress scene on your computer and report the numbers | **Gate:** 60 fps at 1080p, or the budgets are lowered |
 
+## Trial: three warlocks
+
+The first warlock looks like a puppet, and the owner wants people. Before M1 goes further, three bodies are compared in the same scene, with the same movement. The rules they share are in [tools/assets/heroes/README.md](../tools/assets/heroes/README.md).
+
+| Done | Task | Accepted when |
+|---|---|---|
+| [x] | T.1 Shared skeleton, limits, export and checks | A body bends on the skeleton without breaking; a body over the limits is refused |
+| [ ] | T.2 Movement on the shared skeleton: idle, walk, run, sprint, roll, cast while running, swinging robe; `?hero=` | Feet do not slide in screenshots at each speed; casting does not stop the legs (test) |
+| [ ] | T.3 `own`: body, face and robe sculpted by code | Meets the shared rules; looked at in the scene |
+| [ ] | T.4 `makehuman`: MakeHuman's body, our robe | As above |
+| [ ] | T.5 `quaternius`: ready-made body and clothes. Needs the packs from the owner | As above, and the licence read from the files |
+| [ ] | T.6 Review of the whole trial | Must-fix list empty |
+| [ ] | T.7 (owner) Play all three | **Gate:** one is chosen, the others are deleted, and ART_DIRECTION is changed to match |
+
 ## M1 Feel, in one grey room
 
 | Done | Task | Accepted when |
@@ -81,6 +95,12 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 | [ ] | 5.4 (owner) Someone who has not seen the game plays the first five minutes | They reach the Plaza without help |
 | [ ] | 5.5 (owner) Performance in the busiest view of each zone | **Gate:** 60 fps at 1080p |
 | [ ] | 5.6 (owner) Release 0.1.0 | Published on GitHub Pages |
+
+### Measured for 0.8 (2026-12-24)
+
+Intel UHD 620, Chrome or Edge, 1920 × 1080: **44 to 50 fps**, so the gate is not passed. Graphics take 20 to 24 ms, the processor 5 to 8 ms.
+
+What costs the most is not known yet, because the runs disagree. The pyramid, with half the triangles and no real shadows, takes as long as the plaza (20.1 against 20.8 ms). At 0.7 scale, with half the pixels, the plaza still takes 17.3 ms. A better test is being built, and the budgets are decided from its results.
 
 ## Biggest risks
 

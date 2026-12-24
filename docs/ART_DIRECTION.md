@@ -62,6 +62,8 @@ In order of value:
 
 ## 5. Characters
 
+> **Being changed (2026-12-24).** The owner wants people instead of puppets, about as detailed as in **Gothic 3**, and natural movement before detail. Three bodies are being compared: see the trial in [PLAN.md](PLAN.md). Until one is chosen, what follows describes the present warlock.
+
 | Who | Outline | Made from |
 |---|---|---|
 | Warlock | Tall pointed hood, short uneven cape, staff with a floating orb. Robe `#2B2F5A`, trim `#E8DCC0`, against warm stone | The mage of KayKit's Adventurers pack (CC0), recoloured, with a code-built hood and staff |
