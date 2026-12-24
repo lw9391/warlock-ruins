@@ -15,7 +15,7 @@ interface Act {
   readonly seconds?: number;
   /** Keeps its last moment until something else replaces it, or `stop`. */
   readonly stays?: boolean;
-  /** Spells pressed while it lasts do not show over it. */
+  /** Spells and rolls pressed while it lasts do not show. */
   readonly alone?: boolean;
 }
 
@@ -31,6 +31,12 @@ export const ACTS: Readonly<Record<ActName, Act>> = {
   hit: { whole: true, in: 0.05, out: 0.18 },
   death: { whole: true, in: 0.1, out: 0.3, stays: true, alone: true },
 };
+
+/**
+ * Seconds before the end of a roll from which the next one may begin. The rules count in ticks and
+ * this counts in pictures, so by its own time a roll can be a picture short when the next starts.
+ */
+const NEARLY_OVER = 0.1;
 
 export const isAct = (name: string): name is ActName => name in ACTS;
 
@@ -74,7 +80,7 @@ export class Acts {
     const movement = this.#movements.get(name);
     if (!movement) throw new Error(`There is no clip "${name}"`);
     const act = ACTS[name];
-    if (!act.whole && this.#playing.some((other) => ACTS[other.name].alone && lasts(other))) return;
+    if (this.#playing.some((other) => refuses(other, act))) return;
     this.#playing.push({ name, movement, seconds: act.seconds ?? movement.seconds, time: 0 });
   }
 
@@ -121,6 +127,16 @@ export class Acts {
 }
 
 const lasts = ({ name, time, seconds }: Playing): boolean => ACTS[name].stays ?? time < seconds;
+
+/** Whether an act that is being played keeps another from starting. */
+function refuses(playing: Playing, next: Act): boolean {
+  const { alone, stays } = ACTS[playing.name];
+  if (!alone || !lasts(playing)) return false;
+  // Nobody gets up from death but by `stop`. A roll can be broken off by a hit, but starting it
+  // again halfway would turn the body over within one picture.
+  if (stays || !next.whole) return true;
+  return next.alone === true && !next.stays && playing.seconds - playing.time > NEARLY_OVER;
+}
 
 /** How much of an act is shown, from 0 to 1, and below 0 when it is over. */
 function shareOf({ name, time, seconds }: Playing): number {

@@ -128,4 +128,7 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | 0.7 | Presses made while paused are kept and all used on resuming. Decide what a click on the pause screen may do | 1.2 |
 | 0.7 | After the page lost the focus, walking goes on if its key is still held, but sprinting needs a new press | 1.2 |
 | 0.7 | If the `check` job is made a required status, confirm that a failing push run blocks the merge: its copy for pull requests from this repository is skipped, which GitHub counts as passed | 1.8 |
-| 0.7 | Lights and stress scene make a few small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |
+| 0.7, T.6 | Lights, stress scene and the robe (`render/heroes/robe.ts`, about 30 KB) make small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |
+| T.6 | After a roll, and most of all after one backwards, the front of the skirt stands out flat like a table until 0.7 s. The skirt of `makehuman` has a slit at the back left that shows its dark inside | T.7, for the body that is chosen |
+| T.6 | There is no clip for a backward roll: the forward one is played backwards | 1.9 |
+| T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |

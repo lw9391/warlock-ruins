@@ -28,7 +28,7 @@ const STEP = 1 / 60;
 const BEFORE = 1.5;
 
 /** Where the camera stands, seen from a player who faces -Z. */
-const SIDES = [new Vector3(-1, 0.08, 0), new Vector3(-0.55, 0.3, -1)];
+const SIDES = [new Vector3(-1, 0.08, 0), new Vector3(-0.55, 0.3, -1), new Vector3(0.2, 0.3, 1)];
 
 declare global {
   interface Window {

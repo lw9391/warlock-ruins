@@ -37,7 +37,7 @@ const SHOTS: readonly Shot[] = [
       ['roll', 0.2],
       ['cast', 0.45],
       ['sight', 1.1],
-      ['heal', 0.8],
+      ['heal', 0.4],
       ['hit', 0.2],
       ['death', 0.8],
     ] as const

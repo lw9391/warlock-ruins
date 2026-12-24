@@ -1,6 +1,7 @@
 /**
  * Saves strips of a hero's movements to shots/, for a person or a reviewer to look at: one picture
- * for each movement, with moments from left to right, seen from the side and from the front.
+ * for each movement, with moments from left to right, seen from the side, from the front, and from
+ * behind, as the player sees it.
  *
  *   npm run strips -- own            all of them
  *   npm run strips -- own run        only those whose name contains "run"

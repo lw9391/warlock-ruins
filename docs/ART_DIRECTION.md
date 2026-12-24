@@ -119,6 +119,8 @@ Pixel ratio is capped at 1 by default, with resolution scaling between 0.7 and 1
 
 The buffers of the after-effects depend only on the size of the picture and come on top: about 62 MB at 1920 × 1080. `?perf` shows them on their own line.
 
+During the trial of three warlocks (PLAN) each of them may have 12,000 triangles, which brings the heaviest view to about 355,000. The one that is chosen gets its own line in this table, and the stress scene gives up as many triangles as it needs. All of this waits for the measurements of task 0.8.
+
 The browser test checks triangles, draw calls, texture memory and download size against these limits. The stress scene fills more than 90% of draw calls, triangles and texture memory in the view behind the player.
 
 ## 9. How the look is reviewed

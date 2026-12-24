@@ -2,8 +2,11 @@ import { readFile } from 'node:fs/promises';
 import {
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
   Quaternion,
   Ray,
+  Texture,
   Vector3,
   type AnimationClip,
   type Object3D,
@@ -15,8 +18,11 @@ import { RUN_SPEED, SPRINT_SPEED } from '../game/tuning.ts';
 import { ACTS } from '../render/heroes/acts.ts';
 import { GAIT_SPEED, GAITS, Steps } from '../render/heroes/gait.ts';
 import { Hero } from '../render/heroes/hero.ts';
+import { bodyMaterial } from '../render/heroes/material.ts';
 import { Robe } from '../render/heroes/robe.ts';
 import { ORB } from '../render/heroes/staff.ts';
+import { createSharedUniforms } from '../render/material.ts';
+import { RealCloth, realBody } from './real-body.ts';
 import { SKELETON, tinyBody } from './tiny-body.ts';
 
 const file = await readFile('public/assets/characters/heroes/motion.glb');
@@ -227,10 +233,10 @@ describe('walking and running', () => {
     slides.sort((a, b) => a - b);
     expect(slides.length).toBeGreaterThan(20);
     const middle = slides[Math.floor(slides.length / 2)] ?? Infinity;
-    expect(middle / FRAME / speed).toBeLessThan(0.05);
+    expect(middle / FRAME / speed).toBeLessThan(0.02);
     // Landing and leaving included, in which a foot rolls from heel to toes.
     const each = slides.reduce((sum, slide) => sum + slide, 0) / landings;
-    expect(each, 'metres that a foot slides in one step').toBeLessThan(0.06);
+    expect(each, 'metres that a foot slides in one step').toBeLessThan(0.04);
   });
 
   it('keeps the steps of two clips together between their speeds', () => {
@@ -278,6 +284,16 @@ describe('walking and running', () => {
     expect(facing()).toBeCloseTo(1, 2);
     expect(behind()).toBeLessThan(0.01);
     expect(hero.playing).toBe('idle');
+  });
+
+  it('leans ahead to start, and back to stop', () => {
+    const hero = going(0);
+    const lean = (): number => find(hero.root, 'Root').parent?.rotation.x ?? 0;
+    for (let i = 0; i < 4; i++) advance(hero, FRAME, RUN_SPEED);
+    expect(lean()).toBeGreaterThan(0.01);
+    for (let i = 0; i < 60; i++) advance(hero, FRAME, RUN_SPEED);
+    for (let i = 0; i < 4; i++) advance(hero, FRAME, 0);
+    expect(lean()).toBeLessThan(-0.01);
   });
 
   it('turns the short way where the angle starts again', () => {
@@ -362,7 +378,14 @@ describe('walking and running', () => {
     advance(hero, FRAME, 0);
     const standing = newHero();
     advance(standing, FRAME, 0);
-    expect(turnOf(hero, 'pelvis').angleTo(turnOf(standing, 'pelvis'))).toBeLessThan(1e-6);
+    // The cloth of a new hero has already been pushed once by the legs.
+    for (const [bone, most] of [
+      ['pelvis', 1e-6],
+      ['robe_front_l_1', 0.01],
+      ['robe_back_r_2', 0.01],
+    ] as const) {
+      expect(turnOf(hero, bone).angleTo(turnOf(standing, bone)), bone).toBeLessThan(most);
+    }
   });
 });
 
@@ -411,6 +434,68 @@ describe('spells and rolls', () => {
       expect(hero.playing).not.toBe('cast');
       advance(hero, FRAME, speed);
     }
+  });
+
+  it.each([0, RUN_SPEED])('does not jump when Space is pressed again (%s m/s)', (speed) => {
+    const FEET = ['foot_l', 'foot_r'];
+    for (const again of [8, 14, 20, 24, 30, 36, 44]) {
+      const hero = going(speed);
+      hero.act('roll', speed);
+      let fastest = 0;
+      for (let tick = 1; tick < again + 40; tick++) {
+        if (tick === again) hero.act('roll', speed);
+        const before = FEET.map((bone) => placeOf(hero, bone));
+        advance(hero, FRAME, speed);
+        const moved = new Vector3(0, 0, -speed * FRAME);
+        FEET.forEach((bone, k) => {
+          const from = (before[k] ?? new Vector3()).add(moved);
+          fastest = Math.max(fastest, placeOf(hero, bone).distanceTo(from));
+        });
+      }
+      // In one picture. One roll by itself moves a foot by up to 0.61 m.
+      expect(fastest, `pressed again at tick ${again}`).toBeLessThan(0.75);
+    }
+  });
+
+  it('shows the next roll also when the picture is a little behind the rules', () => {
+    const hero = going(RUN_SPEED);
+    hero.act('roll', RUN_SPEED);
+    for (let time = 0; time < 0.55; time += FRAME) advance(hero, FRAME, RUN_SPEED);
+    hero.act('roll', RUN_SPEED);
+    for (let time = 0; time < 0.3; time += FRAME) advance(hero, FRAME, RUN_SPEED);
+    expect(hero.playing).toBe('roll');
+  });
+
+  it.each(['roll', 'hit', 'death', 'cast'] as const)('stays dead at a %s', (act) => {
+    for (const later of [0, 60]) {
+      const [hero, plain] = [going(0), going(0)];
+      hero.play('death');
+      plain.play('death');
+      for (let i = 0; i < later; i++) for (const one of [hero, plain]) advance(one, FRAME, 0);
+      hero.play(act);
+      for (let i = 0; i < 120; i++) for (const one of [hero, plain]) advance(one, FRAME, 0);
+      expect(hero.playing).toBe('death');
+      expect(placeOf(hero, 'head').distanceTo(placeOf(plain, 'head'))).toBeLessThan(1e-6);
+    }
+  });
+
+  it('holds the chest steadier in a cast on the run than the hips below it', () => {
+    /** Radians by which a bone turns to and fro around the upright. */
+    const swing = (bone: string): number => {
+      const hero = going(RUN_SPEED);
+      hero.play('sight');
+      const angles: number[] = [];
+      for (let time = 0; time < 1.2; time += FRAME) {
+        advance(hero, FRAME, RUN_SPEED);
+        if (time < 0.4) continue;
+        const across = new Vector3(1, 0, 0).applyQuaternion(
+          find(hero.root, bone).getWorldQuaternion(new Quaternion()),
+        );
+        angles.push(Math.atan2(across.x, across.z));
+      }
+      return Math.max(...angles) - Math.min(...angles);
+    };
+    expect(swing('spine_01')).toBeLessThan(swing('pelvis') * 0.5);
   });
 
   it('rolls ahead when the same tick starts to move', () => {
@@ -616,6 +701,43 @@ describe('the robe', () => {
     }
   });
 
+  it('is blown back by speed, and swings on when a leg has pushed it', () => {
+    const body = tinyBody();
+    const robe = new Robe(body);
+    const angle = (strip: string): number => {
+      const along = new Vector3(0, 1, 0).applyQuaternion(
+        find(body, strip).getWorldQuaternion(new Quaternion()),
+      );
+      return Math.atan2(along.z, -along.y);
+    };
+    const settle = (speed: number): void => {
+      for (let i = 0; i < 180; i++) robe.update(FRAME, speed);
+      body.updateMatrixWorld(true);
+    };
+    settle(0);
+    const calm = angle('robe_back_l_2');
+    settle(RUN_SPEED);
+    // Backwards is -Z.
+    expect(angle('robe_back_l_2')).toBeLessThan(calm - 0.03);
+
+    settle(0);
+    const thigh = find(body, 'thigh_l');
+    const rest = thigh.quaternion.clone();
+    const above = thigh.parent?.getWorldQuaternion(new Quaternion()) ?? new Quaternion();
+    const still = thigh.getWorldQuaternion(new Quaternion());
+    const raise = (by: number): void => {
+      const lift = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -by);
+      thigh.quaternion.copy(above.clone().invert().multiply(lift).multiply(still));
+      robe.update(FRAME, 0);
+      body.updateMatrixWorld(true);
+    };
+    for (let i = 1; i <= 8; i++) raise(i * 0.1);
+    const pushed = angle('robe_front_l_1');
+    raise(0.8);
+    expect(angle('robe_front_l_1')).toBeGreaterThan(pushed + 0.002);
+    thigh.quaternion.copy(rest);
+  });
+
   it('hangs down when the hips tilt', () => {
     const body = tinyBody();
     const robe = new Robe(body);
@@ -660,6 +782,43 @@ describe('the robe', () => {
       for (let i = 0; i < 10; i++) advance(hero, FRAME, SPRINT_SPEED);
       expect(cloth.outside()).toEqual([]);
     }
+  });
+});
+
+describe.each(['own', 'makehuman', 'quaternius'])('the real body %s', (name) => {
+  it('shows no leg through its skirt from behind, and hardly any from the front', async () => {
+    const hero = new Hero(
+      await realBody(name),
+      motion.scene,
+      motion.animations,
+      new MeshBasicMaterial(),
+    );
+    const cloth = new RealCloth(hero.root);
+    for (const speed of Object.values(GAIT_SPEED)) {
+      for (let i = 0; i < 60; i++) advance(hero, FRAME, speed);
+      let ahead = 0;
+      for (let i = 0; i < 24; i++) {
+        advance(hero, FRAME, speed);
+        advance(hero, FRAME, speed);
+        const hips = placeOf(hero, 'pelvis');
+        const places = cloth.outside();
+        const behind = places.filter(({ z }) => z > hips.z);
+        expect(behind.length, `corners behind at ${speed} m/s, picture ${i}`).toBeLessThan(5);
+        if (places.length > behind.length) ahead++;
+      }
+      expect(ahead, `pictures with a leg in front at ${speed} m/s`).toBeLessThan(3);
+    }
+  });
+});
+
+describe('the material of a body', () => {
+  it('shows the pictures of the file', () => {
+    const from = new MeshStandardMaterial({ map: new Texture(), normalMap: new Texture() });
+    const material = bodyMaterial(createSharedUniforms(), from);
+    if (!(material instanceof MeshLambertMaterial)) throw new Error('Another kind of material');
+    expect(material.map).toBe(from.map);
+    expect(material.normalMap).toBe(from.normalMap);
+    expect(material.vertexColors).toBe(false);
   });
 });
 

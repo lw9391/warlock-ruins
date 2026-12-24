@@ -22,15 +22,22 @@ const HIGHEST = 1.9;
 /** Fastest swing, in radians per second, that a leg can give to the cloth. */
 const KICK = 1.2;
 
-/** Points along each leg that must stay inside: bone, next bone, share of the way, thickness. */
+/**
+ * Points along each leg that must stay inside: bone, next bone, share of the way, thickness. The
+ * bones lie near the front of the leg, so the thickness has to reach the calf and the heel.
+ */
 const LEG = [
   ['thigh', 'calf', 0.55, 0.03],
   ['thigh', 'calf', 0.8, 0.06],
-  ['calf', 'foot', 0, 0.07],
-  ['calf', 'foot', 0.25, 0.07],
-  ['calf', 'foot', 0.5, 0.065],
-  ['calf', 'foot', 0.75, 0.055],
-  ['calf', 'foot', 0.95, 0.05],
+  ['calf', 'foot', 0, 0.08],
+  ['calf', 'foot', 0.25, 0.09],
+  ['calf', 'foot', 0.5, 0.09],
+  ['calf', 'foot', 0.75, 0.08],
+  ['calf', 'foot', 1, 0.08],
+  // The heel, the ball and the toes.
+  ['calf', 'foot', 1.12, 0.09],
+  ['foot', 'ball', 1, 0.06],
+  ['foot', 'ball', 1.35, 0.05],
 ] as const;
 
 /** Metres to either side of a leg's middle that the cloth has to clear as well. */

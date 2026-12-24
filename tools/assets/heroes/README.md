@@ -38,8 +38,11 @@ Each body's builder touches only its own folder here and its own `.glb`. Everyth
 
 ## Running
 
-The builders are Python scripts for Blender as a module (`pip install bpy==5.3.1`, Python 3.13). They
-are run by hand and are no part of `npm run check` or of the game:
+The builders are Python scripts for Blender as a module (Python 3.13):
+
+    pip install bpy==5.3.1 numpy==2.5.5 scipy==1.18.1 scikit-image==0.26.0
+
+They are run by hand and are no part of `npm run check` or of the game:
 
     python tools/assets/heroes/own/build.py
 
@@ -49,5 +52,5 @@ what is changed in them. The script moves them to our skeleton, keeps the carryi
 and closes the right hand around the staff. `npm run strips -- own` then shows every movement as a
 row of pictures.
 
-The skeleton comes from MakeHuman's `game_engine` rig: `make_skeleton.py`, which needs MPFB installed
-as a Blender extension. `BODY` in `common.py` holds the proportions it was made with.
+The skeleton comes from MakeHuman's `game_engine` rig: `make_skeleton.py`, which needs MPFB (commit
+`30c159e`) installed as a Blender extension, as `makehuman/build.py` does. `BODY` in `common.py` holds the proportions it was made with.

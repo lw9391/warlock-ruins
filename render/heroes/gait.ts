@@ -7,7 +7,11 @@ export type Gait = (typeof GAITS)[number];
  */
 export const GAIT_SPEED: Readonly<Record<Gait, number>> = { idle: 0, walk: 1.4, run: 5, sprint: 7 };
 
-/** How much of each clip is shown at a speed. The parts add up to 1. */
+/**
+ * How much of each clip is shown at a speed. The parts add up to 1. Between two clips the feet
+ * slide. The keyboard passes through those speeds only for a moment; if anything is ever to go on
+ * at one of them, slowed or with a gamepad, it needs a clip of its own.
+ */
 export function gaitShares(speed: number): Record<Gait, number> {
   const shares = { idle: 0, walk: 0, run: 0, sprint: 0 };
   const above = GAITS.find((gait) => GAIT_SPEED[gait] >= speed);
