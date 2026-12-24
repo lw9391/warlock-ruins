@@ -89,7 +89,7 @@ export class Game {
 
     if (state.player.doing?.kind === 'die' && isLast(state.player.doing)) {
       tell({ type: 'returned', to: 'shrine' });
-      return { state: this.#look(this.#begin(tick, state.shrine), intent), events };
+      return { state: this.#look(keep(state, this.#begin(tick, state.shrine)), intent), events };
     }
 
     let next: GameState = {
@@ -148,18 +148,16 @@ export class Game {
     );
     if (!shrine || !player.onGround) return state;
     tell({ type: 'rested', shrine: shrine.id });
-    const rested = this.#begin(tick, shrine.id);
-    const { spell, previousSpell } = player;
-    return {
-      ...rested,
-      player: { ...rested.player, ...standAt(player), spell, previousSpell },
-    };
+    const rested = keep(state, this.#begin(tick, shrine.id));
+    return { ...rested, player: { ...rested.player, ...standAt(player) } };
   }
 
   /** Whoever falls into a pit pays for it and stands on safe ground again. */
   #move(turn: Turn, { player, monsters }: GameState, intent: Intent): Player {
     const moved = movePlayer(turn, player, intent, monsters);
-    if (moved.y >= this.#level.fallBelow || moved.doing?.kind === 'die') return moved;
+    if (moved.y >= this.#level.fallBelow) return moved;
+    // Whoever died there sinks no deeper, and the camera stays with them.
+    if (moved.doing?.kind === 'die') return player;
 
     turn.tell({ type: 'fell', at: point(moved), damage: FALL_DAMAGE });
     const hurt = loseHealth(turn, breakOffDrink(turn, moved), FALL_DAMAGE);
@@ -173,6 +171,19 @@ export class Game {
       hitInvulnerableTicks: HIT_INVULNERABLE_TICKS,
     };
   }
+}
+
+/** What a new beginning leaves as it was: the chosen spells, and the ways that were opened. */
+function keep({ player, objects }: GameState, begun: GameState): GameState {
+  const { spell, previousSpell } = player;
+  return {
+    ...begun,
+    player: { ...begun.player, spell, previousSpell },
+    objects: begun.objects.map((object, i) => {
+      const burnt = objects[i]?.burnt ?? false;
+      return { ...object, burnt, solid: object.solid && !burnt };
+    }),
+  };
 }
 
 const point = ({ x, y, z }: Point): Point => ({ x, y, z });
