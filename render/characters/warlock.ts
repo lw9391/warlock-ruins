@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Action } from '../../game/intent.ts';
+import type { Character } from './character.ts';
 
 /** The pack's character is 2.1 m tall with its hood; this makes the warlock about 1.8 m. */
 const SCALE = 0.86;
@@ -26,7 +27,9 @@ const CLIP_OF_ACTION: Partial<Record<Action, string>> = {
 /** The game's roll lasts longer than the pack's dodge (DESIGN, section 2). */
 const CLIP_SECONDS: Partial<Record<string, number>> = { roll: 0.6 };
 
-export class Warlock {
+export class Warlock implements Character {
+  /** It has none: its colours are in its vertices. */
+  readonly textures = [];
   readonly root: Object3D;
   readonly #mixer: AnimationMixer;
   readonly #actions = new Map<string, AnimationAction>();
@@ -100,6 +103,12 @@ export class Warlock {
     // Pressed again while it plays: start over.
     if (next === this.#current) next.reset().play();
     else this.#fadeTo(next);
+  }
+
+  startAfresh(): void {
+    this.#frozen = false;
+    this.#mixer.stopAllAction();
+    this.#current = this.clip('idle').reset().play();
   }
 
   /** Holds one moment of a movement, to look at it. */

@@ -36,7 +36,7 @@ render/   Turns game state and events into the picture: scene, materials, charac
 audio/    Turns game events into sound.
 ui/       HUD, menus, journal, settings (Preact).
 app/      Entry point: loop, input, wiring the parts together.
-tools/    Node scripts: level checks, screenshots, asset processing.
+tools/    Node scripts: level checks, screenshots, asset processing. The bodies in tools/assets/heroes are built by Python scripts for Blender, run by hand.
 public/   Static files; public/assets holds models and sounds, listed in public/assets/CREDITS.md.
 tests/    Tests that belong to no single folder: folder boundaries, and the built game in a browser (tests/browser).
 docs/
@@ -62,6 +62,7 @@ Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `to
 | `?perf=compare` | Runs the speed test instead of the game, for two to three minutes: the same moment of the stress scene again and again, at 1920 × 1080, each time with one effect off or one saving on (`render/settings.ts`, `app/compare/cases.ts`). Then it stops drawing and shows one table of what each costs, and how far off that may be by chance (`app/compare/effects.ts`). `?scale` has no effect on it; with `?test` it is a short run at a small size. Needs Chrome or Edge for the time of the graphics card |
 | `?zone=plaza`, `jungle`, `cenote`, `pyramid` | Light and fog of that zone in the stress scene |
 | `?scale=0.7` to `1` | Resolution scale |
+| `?hero=own`, `makehuman`, `quaternius` | One of the three bodies being compared instead of the present warlock (tools/assets/heroes/README.md). `npm run strips -- own` saves strips of its movements to `shots/` |
 | `?test` | Adds `window.warlockTest`, through which the browser tests and `npm run shots` drive the game (`app/test-hook.ts`) |
 
 ## 3. The loop

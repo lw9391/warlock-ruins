@@ -3,6 +3,7 @@
  *
  *   npm run shots              all of them
  *   npm run shots -- plaza     only those whose name contains "plaza"
+ *   npm run shots -- plaza own the same with one of the bodies being compared (`?hero=own`)
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium, type Browser } from '@playwright/test';
@@ -10,6 +11,7 @@ import { preview } from 'vite';
 import type { TestHook } from '../app/test-hook.ts';
 
 const FOLDER = 'shots';
+const [, , wanted = '', hero = ''] = process.argv;
 const SIZE = { width: 1280, height: 720 };
 
 interface Shot {
@@ -35,7 +37,7 @@ const SHOTS: readonly Shot[] = [
       ['roll', 0.2],
       ['cast', 0.45],
       ['sight', 1.1],
-      ['heal', 0.8],
+      ['heal', 0.4],
       ['hit', 0.2],
       ['death', 0.8],
     ] as const
@@ -59,7 +61,7 @@ async function photographZone(
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  await page.goto(`${address}?test&zone=${shots[0]?.zone ?? ''}`);
+  await page.goto(`${address}?test&zone=${shots[0]?.zone ?? ''}&hero=${hero}`);
   await page.waitForFunction(() => window.warlockTest !== undefined, undefined, {
     timeout: 60_000,
   });
@@ -76,7 +78,7 @@ async function photographZone(
       },
       [camera, pose] as const,
     );
-    const file = `${FOLDER}/${name}.png`;
+    const file = `${FOLDER}/${hero && `${hero}-`}${name}.png`;
     await writeFile(file, Buffer.from(picture.url.split(',')[1] ?? '', 'base64'));
     const { drawCalls, triangles, textureMegabytes } = picture.stats;
     console.log(
@@ -87,7 +89,6 @@ async function photographZone(
   if (errors.length > 0) throw new Error(`Errors in the page:\n${errors.join('\n')}`);
 }
 
-const wanted = process.argv[2] ?? '';
 const shots = SHOTS.filter(({ name }) => name.includes(wanted));
 if (shots.length === 0) throw new Error(`No shot has "${wanted}" in its name`);
 
