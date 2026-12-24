@@ -265,7 +265,8 @@ class Water extends Still {
     const { from, to, seconds } = moment;
     this.#frozen += seconds;
     if (from.frozenTicks > 0 && to.frozenTicks === 0 && this.#sheet.visible) this.#burst(50, 1);
-    this.#sheet.visible = to.frozenTicks > 0;
+    // Frozen is not yet solid while somebody stands in the water, and then it would mislead.
+    this.#sheet.visible = to.solid;
     if (!this.#sheet.visible) return;
     // Rime spreads from the middle.
     const spread = Math.min(1, 0.15 + this.#frozen / 0.35);

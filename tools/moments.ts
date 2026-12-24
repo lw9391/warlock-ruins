@@ -402,7 +402,7 @@ export const MOMENTS: readonly Moment[] = [
       {
         events: [reacted('pool', 'freeze', POOL)],
         ticks: 30,
-        state: (tick) => ({ objects: { pool: { frozenTicks: 720 - tick } } }),
+        state: (tick) => ({ objects: { pool: { frozenTicks: 720 - tick, solid: true } } }),
       },
     ],
   },
@@ -410,7 +410,7 @@ export const MOMENTS: readonly Moment[] = [
     name: 'pool-cracks',
     at: BY_POOL,
     pitch: -0.25,
-    given: { player: { spell: 'frost' }, objects: { pool: { frozenTicks: 40 } } },
+    given: { player: { spell: 'frost' }, objects: { pool: { frozenTicks: 40, solid: true } } },
     then: [{ ticks: 30 }],
   },
   {
@@ -435,7 +435,9 @@ export const MOMENTS: readonly Moment[] = [
       {
         events: [reacted('hidden-step', 'show', { x: -1, y: 0, z: -16.6 })],
         ticks: 10,
-        state: () => ({ objects: { 'hidden-step': { hidden: false, shownTicks: 290 } } }),
+        state: () => ({
+          objects: { 'hidden-step': { hidden: false, shownTicks: 290, solid: true } },
+        }),
       },
     ],
   },
@@ -443,7 +445,7 @@ export const MOMENTS: readonly Moment[] = [
     name: 'step-solid',
     at: BY_STEP,
     pitch: -0.2,
-    given: { ...away, objects: { 'hidden-step': { hidden: false, shownTicks: 200 } } },
+    given: { ...away, objects: { 'hidden-step': { hidden: false, shownTicks: 200, solid: true } } },
     then: [{ ticks: 40 }],
   },
 ];

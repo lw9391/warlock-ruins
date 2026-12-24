@@ -118,3 +118,22 @@ test('the stress scene starts by itself and has no display', async ({ page }) =>
   await expect(screen(page)).toHaveCount(0);
   await expect(page.locator('#hud')).toBeEmpty();
 });
+
+test('the display shows health, mana, drinks, the chosen spell and its wait', async ({ page }) => {
+  await openGame(page, '?test');
+  const state = await game(page, 'state');
+  const player = {
+    ...state.player,
+    ...({ health: 2, mana: state.player.maxMana / 2, healCharges: 1, spell: 'frost' } as const),
+    waits: { ...state.player.waits, cast: 20 },
+    waitLengths: { ...state.player.waitLengths, cast: 40 },
+  };
+  await game(page, 'show', { ...state, player }, [], 0.1);
+  const hud = page.locator('#hud');
+  await expect(hud.getByLabel(`Health 2 of ${player.maxHealth}`)).toBeVisible();
+  await expect(hud.locator('.health .full')).toHaveCount(2);
+  await expect(hud.getByLabel('Mana 50%')).toBeVisible();
+  await expect(hud.locator('.charges .full')).toHaveCount(1);
+  await expect(hud.locator('.slot.chosen')).toHaveAttribute('aria-label', 'Frost, chosen');
+  await expect(hud.locator('.slot.chosen')).toHaveAttribute('style', /--wait: ?180deg/);
+});

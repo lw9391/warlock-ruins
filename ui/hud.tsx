@@ -37,6 +37,29 @@ const STEPS = 40;
 const share = (left: number, length: number): number =>
   left === 0 ? 0 : Math.ceil((left / Math.max(left, length)) * STEPS) / STEPS;
 
+export function shownOf(
+  { player }: GameState,
+  reticle: Spell | null,
+  costs: Readonly<Record<Spell, number>>,
+  refusals: number,
+): Shown {
+  const { waits, waitLengths } = player;
+  return {
+    health: player.health,
+    maxHealth: player.maxHealth,
+    mana: Math.round((player.mana / player.maxMana) * 100),
+    charges: player.healCharges,
+    maxCharges: player.maxHealCharges,
+    spell: player.spell,
+    castWait: share(waits.cast, waitLengths.cast),
+    sightWait: share(waits.sight, waitLengths.sight),
+    reticle,
+    short: SPELLS.map(([spell]) => spell).filter((spell) => player.mana < costs[spell]),
+    alive: player.doing?.kind !== 'die',
+    refusals,
+  };
+}
+
 /** Health, mana, heal charges, spells and the reticle (DESIGN, section 10). */
 export class Hud {
   readonly #parent: HTMLElement;
@@ -56,22 +79,8 @@ export class Hud {
     }
   }
 
-  show({ player }: GameState, reticle: Spell | null): void {
-    const { waits, waitLengths } = player;
-    const shown: Shown = {
-      health: player.health,
-      maxHealth: player.maxHealth,
-      mana: Math.round((player.mana / player.maxMana) * 100),
-      charges: player.healCharges,
-      maxCharges: player.maxHealCharges,
-      spell: player.spell,
-      castWait: share(waits.cast, waitLengths.cast),
-      sightWait: share(waits.sight, waitLengths.sight),
-      reticle,
-      short: SPELLS.map(([spell]) => spell).filter((spell) => player.mana < this.#costs[spell]),
-      alive: player.doing?.kind !== 'die',
-      refusals: this.#refusals,
-    };
+  show(state: GameState, reticle: Spell | null): void {
+    const shown = shownOf(state, reticle, this.#costs, this.#refusals);
     const text = JSON.stringify(shown);
     if (text === this.#last) return;
     this.#last = text;
