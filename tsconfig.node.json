@@ -1,0 +1,12 @@
+{
+  // Everything that runs in Node: tools, configuration and all tests.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
+  },
+  "include": ["tools", "tests", "*.config.ts", "*.config.js", "**/*.test.ts"],
+  "exclude": ["node_modules", "dist"]
+}

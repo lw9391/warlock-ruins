@@ -8,7 +8,7 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 
 | Done | Task | Accepted when |
 |---|---|---|
-| [ ] | 0.1 Project set-up: folders, strict TypeScript, lint with folder boundaries, formatting, Vitest, Vite, `npm run check`, GitHub Actions running it on every push | A forbidden import fails lint, proven by a test; the pipeline is green |
+| [x] | 0.1 Project set-up: folders, strict TypeScript, lint with folder boundaries, formatting, Vitest, Vite, `npm run check`, GitHub Actions running it on every push | A forbidden import fails lint, proven by a test; the pipeline is green |
 | [ ] | 0.2 Loop: fixed ticks, `Intent`, state and events, blending between ticks | The same intents give the same state at any frame rate (test) |
 | [ ] | 0.3 Browser test and `npm run shots` | The built page starts without errors; a screenshot is saved |
 | [ ] | 0.4 (owner) Turn on GitHub Pages: Settings, Pages, source: GitHub Actions | Can be done at any time before 0.5 |

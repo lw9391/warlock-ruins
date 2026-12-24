@@ -6,7 +6,7 @@ How the game is built and why. What the game is: [DESIGN.md](DESIGN.md). Order o
 
 | Part | Choice | Why |
 |---|---|---|
-| Language | TypeScript 6.0.x, strict | `typescript-eslint` 8.77 accepts versions below 6.1 only, so 7.x waits |
+| Language | TypeScript 6.0.x, strict; Node 22 runs the tools' `.ts` files directly | `typescript-eslint` 8.77 accepts versions below 6.1 only, so 7.x waits |
 | Rendering | Three.js (WebGL 2) | Small, well documented, full control of a stylized look; no editor needed, so everything is code and can be reviewed |
 | Physics | Rapier (`@dimforge/rapier3d-compat`) | Character controller, ray and shape casts, moving bodies; the same build runs in the browser and in Node, so rules are tested without a browser |
 | HUD and menus | Preact over the canvas | Text, focus, scaling and accessibility come from HTML; nothing is drawn by hand |
@@ -38,8 +38,11 @@ ui/       HUD, menus, journal, settings (Preact).
 app/      Entry point: loop, input, wiring the parts together.
 tools/    Node scripts: level checks, screenshots, asset processing.
 public/   Static files; public/assets holds models and sounds, listed in public/assets/CREDITS.md.
+tests/    Tests that belong to no single folder: folder boundaries, and the built game in a browser (tests/browser).
 docs/
 ```
+
+Other tests sit next to the file they test, as `name.test.ts`.
 
 | Folder | May import |
 |---|---|
@@ -47,9 +50,9 @@ docs/
 | `game/` | Rapier only. It receives a level as data and defines the types a level must have |
 | `render/`, `audio/`, `ui/` | types from `game/`, `levels/`; their own library |
 | `app/` | everything above |
-| `tools/` | `game/`, `levels/` |
+| `tools/` | `game/`, `levels/`; types from `app/` |
 
-Lint enforces the table.
+Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `tools/` and `tests/` run in Node, never reach the player and are not restricted. The type checker hides the DOM and timers from `game/` and `levels/`, and lint refuses `Date` and `Math.random` there.
 
 ## 3. The loop
 
