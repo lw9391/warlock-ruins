@@ -25,8 +25,8 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 |---|---|---|
 | [x] | T.1 Shared skeleton, limits, export and checks | A body bends on the skeleton without breaking; a body over the limits is refused |
 | [x] | T.2 Movement on the shared skeleton: idle, walk, run, sprint, roll, cast while running, swinging robe; `?hero=` | Feet do not slide in screenshots at each speed; casting does not stop the legs (test) |
-| [ ] | T.3 `own`: body, face and robe sculpted by code | Meets the shared rules; looked at in the scene |
-| [ ] | T.4 `makehuman`: MakeHuman's body, our robe | As above |
+| [x] | T.3 `own`: body, face and robe sculpted by code | Meets the shared rules; looked at in the scene |
+| [x] | T.4 `makehuman`: MakeHuman's body, our robe | As above |
 | [ ] | T.5 `quaternius`: ready-made body and clothes. Needs the packs from the owner | As above, and the licence read from the files |
 | [ ] | T.6 Review of the whole trial | Must-fix list empty |
 | [ ] | T.7 (owner) Play all three | **Gate:** one is chosen, the others are deleted, and ART_DIRECTION is changed to match |
