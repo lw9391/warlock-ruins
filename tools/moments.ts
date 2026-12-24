@@ -43,6 +43,7 @@ export interface Change {
   readonly objects?: Readonly<Record<string, Partial<ObjectState>>>;
   readonly hitStop?: number;
   readonly projectiles?: GameState['projectiles'];
+  readonly pulse?: GameState['pulse'];
 }
 
 interface Scene {
@@ -71,7 +72,7 @@ const BY_PILLAR = { x: -4.3, y: 0, z: 2, yaw: -0.15 };
 const action =
   (kind: PlayerAction['kind'], length: number, yaw = 0) =>
   (tick: number) => ({
-    player: { doing: { kind, tick, length, yaw } },
+    player: { doing: { kind, tick, length, yaw, spell: null } },
   });
 const chest = ({ x, y, z }: Point): Point => ({ x, y: y + EYE, z });
 
@@ -88,9 +89,10 @@ const cast = (spell: Spell, from: Point & { readonly yaw: number }, ticks: numbe
   ticks,
   state: (tick) => ({
     player: {
-      ...action('cast', SPELLS[spell].ticks, from.yaw)(tick).player,
+      doing: { kind: 'cast', tick, length: SPELLS[spell].ticks, yaw: from.yaw, spell },
       waits: { cast: SPELLS[spell].ticks - tick + 1, roll: 0, sight: 0, mana: 40 },
-      mana: 100 - { ember: 12, force: 25, frost: 30 }[spell],
+      waitLengths: { cast: SPELLS[spell].ticks, roll: 0, sight: 0, mana: 48 },
+      mana: 100 - SPELLS[spell].mana,
     },
     projectiles:
       spell === 'ember'
@@ -101,6 +103,7 @@ const cast = (spell: Spell, from: Point & { readonly yaw: number }, ticks: numbe
               ...along(chest(from), forwards(from.yaw), (tick * 28) / 60),
               velocity: along({ x: 0, y: 0, z: 0 }, forwards(from.yaw), 28),
               reach: 30,
+              bend: 0,
             },
           ]
         : [],
@@ -147,7 +150,7 @@ const reacted = (
 
 /** A roll towards the jaguar, so many ticks long. */
 const roll = (ticks: number, more: (tick: number) => Change = () => ({})): Scene => ({
-  events: [{ type: 'rolled', yaw: 0.25 }],
+  events: [{ type: 'rolled', yaw: TO_FOE, backwards: false }],
   ticks,
   state: (tick) => ({
     ...more(tick),
@@ -206,7 +209,10 @@ export const MOMENTS: readonly Moment[] = [
       {
         events: [{ type: 'sight-pulse', at: FIGHT, reach: SIGHT_REACH }],
         ticks: 14,
-        state: action('sight', SIGHT_TICKS),
+        state: (tick) => ({
+          ...action('sight', SIGHT_TICKS)(tick),
+          pulse: { x: FIGHT.x, y: 0, z: FIGHT.z, tick, length: SIGHT_TICKS, reach: SIGHT_REACH },
+        }),
       },
     ],
   },
@@ -456,6 +462,7 @@ export function framesOf(moment: Moment, start: GameState): Frame[] {
     hitStop: change.hitStop ?? 0,
     player: { ...state.player, ...change.player },
     projectiles: change.projectiles ?? [],
+    pulse: change.pulse ?? null,
     monsters: state.monsters.map((monster) => ({ ...monster, ...change.jaguar })),
     traps: state.traps.map((trap) => ({ ...trap, ...change.darts })),
     objects: state.objects.map((object) => ({ ...object, ...change.objects?.[object.id] })),

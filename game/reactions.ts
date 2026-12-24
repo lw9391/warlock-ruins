@@ -1,3 +1,6 @@
+import type { Point } from './shapes.ts';
+import type { Spell } from './spells.ts';
+
 /** What a spell applies to whatever it touches. */
 export type Element = 'burn' | 'reveal' | 'push' | 'freeze';
 
@@ -8,6 +11,9 @@ export interface Touch {
   readonly damage: number;
   /** The way the spell went over the ground. */
   readonly yaw: number;
+  readonly at: Point;
+  /** For the event. No rule may look at it. */
+  readonly spell: Spell | null;
 }
 
 /**
@@ -28,5 +34,8 @@ export type Reaction = { readonly on: Element } & (
   | { readonly do: 'hurt' }
   /** Whatever it was doing is broken off. */
   | { readonly do: 'stagger' }
+  /** Pushed away from the spell, this many metres. */
+  | { readonly do: 'shove'; readonly metres: number }
+  /** Everything it does goes on this many times as fast. */
   | { readonly do: 'slow'; readonly ticks: number; readonly factor: number }
 );

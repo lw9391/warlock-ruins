@@ -127,7 +127,7 @@ export class RoomScene {
       if (event.type !== 'reacted') continue;
       const { who, did } = event;
       if (did === 'freeze') this.#traps.get(who)?.freeze();
-      if (did === 'hurt' || did === 'stagger' || did === 'slow') continue;
+      if (did === 'hurt' || did === 'stagger' || did === 'slow' || did === 'shove') continue;
       this.#things[this.#ids.indexOf(who)]?.react?.(did);
     }
   }

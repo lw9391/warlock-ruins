@@ -1,5 +1,6 @@
 import { Game } from '../game/game.ts';
 import type { Intent } from '../game/intent.ts';
+import { SPELLS } from '../game/spells.ts';
 import type { GameState } from '../game/state.ts';
 import { MAX_TICKS_PER_FRAME, TICKS_PER_SECOND } from '../game/tuning.ts';
 import { GREY_ROOM } from '../levels/grey-room.ts';
@@ -18,6 +19,11 @@ import { Loop } from './loop.ts';
 import { readOptions, type Options } from './options.ts';
 import { Script } from './test-hook.ts';
 
+const spellCosts = {
+  ember: SPELLS.ember.mana,
+  force: SPELLS.force.mana,
+  frost: SPELLS.frost.mana,
+};
 /** How often the measurements are written out, in milliseconds. */
 const PERF_EVERY = 500;
 /** The picture's time goes no further in one frame than the rules do, in seconds. */
@@ -63,7 +69,7 @@ async function start(places: Places, options: Options): Promise<void> {
     return;
   }
 
-  const hud = options.scene === 'room' ? new Hud(places.hud) : undefined;
+  const hud = options.scene === 'room' ? new Hud(places.hud, spellCosts) : undefined;
   const input = new Input();
   listen(input, window, canvas);
   const script = new Script();
@@ -85,7 +91,7 @@ async function start(places: Places, options: Options): Promise<void> {
   /** Draws two states of the rules and what the UI shows of the second. */
   const draw = (previous: GameState, current: GameState, blend: number, seconds: number): void => {
     view.draw(previous, current, blend, seconds);
-    hud?.show(current, reticleOf(level, current));
+    hud?.show(current, reticleOf(current));
   };
   addEventListener('resize', () => {
     fit();

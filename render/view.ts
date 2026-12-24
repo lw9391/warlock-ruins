@@ -288,7 +288,9 @@ export class View {
     const { current } = moment;
     const world = this.#passed(moment, seconds);
     this.#placeCamera(moment, world, effects);
-    const { spell } = current.player;
+    const { player } = current;
+    // The chosen spell may change before a cast is over.
+    const spell = player.doing?.spell ?? player.spell;
     this.#shared.spellColour.value.copy(GLOW_OF[spell]);
     // A camera that stands somewhere else never comes too near.
     const distance = CAMERAS[this.#cameraName] ? Infinity : this.#rig.distance;

@@ -184,11 +184,9 @@ class Vines extends Still {
   }
 }
 
-/** Slides within its groove. The rules may move it by a whole cell at once. */
+/** Grinds along its groove, with dust. */
 class Block extends Still {
-  static readonly speed = 3;
   readonly #rate = new Rate();
-  #placed = false;
 
   constructor(object: LevelObject, parts: ThingParts) {
     super(object, parts);
@@ -197,25 +195,13 @@ class Block extends Still {
     carving(this.root, 'brokenRing', 0.75, sides(width, depth, height / 2));
   }
 
-  override update({ from, to, blend, seconds }: ThingMoment): void {
-    const { position } = this.root;
-    const goal = blendPoint(from, to, blend);
-    this.root.visible = !to.hidden;
-    const [dx, dz] = [goal.x - position.x, goal.z - position.z];
-    const away = Math.hypot(dx, dz);
-    const step = Block.speed * seconds;
-    // Two cells away it was put back, by a reset.
-    if (!this.#placed || away > 1.5 || away <= Math.max(step, 0.001)) {
-      position.set(goal.x, goal.y, goal.z);
-      this.#placed = true;
-      return;
-    }
-    position.set(position.x + (dx / away) * step, goal.y, position.z + (dz / away) * step);
-    const count = this.#rate.take(seconds, 60);
-    if (count === 0) return;
+  override update(moment: ThingMoment): void {
+    super.update(moment);
+    if (moment.to.slidesTo === null) return;
+    const { x, y, z } = this.root.position;
     this.particles.emit({
-      at: { x: position.x, y: position.y + 0.08, z: position.z },
-      count,
+      at: { x, y: y + 0.08, z },
+      count: this.#rate.take(moment.seconds, 60),
       sign: 'smoke',
       colour: DUST,
       light: 0.6,
@@ -362,7 +348,8 @@ class Step extends Still {
     const left = moment.to.shownTicks * TICK_SECONDS;
     const ends = left > 0 && left < Step.warns;
     const flicker = ends && Math.floor(left * 10) % 2 === 0;
-    this.#body.visible = filled > 0.15 && !flicker;
+    // Only lines for as long as nobody could stand on it.
+    this.#body.visible = filled > 0.15 && !flicker && moment.to.solid;
     this.#material.opacity = filled;
     // What is there only for a while keeps a violet light, unlike stone.
     this.#material.emissiveIntensity = moment.to.shownTicks > 0 ? 0.25 + 1.2 * (1 - filled) : 0;

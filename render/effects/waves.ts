@@ -17,7 +17,8 @@ import { LIGHT_OF } from './signs.ts';
 /** Seconds that each wave takes to reach its full size, and then to fade (ART_DIRECTION, 6). */
 const FORCE = { grows: 0.22, fades: 0.16 };
 const FROST = { grows: 0.25, fades: 0.5 };
-const SIGHT = { grows: 0.6, fades: 0.35 };
+/** How far Sight has grown is in the state. */
+const SIGHT = { grows: 0, fades: 0.35 };
 /** Radians missing from Force's ring, in sum. Never complete: that is for secrets. */
 const GAP = 1.3;
 /** Metres above the ground at which the ring of Force leaves the hand. */
@@ -105,6 +106,11 @@ class Wave {
     this.#show();
   }
 
+  /** Shows it at full strength for this picture. Afterwards it fades. */
+  hold(): void {
+    this.start(() => undefined);
+  }
+
   stop(): void {
     this.#age = Infinity;
     this.#show();
@@ -117,7 +123,7 @@ class Wave {
     this.mesh.visible = left > 0;
     if (left <= 0) return;
     // Fast at first, so that it answers the key at once.
-    const grown = 1 - (1 - Math.min(1, this.#age / grows)) ** 2;
+    const grown = 1 - (1 - (grows > 0 ? Math.min(1, this.#age / grows) : 1)) ** 2;
     if (uniforms['strength']) uniforms['strength'].value = left;
     if (uniforms['grown']) uniforms['grown'].value = grown;
     this.#place(grown);
@@ -140,9 +146,6 @@ export class Waves {
       LIGHT_OF.force,
       'share = 0.9 * smoothstep(0.86, 0.97, length(vPlace.xy));',
     );
-    // A flat piece of a circle with its point at 0, open towards -Z.
-    const fan = (angle: number): BufferGeometry =>
-      new CircleGeometry(1, 24, Math.PI / 2 - angle / 2, angle).rotateX(-Math.PI / 2);
     this.#push = new Wave(
       scene,
       'force-push',
@@ -206,12 +209,12 @@ export class Waves {
     });
   }
 
-  sight({ x, y, z }: Point, reach: number): void {
+  /** For every picture while it grows. */
+  sight({ x, y, z }: Point, radius: number): void {
     const { mesh } = this.#sphere;
-    this.#sphere.start((grown) => {
-      mesh.position.set(x, y + HAND, z);
-      mesh.scale.setScalar(Math.max(0.05, reach * grown));
-    });
+    mesh.position.set(x, y + HAND, z);
+    mesh.scale.setScalar(Math.max(0.05, radius));
+    this.#sphere.hold();
   }
 
   update(seconds: number): void {
@@ -227,10 +230,14 @@ export class Waves {
   }
 }
 
+/** A flat piece of a circle with its point at 0, open towards -Z. */
+const fan = (angle: number): BufferGeometry =>
+  new CircleGeometry(1, 24, Math.PI / 2 - angle / 2, angle).rotateX(-Math.PI / 2);
+
 /** Makes a fan of another angle, if it has to be. Cones differ by spell and hardly ever change. */
 function fit(mesh: Mesh<BufferGeometry, ShaderMaterial>, angle: number): void {
   if (mesh.userData['angle'] === angle) return;
   mesh.userData['angle'] = angle;
   mesh.geometry.dispose();
-  mesh.geometry = new CircleGeometry(1, 24, Math.PI / 2 - angle / 2, angle).rotateX(-Math.PI / 2);
+  mesh.geometry = fan(angle);
 }

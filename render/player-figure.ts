@@ -7,12 +7,14 @@ import { StepSmoother } from './camera-rig.ts';
 import type { Act, Character } from './characters/character.ts';
 import { AfterImage, Cover, FlatMaterial } from './effects/cover.ts';
 
-const ACT_OF: Readonly<Record<PlayerAction['kind'], Act>> = {
+/** After a fall the player only stands for a moment, which is no movement. */
+const ACT_OF: Readonly<Record<PlayerAction['kind'], Act | null>> = {
   cast: 'cast',
   sight: 'sight',
   roll: 'roll',
   heal: 'heal',
   die: 'death',
+  return: null,
 };
 
 /** Seconds that a hit turns the body white: as long as the world stands still after it. */
@@ -56,6 +58,7 @@ export class PlayerFigure {
   readonly #feet: readonly Object3D[];
   readonly #foot = new Vector3();
   #doing: { readonly kind: PlayerAction['kind']; readonly began: number } | null = null;
+  #backwards = false;
   #whiteFor = 0;
   #rolledFor = 0;
   #standsOn = 0;
@@ -81,6 +84,7 @@ export class PlayerFigure {
         this.#whiteFor = WHITE;
         if (player.health > 0) this.#character.act('hit', player.speed);
       }
+      if (event.type === 'rolled') this.#backwards = event.backwards;
       if (event.type === 'returned') {
         this.#doing = null;
         this.#character.startAfresh();
@@ -113,22 +117,22 @@ export class PlayerFigure {
 
   /** Keeps the movement at exactly the tick of the state, also when it began between two pictures. */
   #perform({ current, blend }: Moment, world: number): void {
-    const { doing, speed, yaw } = current.player;
+    const { doing, speed } = current.player;
     const character = this.#character;
     // The same for as long as one action goes on, since both stand still together.
     const began = current.tick - (doing?.tick ?? 0);
     const last = this.#doing;
     this.#doing = doing && { kind: doing.kind, began };
-    if (!doing || (last?.kind === doing.kind && last.began === began)) {
+    const act = doing && ACT_OF[doing.kind];
+    if (!act || (last?.kind === doing.kind && last.began === began)) {
       character.update(world, speed);
       return;
     }
     const since = Math.max(0, doing.tick - 1 + blend) * TICK_SECONDS;
     character.update(Math.max(0, world - since), speed);
-    const backwards = doing.kind === 'roll' && Math.cos(doing.yaw - yaw) < 0;
     character.act(
-      ACT_OF[doing.kind],
-      backwards ? 0 : Math.max(speed, 1),
+      act,
+      doing.kind === 'roll' && this.#backwards ? 0 : Math.max(speed, 1),
       doing.length * TICK_SECONDS,
     );
     // In steps, since cloth does not take a long one well.

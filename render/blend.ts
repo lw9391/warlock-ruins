@@ -60,11 +60,11 @@ export function blendCamera({ previous, current, blend }: Moment): Camera {
     y: mix(start.y, end.y, amount),
     z: mix(start.z, end.z, amount),
   };
-  return { ...along({ ...pivot, yaw, pitch }, -distance), yaw, pitch, distance };
+  return { ...to, ...along({ ...pivot, yaw, pitch }, -distance), yaw, pitch, distance };
 }
 
 /** The point so many metres ahead of a camera. */
-function along({ x, y, z, yaw, pitch }: Omit<Camera, 'distance'>, metres: number): Point {
+function along({ x, y, z, yaw, pitch }: Omit<Camera, 'distance' | 'feetY'>, metres: number): Point {
   const level = Math.cos(pitch) * metres;
   return {
     x: x - Math.sin(yaw) * level,

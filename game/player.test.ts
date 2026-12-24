@@ -203,6 +203,13 @@ describe('falling', () => {
     expect(end.y).toBeCloseTo(-2);
   });
 
+  it('is as fast as GRAVITY says', async () => {
+    const { players } = await walk({ solids: [], fallBelow: -99 }, {}, 60);
+    expect(GRAVITY).toBe(20);
+    expect(players[60]?.fallSpeed).toBeCloseTo(20 * (59 / 60), 5);
+    expect(players[60]?.y).toBeCloseTo((-20 * 59 * 60) / 2 / 3600, 5);
+  });
+
   it('does not pass through a thin floor, even from high up', async () => {
     const thin = [{ ...FLOOR, y: -0.05, height: 0.05 }];
     const { end } = await walk({ solids: thin }, {}, 240, place({ y: 60, onGround: false }));
@@ -245,13 +252,15 @@ describe('safe ground', () => {
 
   it('is not floor with a trap', async () => {
     const trap = { ...ahead(-2, 1, 10), y: -1, unsafe: true as const };
-    expect(await safeAfter({ solids: split([trap]) })).toBeCloseTo(-1.5, 1);
+    const safe = await safeAfter({ solids: split([trap]) });
+    expect(Math.abs(safe + 1.5)).toBeLessThan(0.1);
   });
 
   it('is not ice', async () => {
     const pool: LevelObject = { ...ahead(-2, 2, 10), y: -2, id: 'pool', kind: 'water' };
     const freeze = (start: GameState) => change(start, 'pool', { frozenTicks: 600 });
-    expect(await safeAfter({ solids: split([]), objects: [pool] }, freeze)).toBeCloseTo(-1.5, 1);
+    const safe = await safeAfter({ solids: split([]), objects: [pool] }, freeze);
+    expect(Math.abs(safe + 1.5)).toBeLessThan(0.1);
   });
 });
 

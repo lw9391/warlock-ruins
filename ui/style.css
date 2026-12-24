@@ -388,6 +388,10 @@ body {
   content: '';
 }
 
+.slot.short svg {
+  opacity: 0.35;
+}
+
 .slot.sight {
   margin-left: 14px;
 }

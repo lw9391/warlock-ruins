@@ -1,60 +1,31 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import { Game } from '../game/game.ts';
+import { describe, expect, it } from 'vitest';
+import type { Element } from '../game/reactions.ts';
 import type { Spell } from '../game/spells.ts';
 import type { GameState } from '../game/state.ts';
-import { GREY_ROOM } from '../levels/grey-room.ts';
 import { reticleOf } from './aim.ts';
 
-let start: GameState;
-beforeAll(async () => {
-  ({ start } = await Game.create(GREY_ROOM));
-});
-
-/** The reticle with this spell over this thing, so many metres away. */
-function reticle(spell: Spell, on: string | null, away = 3, change: Partial<GameState> = {}) {
-  const { x, y, z } = start.player;
-  const player = { ...start.player, spell };
-  const aim = { x, y, z: z - away, on };
-  return reticleOf(GREY_ROOM, { ...start, player, aim, ...change });
+/** The reticle with this spell over something that reacts to these elements. */
+function reticle(spell: Spell, affectedBy: readonly Element[], away = 3): Spell | null {
+  const player = { x: 1, z: 2, spell } as GameState['player'];
+  return reticleOf({ player, aim: { x: 1, y: 1, z: 2 - away, on: 'thing', affectedBy } });
 }
 
 describe('the reticle', () => {
-  it.each([
-    ['ember', 'brazier-floor'],
-    ['ember', 'vines'],
-    ['ember', 'jaguar'],
-    ['force', 'block'],
-    ['force', 'jaguar'],
-    ['frost', 'pool'],
-    ['frost', 'darts'],
-  ] as const)('takes the shape of %s over %s', (spell, on) => {
-    expect(reticle(spell, on)).toBe(spell);
+  it('takes the shape of a spell over what it does something to', () => {
+    expect(reticle('ember', ['burn'])).toBe('ember');
+    expect(reticle('force', ['burn', 'push'])).toBe('force');
+    expect(reticle('frost', ['freeze'])).toBe('frost');
   });
 
-  it.each([
-    ['ember', 'block'],
-    ['ember', 'pool'],
-    ['force', 'brazier-floor'],
-    ['frost', 'vines'],
-    ['ember', 'shrine'],
-    ['ember', null],
-  ] as const)('stays plain for %s over %s', (spell, on) => {
-    expect(reticle(spell, on)).toBeNull();
+  it('stays plain over everything else, and over what the rules tell nothing of', () => {
+    expect(reticle('ember', ['push'])).toBeNull();
+    expect(reticle('force', ['reveal'])).toBeNull();
+    expect(reticle('ember', [])).toBeNull();
   });
 
   it('stays plain when the spell does not reach that far', () => {
-    expect(reticle('force', 'block', 7.9)).toBe('force');
-    expect(reticle('force', 'block', 8.1)).toBeNull();
-    expect(reticle('ember', 'vines', 20)).toBe('ember');
-  });
-
-  it('never tells of something hidden, whatever the rules say', () => {
-    const vines = (hidden: boolean) => ({
-      objects: start.objects.map((object) =>
-        object.id === 'vines' ? { ...object, hidden } : object,
-      ),
-    });
-    expect(reticle('ember', 'vines', 2, vines(false))).toBe('ember');
-    expect(reticle('ember', 'vines', 2, vines(true))).toBeNull();
+    expect(reticle('force', ['push'], 7.9)).toBe('force');
+    expect(reticle('force', ['push'], 8.1)).toBeNull();
+    expect(reticle('ember', ['burn'], 20)).toBe('ember');
   });
 });

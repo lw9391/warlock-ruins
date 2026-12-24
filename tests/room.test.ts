@@ -9,8 +9,15 @@ import { TICK_SECONDS } from '../render/blend.ts';
 import { EVERYWHERE, insideStone } from './inside-stone.ts';
 
 let game: Game;
+/** The room without its dangers, since this is about stone. */
+let start: GameState;
 beforeAll(async () => {
   game = await Game.create(GREY_ROOM);
+  start = {
+    ...game.start,
+    monsters: game.start.monsters.map((monster) => ({ ...monster, phase: 'dead' })),
+    traps: game.start.traps.map((trap) => ({ ...trap, frozenTicks: 1e6 })),
+  };
 });
 
 const objectBox = (id: string): Box => {
@@ -20,7 +27,7 @@ const objectBox = (id: string): Box => {
 };
 
 /** Runs to one place after another, as someone would who only looks where they go. */
-function runTo(places: readonly (readonly [x: number, z: number])[], from = game.start) {
+function runTo(places: readonly (readonly [x: number, z: number])[], from = start) {
   const states = [from];
   let state = from;
   for (const [x, z] of places) {
@@ -149,8 +156,8 @@ describe('the grey room can be walked', () => {
 
   it('the hidden step leads to the higher ledge once it is shown', () => {
     const shown: GameState = {
-      ...game.start,
-      objects: game.start.objects.map((object) =>
+      ...start,
+      objects: start.objects.map((object) =>
         object.id === 'hidden-step' ? { ...object, hidden: false } : object,
       ),
     };
@@ -171,15 +178,15 @@ describe('the grey room can be walked', () => {
       [11, -15],
     ] as const) {
       const state = {
-        ...game.start,
-        player: { ...game.start.player, x, z, onGround: false },
+        ...start,
+        player: { ...start.player, x, z, onGround: false },
       };
       let result = game.step(state, IDLE);
       for (let i = 0; i < 90 && result.events.length === 0; i++) {
         result = game.step(result.state, IDLE);
       }
       expect(result.events.map(({ type }) => type)).toEqual(['fell', 'returned']);
-      expect(result.state.player).toMatchObject({ health: 4, ...game.start.player.safe });
+      expect(result.state.player).toMatchObject({ health: 4, ...start.player.safe });
     }
   });
 });
@@ -194,8 +201,8 @@ describe('the data of the grey room', () => {
       ...GREY_ROOM.monsters,
     ];
     for (const { x, y, z, yaw } of places) {
-      const player = { ...game.start.player, x, y, z, yaw, safe: { x: 99, y: 0, z: 0, yaw: 0 } };
-      const { state } = game.step({ ...game.start, player }, IDLE);
+      const player = { ...start.player, x, y, z, yaw, safe: { x: 99, y: 0, z: 0, yaw: 0 } };
+      const { state } = game.step({ ...start, player }, IDLE);
       expect(near(state.player.safe, { x, y, z }), `${x}, ${z}`).toBe(true);
     }
   });
@@ -281,7 +288,7 @@ describe('the camera never shows the inside of a wall', () => {
   it('and the reticle finds what it should from the start', () => {
     const { player } = runTo([[5, -7]]);
     // The brazier is a little lower than the eyes.
-    const state = { ...game.start, player, hitStop: 1 };
+    const state = { ...start, player, hitStop: 1 };
     const aimYaw = Math.atan2(CAMERA.right, 5);
     const { aim } = game.step(state, { ...IDLE, aimYaw, aimPitch: -0.15 }).state;
     expect(aim.on).toBe('brazier-floor');

@@ -3,7 +3,7 @@ import type { GameEvent } from '../../game/events.ts';
 import type { Level } from '../../game/level.ts';
 import type { Point } from '../../game/shapes.ts';
 import type { Spell } from '../../game/spells.ts';
-import type { GameState } from '../../game/state.ts';
+import type { GameState, Pulse } from '../../game/state.ts';
 import type { Glow } from '../atmosphere.ts';
 import { TICK_SECONDS, type Moment } from '../blend.ts';
 import type { Unrest } from '../camera-rig.ts';
@@ -132,7 +132,6 @@ export class Effects {
         this.#land(event);
         return;
       case 'sight-pulse':
-        this.#waves.sight(event.at, event.reach);
         this.#flare.start();
         this.#orbColour = SIGHT;
         return;
@@ -269,6 +268,8 @@ export class Effects {
 
     this.#bolts.update(moment, orb, world);
     this.#waves.update(world);
+    const { pulse } = moment.current;
+    if (pulse) this.#waves.sight(pulse, radiusOf(pulse, moment));
     this.#marks.update(world);
     this.particles.update(world);
     for (const fading of [this.#flare, this.#landed]) fading.pass(world);
@@ -463,6 +464,12 @@ export class Effects {
 const SIGHT = new Color(PALETTE.sight);
 const WHITE_LIGHT = new Color(1, 1, 1);
 const DARK_STONE = new Color(PALETTE.basalt);
+
+/** How far Sight reaches in this picture, in metres. */
+function radiusOf({ reach, tick, length }: Pulse, { previous, blend }: Moment): number {
+  const before = previous.pulse && previous.pulse.tick <= tick ? previous.pulse.tick : 0;
+  return (reach * (before + (tick - before) * blend)) / length;
+}
 
 /** Small lights that rise, for what does good. */
 const motes = (at: Point, count: number, colour: Color) =>

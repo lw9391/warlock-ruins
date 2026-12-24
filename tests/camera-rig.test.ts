@@ -82,7 +82,7 @@ describe('the camera that draws', () => {
   it('comes closer at once, and goes back within 0.4 s', () => {
     const [rig, camera] = [new CameraRig(), new PerspectiveCamera()];
     const at = (distance: number, seconds: number): number => {
-      const seen = { x: 0, y: 1.5, z: distance, yaw: 0, pitch: 0, distance };
+      const seen = { x: 0, y: 1.5, z: distance, yaw: 0, pitch: 0, distance, feetY: 0 };
       rig.place(camera, seen, seconds, { push: 0, roll: 0 });
       return camera.position.z;
     };

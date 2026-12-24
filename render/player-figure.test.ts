@@ -47,7 +47,7 @@ const state = (tick: number, change: Partial<Player> = {}): GameState =>
   }) as GameState;
 
 const doing = (kind: PlayerAction['kind'], tick: number): Partial<Player> => ({
-  doing: { kind, tick, length: 36, yaw: 0 },
+  doing: { kind, tick, length: 36, yaw: 0, spell: null },
 });
 
 function setUp() {

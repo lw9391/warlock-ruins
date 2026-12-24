@@ -1,12 +1,7 @@
 import type { Game } from '../game/game.ts';
 import { IDLE } from '../game/intent.ts';
-import type { Level } from '../game/level.ts';
-import { MONSTERS } from '../game/monsters.ts';
-import { OBJECTS } from '../game/objects.ts';
-import type { Reaction } from '../game/reactions.ts';
 import { SPELLS, type Spell } from '../game/spells.ts';
 import type { GameState } from '../game/state.ts';
-import { TRAPS } from '../game/traps.ts';
 import { AIM_REACH } from '../game/tuning.ts';
 
 /** Where the player looks, in radians. */
@@ -39,24 +34,11 @@ export function lookNow(
 
 /**
  * The chosen spell when it does something to what is under the reticle, and reaches it. Otherwise
- * null, also for everything hidden: the reticle must not give it away.
+ * null, also for everything hidden: the rules do not tell, so the reticle cannot give it away.
  */
-export function reticleOf(level: Level, { player, aim, objects }: GameState): Spell | null {
-  const { on } = aim;
-  if (on === null || objects.some(({ id, hidden }) => id === on && hidden)) return null;
+export function reticleOf({ player, aim }: Pick<GameState, 'player' | 'aim'>): Spell | null {
   const { element, cone } = SPELLS[player.spell];
-  if (!reactionsOf(level, on).some((reaction) => reaction.on === element)) return null;
+  if (!aim.affectedBy.includes(element)) return null;
   const away = Math.hypot(aim.x - player.x, aim.z - player.z);
   return away <= (cone?.reach ?? AIM_REACH) ? player.spell : null;
-}
-
-function reactionsOf(level: Level, id: string): readonly Reaction[] {
-  const named = <T extends { readonly id: string }>(list: readonly T[]): T | undefined =>
-    list.find((one) => one.id === id);
-  const object = named(level.objects);
-  if (object) return OBJECTS[object.kind].reactions;
-  const monster = named(level.monsters);
-  if (monster) return MONSTERS[monster.kind].reactions;
-  const trap = named(level.traps);
-  return trap ? TRAPS[trap.kind].reactions : [];
 }

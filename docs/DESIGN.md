@@ -36,11 +36,11 @@ Notice something odd → pulse Spirit Sight → work out which spell it needs �
 | Roll invulnerability | From 0.05 to 0.35 s (ticks 3 to 20 inclusive, 18 ticks) |
 | After a roll | 0.2 s* before the next. No stamina bar |
 | Steps | Climbs up to 0.38 m by walking. Taller edges block |
-| Falling | No jump button. Falling into a pit or deep water costs 1 health and returns the player to safe ground |
+| Falling | No jump button. Falling into a pit or deep water costs 1 health and returns the player to safe ground, where they stand for 0.5 s* without control, so that a held key does not lead back in |
 | Edges | A roll stops at an edge that leads to a pit. Gaps that need a spell are at least 3 m wide |
 | Rolling and monsters | A roll passes through monsters' bodies. If it ends inside one, the player is pushed out |
 
-A roll cancels the end of a cast but not its start. Roll invulnerability covers attacks and traps, not falling.
+A roll cancels the end of a cast but not its start; pressed too early, it waits for that moment. Roll invulnerability covers attacks and traps, not falling.
 
 ### Ground that does not last
 
@@ -71,6 +71,7 @@ Ice, revealed steps, false walls and cracked tiles all end or give way, so:
 
 - The warlock starts with Ember Bolt and Spirit Sight. Force and Frost are found, each in a room whose only exit needs the new spell. The way in closes behind the player and opens again only after they leave by using the spell, die, or reload, so nobody is locked out.
 - Spirit Sight has its own button so the player never gives up the attack spell in a fight to see. It is a pulse, not a mode, so the game is not played through a purple filter.
+- A cone affects every monster in it, but of the things that stand still only the one under the reticle, so nobody changes a puzzle by accident in a fight.
 - Aiming is free, with a centre reticle. Projectiles bend by up to 4°* towards an enemy near the reticle. No lock-on with a mouse.
 
 ### Teaching without text

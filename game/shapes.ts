@@ -52,3 +52,49 @@ export function along(from: Point, direction: Point, distance: number): Point {
     z: from.z + direction.z * distance,
   };
 }
+
+/** The way from one place to another over the ground, as a yaw. */
+export const yawTo = (from: Point, to: Point): number => Math.atan2(from.x - to.x, from.z - to.z);
+
+/** How far to turn from one yaw to another, the short way round. Positive turns left. */
+export const turnTo = (from: number, to: number): number =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** The straight way from one place to another, one metre long. */
+export function directionTo(from: Point, to: Point): Point {
+  const far = howFar(from, to);
+  return { x: (to.x - from.x) / far, y: (to.y - from.y) / far, z: (to.z - from.z) / far };
+}
+
+/** Of two directions that are one metre long. */
+export const angleBetween = (a: Point, b: Point): number =>
+  Math.acos(Math.min(1, Math.max(-1, a.x * b.x + a.y * b.y + a.z * b.z)));
+
+/** Metres in a straight line. */
+export const howFar = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/** Metres over the ground. */
+export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Whether a point lies in an area, or at most `margin` metres outside it. */
+export const inArea = ({ x, z }: Point, { minX, maxX, minZ, maxZ }: Area, margin = 0): boolean =>
+  x >= minX - margin && x <= maxX + margin && z >= minZ - margin && z <= maxZ + margin;
+
+/** How far along a lane a point lies, in metres, or null when it lies beside it. */
+export function alongLane(lane: Lane, point: Point): number | null {
+  const ahead = forwards(lane.yaw);
+  const [x, z] = [point.x - lane.x, point.z - lane.z];
+  const along = x * ahead.x + z * ahead.z;
+  const aside = Math.abs(x * ahead.z - z * ahead.x);
+  return along < 0 || along > lane.length || aside > lane.width / 2 ? null : along;
+}
+
+/** Whether two boxes share any space. Touching is not sharing. */
+export function overlaps(a: Box, b: Box): boolean {
+  return (
+    Math.abs(a.x - b.x) < (a.width + b.width) / 2 &&
+    Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 &&
+    a.y < b.y + b.height &&
+    b.y < a.y + a.height
+  );
+}

@@ -18,6 +18,8 @@ interface Shown {
   readonly sightWait: number;
   /** The spell that would do something to what is under the reticle. */
   readonly reticle: Spell | null;
+  /** Spells for which there is too little mana. */
+  readonly short: readonly Spell[];
   readonly alive: boolean;
   /** How often a spell was refused for lack of mana. */
   readonly refusals: number;
@@ -31,26 +33,21 @@ const SPELLS: readonly (readonly [Spell, name: string])[] = [
 /** Steps in which a wait is shown. */
 const STEPS = 40;
 
-/** The state tells how long a wait still is, not how long it was, so the longest is remembered. */
-class Wait {
-  #longest = 0;
-
-  share(left: number): number {
-    this.#longest = left === 0 ? 0 : Math.max(this.#longest, left);
-    return left === 0 ? 0 : Math.ceil((left / this.#longest) * STEPS) / STEPS;
-  }
-}
+/** What is left of a wait, from 1 to 0. */
+const share = (left: number, length: number): number =>
+  left === 0 ? 0 : Math.ceil((left / Math.max(left, length)) * STEPS) / STEPS;
 
 /** Health, mana, heal charges, spells and the reticle (DESIGN, section 10). */
 export class Hud {
   readonly #parent: HTMLElement;
-  readonly #cast = new Wait();
-  readonly #sight = new Wait();
+  readonly #costs: Readonly<Record<Spell, number>>;
   #refusals = 0;
   #last = '';
 
-  constructor(parent: HTMLElement) {
+  /** `costs` is the mana that each spell takes. */
+  constructor(parent: HTMLElement, costs: Readonly<Record<Spell, number>>) {
     this.#parent = parent;
+    this.#costs = costs;
   }
 
   handle(events: readonly GameEvent[]): void {
@@ -60,6 +57,7 @@ export class Hud {
   }
 
   show({ player }: GameState, reticle: Spell | null): void {
+    const { waits, waitLengths } = player;
     const shown: Shown = {
       health: player.health,
       maxHealth: player.maxHealth,
@@ -67,9 +65,10 @@ export class Hud {
       charges: player.healCharges,
       maxCharges: player.maxHealCharges,
       spell: player.spell,
-      castWait: this.#cast.share(player.waits.cast),
-      sightWait: this.#sight.share(player.waits.sight),
+      castWait: share(waits.cast, waitLengths.cast),
+      sightWait: share(waits.sight, waitLengths.sight),
       reticle,
+      short: SPELLS.map(([spell]) => spell).filter((spell) => player.mana < this.#costs[spell]),
       alive: player.doing?.kind !== 'die',
       refusals: this.#refusals,
     };
@@ -125,9 +124,17 @@ function Display(shown: Shown) {
             label={String(i + 1)}
             chosen={spell === shown.spell}
             wait={castWait}
+            short={shown.short.includes(spell)}
           />
         ))}
-        <Slot sign="sight" name="Spirit Sight" label="RMB" chosen={false} wait={shown.sightWait} />
+        <Slot
+          sign="sight"
+          name="Spirit Sight"
+          label="RMB"
+          chosen={false}
+          wait={shown.sightWait}
+          short={false}
+        />
       </div>
     </>
   );
@@ -139,11 +146,12 @@ function Slot(props: {
   readonly label: string;
   readonly chosen: boolean;
   readonly wait: number;
+  readonly short: boolean;
 }) {
-  const { sign, name, label, chosen, wait } = props;
+  const { sign, name, label, chosen, wait, short } = props;
   return (
     <div
-      class={`slot ${sign}${chosen ? ' chosen' : ''}`}
+      class={`slot ${sign}${chosen ? ' chosen' : ''}${short ? ' short' : ''}`}
       style={{ '--colour': COLOUR[sign], '--wait': `${wait * 360}deg` }}
       role="img"
       aria-label={chosen ? `${name}, chosen` : name}

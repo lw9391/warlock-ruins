@@ -38,7 +38,13 @@ describe('effects', () => {
   it('make nothing new while playing', () => {
     const { scene, effects, draw, happen } = setUp();
     const parts = scene.children.length;
-    const bolt = { spell: 'ember', ...AT, velocity: { x: 0, y: 0, z: -28 }, reach: 9 } as const;
+    const bolt = {
+      spell: 'ember',
+      ...AT,
+      velocity: { x: 0, y: 0, z: -28 },
+      reach: 9,
+      bend: 0,
+    } as const;
     const state = { ...STATE, projectiles: [1, 2, 3, 4].map((id) => ({ ...bolt, id })) };
     for (let i = 0; i < 200; i++) {
       happen(landed(null, false), {
@@ -91,7 +97,7 @@ describe('effects', () => {
   it('darken the picture only at the end of dying', () => {
     const { scene, draw } = setUp();
     const dark = (tick: number): unknown => {
-      const doing: Player['doing'] = { kind: 'die', tick, length: 90, yaw: 0 };
+      const doing: Player['doing'] = { kind: 'die', tick, length: 90, yaw: 0, spell: null };
       draw(0, { ...STATE, player: { ...STATE.player, doing } });
       return veil(scene);
     };
