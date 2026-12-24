@@ -1,0 +1,8 @@
+{
+  // The rules and the level data. No DOM library and no ambient types, so `window`, `performance`
+  // or `setTimeout` do not even compile here.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["game", "levels"],
+  "exclude": ["**/*.test.ts"]
+}

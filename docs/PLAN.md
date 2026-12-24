@@ -8,13 +8,13 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 
 | Done | Task | Accepted when |
 |---|---|---|
-| [ ] | 0.1 Project set-up: folders, strict TypeScript, lint with folder boundaries, formatting, Vitest, Vite, `npm run check`, GitHub Actions running it on every push | A forbidden import fails lint, proven by a test; the pipeline is green |
-| [ ] | 0.2 Loop: fixed ticks, `Intent`, state and events, blending between ticks | The same intents give the same state at any frame rate (test) |
-| [ ] | 0.3 Browser test and `npm run shots` | The built page starts without errors; a screenshot is saved |
+| [x] | 0.1 Project set-up: folders, strict TypeScript, lint with folder boundaries, formatting, Vitest, Vite, `npm run check`, GitHub Actions running it on every push | A forbidden import fails lint, proven by a test; the pipeline is green |
+| [x] | 0.2 Loop: fixed ticks, `Intent`, state and events, blending between ticks | The same intents give the same state at any frame rate (test) |
+| [x] | 0.3 Browser test and `npm run shots` | The built page starts without errors; a screenshot is saved |
 | [ ] | 0.4 (owner) Turn on GitHub Pages: Settings, Pages, source: GitHub Actions | Can be done at any time before 0.5 |
-| [ ] | 0.5 Stress scene at the limits of ART_DIRECTION, section 8, with all the light, shadow, fog and after-effects of section 3 and a `?perf` overlay; publishing to GitHub Pages from `main` under `/warlock-ruins/` | The build works when served from that path locally, and shows frame time, draw calls and triangles. It goes live with the merge after 0.7 |
-| [ ] | 0.6 Asset check: find a rigged mage and a rigged big cat with free licences; look inside the files for idle, run, roll, cast, hit, death | A written decision per character: pack, or rigid parts. Licence recorded. One of them moves in the scene |
-| [ ] | 0.7 Milestone review | Must-fix list empty. Focus: the loop, key presses never lost or doubled, folder boundaries |
+| [x] | 0.5 Stress scene at the limits of ART_DIRECTION, section 8, with all the light, shadow, fog and after-effects of section 3 and a `?perf` overlay; publishing to GitHub Pages from `main` under `/warlock-ruins/` | The build works when served from that path locally, and shows frame time, draw calls and triangles. It goes live with the merge after 0.7 |
+| [x] | 0.6 Asset check: find a rigged mage and a rigged big cat with free licences; look inside the files for idle, run, roll, cast, hit, death | A written decision per character: pack, or rigid parts. Licence recorded. One of them moves in the scene |
+| [x] | 0.7 Milestone review | Must-fix list empty. Focus: the loop, key presses never lost or doubled, folder boundaries |
 | [ ] | 0.8 (owner) Open the stress scene on your computer and report the numbers | **Gate:** 60 fps at 1080p, or the budgets are lowered |
 
 ## M1 Feel, in one grey room
@@ -89,7 +89,7 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 | It feels floaty, which screenshots cannot show | The M1 gate: nothing is built until the owner likes the grey room |
 | It looks like grey boxes | The look test in M2, before the area is built; the checklist in ART_DIRECTION, section 4 |
 | Secrets are invisible or obvious | Three clues for each, scripts that prove they can be solved, playtests in 3.2 and 3.8 |
-| No fitting free characters | Decided in 0.6; three of the five are rigid parts already |
+| No fitting free characters | Decided in 0.6: the warlock comes from a pack, the other four are rigid parts |
 | Too slow on ordinary laptops | Measured in 0.8, before any content exists |
 
 ## Decided by the owner (2026-12-24)
@@ -103,4 +103,9 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 
 ## Follow-ups from reviews
 
-None yet.
+| From | Follow-up | For task |
+|---|---|---|
+| 0.7 | Presses made while paused are kept and all used on resuming. Decide what a click on the pause screen may do | 1.2 |
+| 0.7 | After the page lost the focus, walking goes on if its key is still held, but sprinting needs a new press | 1.2 |
+| 0.7 | If the `check` job is made a required status, confirm that a failing push run blocks the merge: its copy for pull requests from this repository is skipped, which GitHub counts as passed | 1.8 |
+| 0.7 | Lights and stress scene make a few small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |

@@ -1,0 +1,59 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  background: #141826;
+  overflow: hidden;
+}
+
+#view {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* While measuring, the picture is always 1920 by 1080 and is fitted into the window. */
+#view.fixed-size {
+  object-fit: contain;
+}
+
+.message {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  text-align: center;
+  color: #e8dcc0;
+}
+
+.perf {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 10px 14px;
+  background: rgb(20 24 38 / 85%);
+  color: #e8dcc0;
+  font-variant-numeric: tabular-nums;
+}
+
+.perf div {
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+}
+
+.perf dd {
+  margin: 0;
+  max-width: 24em;
+  text-align: right;
+}

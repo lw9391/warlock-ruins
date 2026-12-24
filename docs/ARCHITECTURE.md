@@ -6,7 +6,7 @@ How the game is built and why. What the game is: [DESIGN.md](DESIGN.md). Order o
 
 | Part | Choice | Why |
 |---|---|---|
-| Language | TypeScript 6.0.x, strict | `typescript-eslint` 8.77 accepts versions below 6.1 only, so 7.x waits |
+| Language | TypeScript 6.0.x, strict; Node 22 runs the tools' `.ts` files directly | `typescript-eslint` 8.77 accepts versions below 6.1 only, so 7.x waits |
 | Rendering | Three.js (WebGL 2) | Small, well documented, full control of a stylized look; no editor needed, so everything is code and can be reviewed |
 | Physics | Rapier (`@dimforge/rapier3d-compat`) | Character controller, ray and shape casts, moving bodies; the same build runs in the browser and in Node, so rules are tested without a browser |
 | HUD and menus | Preact over the canvas | Text, focus, scaling and accessibility come from HTML; nothing is drawn by hand |
@@ -25,7 +25,7 @@ A throwaway scene with Three 0.188.0, Rapier 0.21.0 and Vite 8.4.6 showed:
 - Rapier runs in Node unchanged.
 - **Stairs:** the character controller climbs steps of 0.2 to 0.38 m only if the downward speed is small while the character stands on the ground (0.5 m/s worked). With 6 m/s it jams at the first step and does not move. Ramps work either way, but the higher speed slows the climb. Rule: full gravity in the air only.
 
-Not checked: frame rate on a real laptop, and which animation clips the free character packs contain (PLAN, tasks 0.5 to 0.8).
+Not checked yet: frame rate on a real laptop (PLAN, task 0.8).
 
 ## 2. Folders and what may import what
 
@@ -38,8 +38,11 @@ ui/       HUD, menus, journal, settings (Preact).
 app/      Entry point: loop, input, wiring the parts together.
 tools/    Node scripts: level checks, screenshots, asset processing.
 public/   Static files; public/assets holds models and sounds, listed in public/assets/CREDITS.md.
+tests/    Tests that belong to no single folder: folder boundaries, and the built game in a browser (tests/browser).
 docs/
 ```
+
+Other tests sit next to the file they test, as `name.test.ts`.
 
 | Folder | May import |
 |---|---|
@@ -47,9 +50,18 @@ docs/
 | `game/` | Rapier only. It receives a level as data and defines the types a level must have |
 | `render/`, `audio/`, `ui/` | types from `game/`, `levels/`; their own library |
 | `app/` | everything above |
-| `tools/` | `game/`, `levels/` |
+| `tools/` | `game/`, `levels/`; types from `app/` |
 
-Lint enforces the table.
+Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `tools/` and `tests/` run in Node, never reach the player and are not restricted. The type checker hides the DOM and timers from `game/` and `levels/`, and lint refuses `Date`, `Math.random`, `/// <reference>` and `eslint-disable` there. Types come in with `import type`, never `import { type A }`, which still loads the file.
+
+### Options in the address
+
+| Option | What it does |
+|---|---|
+| `?perf` | Shows frame time, draw calls, triangles and texture memory, and always draws at 1920 × 1080, fitted into the window, so that numbers from different screens can be compared |
+| `?zone=plaza`, `jungle`, `cenote`, `pyramid` | Light and fog of that zone in the stress scene |
+| `?scale=0.7` to `1` | Resolution scale |
+| `?test` | Adds `window.warlockTest`, through which the browser tests and `npm run shots` drive the game (`app/test-hook.ts`) |
 
 ## 3. The loop
 
@@ -66,7 +78,7 @@ input -> Intent -> game.step(intent) at a fixed 60 Hz -> GameState + GameEvent[]
 - Rules never call the renderer. They emit events (`spell-cast`, `hit`, `roll-dodged`, `secret-found`), and effects, sounds and the HUD react to them.
 - Randomness in the rules comes from a seeded generator, so a test script gives the same result every time on the same version. Identical results across different machines are not promised.
 - The camera decides what is under the reticle, so its true position, its collision and the aiming ray are worked out in `game/`. `render/` only adds smoothing and shake, which never affect the rules.
-- A key press is kept until exactly one tick has used it, whether a frame runs no tick or five. A roll pressed during hit-stop happens right after it.
+- A key press is kept until exactly one tick has used it, whether a frame runs no tick or five. An `Intent` lists the presses in the order they were made. A roll pressed during hit-stop happens right after it: the rules themselves keep it, so a test script gets the same behaviour as a keyboard.
 
 ## 4. Spells and reactions
 
@@ -108,10 +120,10 @@ State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `st
 | Secret scripts, in Node | For every secret, a script of goals (go to this waypoint, beat this group of monsters, aim at that object, cast) opens it from the nearest shrine. Goals survive changes of layout and tuning; recorded key presses would not |
 | Bypass attempts, in Node | For every secret, the same script without the needed spell, plus sprinting, rolling, taking the hit and the wrong spells, does not open it. This catches known tricks; it cannot prove there are no others |
 | Browser | Fed with `Intent` through a test hook and waiting for ticks, not seconds, since the test browser draws slowly: the built game starts without errors, moves, casts, opens a secret, dies, comes back, and resumes after a reload |
-| Screenshots | Fixed camera positions saved for a person or reviewer to look at; not compared pixel by pixel |
+| Screenshots | `npm run shots` saves fixed camera positions to `shots/` for a person or reviewer to look at; not compared pixel by pixel |
 
 Every tunable number lives in `game/tuning.ts` or in data, not inline. Automated tests cannot tell whether the game feels good: that is the owner's playtest at the end of each milestone.
 
 ## 9. Performance
 
-Target: 60 frames per second at 1920 × 1080 on an ordinary laptop with integrated graphics. Budgets that can be checked anywhere (triangles, draw calls, shadow-casting lights, texture memory, download size) are in [ART_DIRECTION.md](ART_DIRECTION.md) and enforced by tests. The frame rate itself is measured on the owner's machine with a built-in overlay (`?perf`), and the resolution scale can be lowered in settings.
+Target: 60 frames per second at 1920 × 1080 on an ordinary laptop with integrated graphics. Budgets that can be checked anywhere (triangles, draw calls, texture memory, download size) are in [ART_DIRECTION.md](ART_DIRECTION.md) and enforced by tests. The frame rate itself is measured on the owner's machine with a built-in overlay (`?perf`), and the resolution scale can be lowered in settings.
