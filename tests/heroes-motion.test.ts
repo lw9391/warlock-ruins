@@ -1,0 +1,447 @@
+import { readFile } from 'node:fs/promises';
+import {
+  Mesh,
+  MeshBasicMaterial,
+  Quaternion,
+  Ray,
+  Vector3,
+  type AnimationClip,
+  type Object3D,
+} from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { describe, expect, it } from 'vitest';
+import { readOptions } from '../app/options.ts';
+import { RUN_SPEED, SPRINT_SPEED } from '../game/tuning.ts';
+import { ACTS } from '../render/heroes/acts.ts';
+import { GAIT_SPEED, GAITS } from '../render/heroes/gait.ts';
+import { Hero } from '../render/heroes/hero.ts';
+import { SKELETON, tinyBody } from './tiny-body.ts';
+
+const file = await readFile('public/assets/characters/heroes/motion.glb');
+const motion = await new GLTFLoader().parseAsync(new Uint8Array(file).buffer, '');
+
+const FRAME = 1 / 60;
+const LEGS = ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
+const MOVING = ['walk', 'run', 'sprint'] as const;
+
+const find = (top: Object3D, name: string): Object3D => {
+  const item = top.getObjectByName(name);
+  if (!item) throw new Error(`No ${name}`);
+  return item;
+};
+const placeOf = (hero: Hero, name: string): Vector3 =>
+  find(hero.root, name).getWorldPosition(new Vector3());
+const turnOf = (hero: Hero, name: string): Quaternion => find(hero.root, name).quaternion.clone();
+const newHero = (): Hero =>
+  new Hero(tinyBody(), motion.scene, motion.animations, new MeshBasicMaterial());
+
+/** Moves the hero as the game does: the root over the ground, facing -Z. */
+function advance(hero: Hero, seconds: number, speed: number, yaw = 0): void {
+  hero.root.position.x -= Math.sin(yaw) * speed * seconds;
+  hero.root.position.z -= Math.cos(yaw) * speed * seconds;
+  hero.root.rotation.y = yaw + Math.PI;
+  hero.update(seconds, speed);
+  hero.root.updateMatrixWorld(true);
+}
+
+/** A hero who has been going at this speed for a while. */
+function going(speed: number, seconds = 1.5): Hero {
+  const hero = newHero();
+  for (let time = 0; time < seconds; time += FRAME) advance(hero, FRAME, speed);
+  return hero;
+}
+
+const clipOf = (name: string): AnimationClip => {
+  const clip = motion.animations.find((other) => other.name === name);
+  if (!clip) throw new Error(`No clip ${name}`);
+  return clip;
+};
+
+/** The three points of a sole that carry: heel, ball and toes, in the world. */
+function solesOf(hero: Hero): (side: string) => Vector3[] {
+  const rest = tinyBody();
+  const points = ['l', 'r'].map((side) => {
+    const [foot, ball] = [`foot_${side}`, `ball_${side}`];
+    const ankle = find(rest, foot).getWorldPosition(new Vector3());
+    const joint = find(rest, ball).getWorldPosition(new Vector3());
+    const along = joint.clone().sub(ankle);
+    return [
+      [foot, ankle.clone().addScaledVector(along, -0.35)] as const,
+      [foot, joint] as const,
+      [ball, joint.clone().addScaledVector(along, 0.4)] as const,
+    ].map(([bone, point]) => [bone, find(rest, bone).worldToLocal(point.setY(0))] as const);
+  });
+  return (side) =>
+    (points[side === 'l' ? 0 : 1] ?? []).map(([bone, point]) =>
+      find(hero.root, bone).localToWorld(point.clone()),
+    );
+}
+
+describe('motion.glb', () => {
+  it('holds the shared skeleton in its resting pose, and no mesh', () => {
+    const body = tinyBody();
+    for (const { name } of SKELETON) {
+      const [mine, wanted] = [find(motion.scene, name), find(body, name)];
+      expect(mine.position.distanceTo(wanted.position), name).toBeLessThan(1e-3);
+      expect(mine.quaternion.angleTo(wanted.quaternion), name).toBeLessThan(0.01);
+    }
+    motion.scene.traverse((item) => {
+      expect(item).not.toBeInstanceOf(Mesh);
+    });
+  });
+
+  it('holds every movement', () => {
+    const names = motion.animations.map(({ name }) => name).sort();
+    expect(names).toEqual([...GAITS, ...Object.keys(ACTS)].sort());
+  });
+
+  it.each(MOVING)('%s begins when the left foot lands, and ends as it begins', (gait) => {
+    const hero = newHero();
+    const soles = solesOf(hero);
+    const lowest = (side: string, share: number): number => {
+      // The hero is held at a share of the cycle by going that long at the clip's own speed.
+      hero.freeze(gait, share * cycle(gait));
+      hero.root.updateMatrixWorld(true);
+      return Math.min(...soles(side).map(({ y }) => y));
+    };
+    expect(lowest('l', 0.03)).toBeLessThan(0.015);
+    expect(lowest('l', 0.9)).toBeGreaterThan(0.015);
+    expect(lowest('r', 0.53)).toBeLessThan(0.015);
+    expect(lowest('r', 0.4)).toBeGreaterThan(0.015);
+    for (const track of clipOf(gait).tracks) {
+      const size = track.getValueSize();
+      const [first, last] = [track.values.slice(0, size), track.values.slice(-size)];
+      first.forEach((value, i) => {
+        expect(Math.abs(value - (last[i] ?? 0)), track.name).toBeLessThan(0.01);
+      });
+    }
+  });
+});
+
+/** Seconds that one cycle of a gait takes at its own speed, seen from the left foot's landings. */
+function cycle(gait: (typeof MOVING)[number]): number {
+  const hero = going(GAIT_SPEED[gait]);
+  const landings: number[] = [];
+  let before = 0;
+  for (let time = 0; landings.length < 2 && time < 5; time += FRAME / 4) {
+    advance(hero, FRAME / 4, GAIT_SPEED[gait]);
+    const ahead = placeOf(hero, 'foot_l').z - placeOf(hero, 'pelvis').z;
+    if (before < 0 && ahead >= 0) landings.push(time);
+    before = ahead;
+  }
+  const [first = 0, second = 0] = landings;
+  return second - first;
+}
+
+describe('walking and running', () => {
+  it('shows run and sprint alone at the speeds of the rules', () => {
+    expect(GAIT_SPEED.run).toBe(RUN_SPEED);
+    expect(GAIT_SPEED.sprint).toBe(SPRINT_SPEED);
+  });
+
+  it.each(MOVING)('keeps the carrying foot on its place at %s', (gait) => {
+    const speed = GAIT_SPEED[gait];
+    const hero = going(speed);
+    const soles = solesOf(hero);
+    const slides: number[] = [];
+    let before = new Map<string, Vector3[]>();
+    for (let time = 0; time < 2; time += FRAME) {
+      advance(hero, FRAME, speed);
+      const now = new Map(['l', 'r'].map((side) => [side, soles(side)] as const));
+      for (const [side, points] of now) {
+        const old = before.get(side);
+        if (!old) continue;
+        // The part of the sole that stays lowest is the one that carries.
+        const height = (k: number): number => Math.max(points[k]?.y ?? 1, old[k]?.y ?? 1);
+        const lowest = [0, 1, 2].reduce((best, k) => (height(k) < height(best) ? k : best));
+        const [from, to] = [old[lowest], points[lowest]];
+        expect(Math.min(...points.map(({ y }) => y))).toBeGreaterThan(-0.02);
+        if (from && to && height(lowest) < 0.01) slides.push(from.distanceTo(to) / FRAME);
+      }
+      before = now;
+    }
+    slides.sort((a, b) => a - b);
+    expect(slides.length).toBeGreaterThan(20);
+    const middle = slides[Math.floor(slides.length / 2)] ?? Infinity;
+    const most = slides[Math.floor(slides.length * 0.9)] ?? Infinity;
+    expect(middle / speed).toBeLessThan(0.03);
+    expect(most / speed).toBeLessThan(0.08);
+  });
+
+  it('keeps the steps of two clips together between their speeds', () => {
+    /** How far the feet swing apart. Clips out of step would cancel each other. */
+    const reach = (speed: number): number => {
+      const hero = going(speed);
+      let most = 0;
+      for (let time = 0; time < 1.2; time += FRAME) {
+        advance(hero, FRAME, speed);
+        most = Math.max(most, Math.abs(placeOf(hero, 'foot_l').z - placeOf(hero, 'foot_r').z));
+      }
+      return most;
+    };
+    const [walk, run, sprint] = MOVING.map((gait) => reach(GAIT_SPEED[gait]));
+    if (!walk || !run || !sprint) throw new Error('Feet that do not move');
+    for (const speed of [2.5, 3.3, 4.2]) {
+      expect(reach(speed), `${speed} m/s`).toBeGreaterThan(Math.min(walk, run) * 0.9);
+    }
+    expect(reach(6)).toBeGreaterThan(Math.min(run, sprint) * 0.9);
+  });
+
+  it('starts, stops and turns within a moment, and ends where the rules have the player', () => {
+    const hero = going(0);
+    advance(hero, FRAME, RUN_SPEED);
+    const shown = (): Vector3 => placeOf(hero, 'Root');
+    const behind = (): number => shown().distanceTo(hero.root.position);
+    for (let i = 0; i < 60; i++) {
+      advance(hero, FRAME, RUN_SPEED);
+      expect(behind()).toBeLessThan(0.3);
+    }
+    const facing = (): number => {
+      const ahead = new Vector3(0, 0, 1);
+      ahead.applyQuaternion(
+        find(hero.root, 'Root').parent?.getWorldQuaternion(new Quaternion()) ?? new Quaternion(),
+      );
+      return Math.atan2(-ahead.x, -ahead.z);
+    };
+    advance(hero, FRAME, RUN_SPEED, 1);
+    expect(facing()).toBeGreaterThan(0.05);
+    expect(facing()).toBeLessThan(0.6);
+    // It leans to the left, into the turn.
+    for (let i = 0; i < 4; i++) advance(hero, FRAME, RUN_SPEED, 1);
+    expect(find(hero.root, 'Root').parent?.rotation.z).toBeLessThan(-0.01);
+    for (let i = 0; i < 60; i++) advance(hero, FRAME, 0, 1);
+    expect(facing()).toBeCloseTo(1, 2);
+    expect(behind()).toBeLessThan(0.01);
+    expect(hero.playing).toBe('idle');
+  });
+
+  it('starts afresh when the player is put somewhere else', () => {
+    const hero = going(0);
+    hero.play('death');
+    for (let i = 0; i < 120; i++) advance(hero, FRAME, 0);
+    expect(hero.playing).toBe('death');
+    hero.root.position.x += 20;
+    advance(hero, FRAME, 0);
+    expect(hero.playing).toBe('idle');
+  });
+});
+
+describe('spells and rolls', () => {
+  it.each(['cast', 'sight', 'heal'] as const)('%s leaves the running legs alone', (act) => {
+    const [casting, plain] = [going(RUN_SPEED), going(RUN_SPEED)];
+    casting.play(act);
+    let arm = 0;
+    for (let time = 0; time < 0.6; time += FRAME) {
+      advance(casting, FRAME, RUN_SPEED);
+      advance(plain, FRAME, RUN_SPEED);
+      expect(casting.playing).toBe(act);
+      for (const bone of LEGS) {
+        expect(turnOf(casting, bone).angleTo(turnOf(plain, bone)), bone).toBeLessThan(1e-3);
+      }
+      arm = Math.max(arm, turnOf(casting, 'upperarm_l').angleTo(turnOf(plain, 'upperarm_l')));
+    }
+    expect(arm).toBeGreaterThan(0.2);
+  });
+
+  it.each([0, RUN_SPEED])('shows a roll whole, in 0.6 s, also over a cast (%s m/s)', (speed) => {
+    const hero = going(speed);
+    hero.act('cast');
+    for (let time = 0; time < 0.3; time += FRAME) advance(hero, FRAME, speed);
+    hero.act('roll');
+    const name = speed > 0 ? 'roll' : 'roll-back';
+    const clip = clipOf(name);
+    let shown = 0;
+    while (hero.playing === name && shown < 5) {
+      advance(hero, FRAME, speed);
+      shown += FRAME;
+      if (shown < 0.1 || shown > 0.59) continue;
+      for (const bone of [...LEGS, 'pelvis', 'spine_02', 'upperarm_r', 'head']) {
+        const track = clip.tracks.find((other) => other.name === `${bone}.quaternion`);
+        const read = track as unknown as { createInterpolant(): { evaluate(t: number): number[] } };
+        const wanted = read.createInterpolant().evaluate((shown / 0.6) * clip.duration);
+        const angle = turnOf(hero, bone).angleTo(new Quaternion().fromArray(wanted));
+        expect(angle, `${bone} at ${shown}`).toBeLessThan(0.02);
+      }
+    }
+    expect(shown).toBeCloseTo(0.6, 1);
+  });
+
+  it('holds the staff in the right hand, with the orb over the head', () => {
+    const hero = going(0);
+    const orb = hero.orb(new Vector3());
+    expect(orb.y).toBeGreaterThan(placeOf(hero, 'head').y);
+    // Closed fingers go round the staff: their joints lie close to it, on different sides.
+    const staff = find(hero.root, 'staff');
+    for (const finger of ['index', 'middle', 'ring', 'pinky']) {
+      const joints = [1, 2, 3].map((k) =>
+        staff.worldToLocal(placeOf(hero, `${finger}_0${k}_r`)).setY(0),
+      );
+      for (const joint of joints) {
+        expect(joint.length(), finger).toBeGreaterThan(0.015);
+        expect(joint.length(), finger).toBeLessThan(0.045);
+      }
+      expect(joints[0]?.angleTo(joints[2] ?? new Vector3()), finger).toBeGreaterThan(1.5);
+    }
+  });
+
+  it('holds any moment still, alone or over a gait', () => {
+    const hero = newHero();
+    hero.freeze('run+cast', 0.4);
+    const before = turnOf(hero, 'thigh_l');
+    hero.update(1, 0);
+    expect(turnOf(hero, 'thigh_l').equals(before)).toBe(true);
+    expect(() => {
+      hero.freeze('dance', 0);
+    }).toThrow(/dance/);
+  });
+});
+
+/** The cloth between the strips of the robe, as a skin bound to them would lie. */
+class Cloth {
+  static readonly #STRIPS = ['front_l', 'side_l', 'back_l', 'back_r', 'side_r', 'front_r'];
+  static readonly #COLUMNS = 5;
+  readonly #hero: Hero;
+  readonly #rest: Vector3[][];
+
+  constructor(hero: Hero) {
+    this.#hero = hero;
+    const body = tinyBody();
+    this.#rest = this.#points(body);
+  }
+
+  /** Where each strip begins, bends and ends, seen from upright hips. */
+  #points(top: Object3D): Vector3[][] {
+    const hips = find(top, 'pelvis');
+    const still = find(tinyBody(), 'pelvis').getWorldQuaternion(new Quaternion());
+    return Cloth.#STRIPS.map((strip) => {
+      const lower = find(top, `robe_${strip}_2`);
+      const { head, tail } = SKELETON.find(({ name }) => name === lower.name) ?? {};
+      if (!head || !tail) throw new Error('No robe');
+      const long = new Vector3(...head).distanceTo(new Vector3(...tail));
+      return [
+        find(top, `robe_${strip}_1`).getWorldPosition(new Vector3()),
+        lower.getWorldPosition(new Vector3()),
+        lower.localToWorld(new Vector3(0, long, 0)),
+      ].map((point) => hips.worldToLocal(point).applyQuaternion(still));
+    });
+  }
+
+  /** The names of the points of the legs that lie outside. */
+  outside(): string[] {
+    const hips = find(this.#hero.root, 'pelvis');
+    const still = find(tinyBody(), 'pelvis').getWorldQuaternion(new Quaternion());
+    const now = this.#points(this.#hero.root);
+    const round = ({ x, y, z }: Vector3): Vector3 =>
+      new Vector3(Math.atan2(x, z), y, Math.hypot(x, z));
+    // Columns of points around the body: at rest on a round shape, moved as their two strips move.
+    const columns: Vector3[][] = [];
+    this.#rest.forEach((strip, i) => {
+      const next = (i + 1) % this.#rest.length;
+      for (let k = 0; k < Cloth.#COLUMNS; k++) {
+        const share = k / Cloth.#COLUMNS;
+        columns.push(
+          strip.map((point, level) => {
+            const other = this.#rest[next]?.[level] ?? point;
+            const [from, to] = [round(point), round(other)];
+            if (to.x < from.x) to.x += 2 * Math.PI;
+            const { x: angle, y, z: radius } = from.lerp(to, share);
+            const moved = (index: number, rest: Vector3): Vector3 =>
+              (now[index]?.[level] ?? rest).clone().sub(rest);
+            return new Vector3(Math.sin(angle) * radius, y, Math.cos(angle) * radius).add(
+              moved(i, point).lerp(moved(next, other), share),
+            );
+          }),
+        );
+      }
+    });
+    const triangles = columns.flatMap((column, i) => {
+      const beside = columns[(i + 1) % columns.length] ?? column;
+      return [0, 1].flatMap((level) => {
+        const [a, b, c, d] = [column[level], column[level + 1], beside[level], beside[level + 1]];
+        return a && b && c && d ? [[a, b, c] as const, [b, d, c] as const] : [];
+      });
+    });
+    const found: string[] = [];
+    for (const [from, to] of [
+      ['thigh', 'calf'],
+      ['calf', 'foot'],
+    ] as const) {
+      for (const side of ['l', 'r']) {
+        for (const share of [0.6, 0.75, 0.9]) {
+          const point = placeOf(this.#hero, `${from}_${side}`).lerp(
+            placeOf(this.#hero, `${to}_${side}`),
+            share,
+          );
+          hips.worldToLocal(point).applyQuaternion(still);
+          const middle = new Vector3(0, point.y, 0);
+          const ray = new Ray(middle, point.clone().sub(middle).normalize());
+          const away = point.distanceTo(middle);
+          const hit = triangles.some((corners) => {
+            const at = ray.intersectTriangle(...corners, false, new Vector3());
+            return at !== null && at.distanceTo(middle) < away;
+          });
+          if (hit)
+            found.push(
+              `${from}_${side} ${share}` +
+                JSON.stringify([
+                  point,
+                  now.map((p) => p.map((q) => q.toArray().map((v) => +v.toFixed(2)))),
+                ]),
+            );
+        }
+      }
+    }
+    return found;
+  }
+}
+
+describe('the robe', () => {
+  const STRIPS = SKELETON.filter(({ name }) => name.startsWith('robe_')).map(({ name }) => name);
+
+  it.each([20, 60, 144])('never lets a leg through at %s frames per second', (rate) => {
+    const hero = newHero();
+    const cloth = new Cloth(hero);
+    const calm = STRIPS.map((name) => turnOf(hero, name));
+    const swung = (): number =>
+      Math.max(
+        ...STRIPS.map((name, i) => turnOf(hero, name).angleTo(calm[i] ?? turnOf(hero, name))),
+      );
+    let most = 0;
+    const play = (seconds: number, speed: number): void => {
+      for (let time = 0; time < seconds; time += 1 / rate) {
+        advance(hero, 1 / rate, speed);
+        expect(cloth.outside(), `${speed} m/s after ${time} s`).toEqual([]);
+        most = Math.max(most, swung());
+      }
+    };
+    for (const speed of [0, 1.6, 3.3, 5, 7, 0]) play(1.5, speed);
+    expect(most).toBeGreaterThan(0.3);
+    expect(most).toBeLessThan(2);
+    play(2, 0);
+    // The legs of the standing pose may hold it up a little.
+    expect(swung()).toBeLessThan(0.35);
+  });
+
+  it('comes through a long pause', () => {
+    const hero = going(SPRINT_SPEED);
+    const cloth = new Cloth(hero);
+    for (const pause of [0.5, 3, 60]) {
+      advance(hero, pause, 0);
+      expect(cloth.outside()).toEqual([]);
+      for (const name of STRIPS) {
+        const { x, y, z, w } = turnOf(hero, name);
+        expect(Math.hypot(x, y, z, w), name).toBeCloseTo(1);
+      }
+      for (let i = 0; i < 10; i++) advance(hero, FRAME, SPRINT_SPEED);
+      expect(cloth.outside()).toEqual([]);
+    }
+  });
+});
+
+describe('?hero=', () => {
+  it('names one of the three bodies, or none', () => {
+    expect(readOptions('?hero=makehuman').hero).toBe('makehuman');
+    expect(readOptions('?hero=motion').hero).toBeUndefined();
+    expect(readOptions('').hero).toBeUndefined();
+  });
+});
