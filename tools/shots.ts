@@ -16,13 +16,16 @@ const SIZE = { width: 1280, height: 720 };
 
 interface Shot {
   readonly name: string;
-  readonly zone: string;
+  /** Of the stress scene, or null for the game's room. */
+  readonly zone: string | null;
   readonly camera: Parameters<TestHook['photograph']>[0];
   /** The warlock's movement and the moment in it. */
   readonly pose?: readonly [clip: string, seconds: number];
 }
 
 const SHOTS: readonly Shot[] = [
+  { name: 'room-play', zone: null, camera: 'play' },
+  { name: 'room-above', zone: null, camera: 'room' },
   { name: 'plaza-play', zone: 'plaza', camera: 'play' },
   { name: 'plaza-start', zone: 'plaza', camera: 'start' },
   { name: 'plaza-overview', zone: 'plaza', camera: 'overview' },
@@ -49,7 +52,7 @@ const SHOTS: readonly Shot[] = [
   })),
 ];
 
-/** Takes the shots of one zone, all from one page. */
+/** Takes the shots of one zone or of the room, all from one page. */
 async function photographZone(
   browser: Browser,
   address: string,
@@ -61,7 +64,8 @@ async function photographZone(
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  await page.goto(`${address}?test&zone=${shots[0]?.zone ?? ''}&hero=${hero}`);
+  const zone = shots[0]?.zone;
+  await page.goto(`${address}?test&${zone ? `zone=${zone}` : 'scene=room'}&hero=${hero}`);
   await page.waitForFunction(() => window.warlockTest !== undefined, undefined, {
     timeout: 60_000,
   });

@@ -7,6 +7,7 @@ describe('options in the address', () => {
       perf: false,
       compare: false,
       test: false,
+      scene: 'room',
       zone: 'plaza',
       scale: 1,
     });
@@ -17,6 +18,7 @@ describe('options in the address', () => {
       perf: true,
       compare: false,
       test: false,
+      scene: 'stress',
       zone: 'cenote',
       scale: 0.8,
     });
@@ -30,6 +32,15 @@ describe('options in the address', () => {
     });
     expect(readOptions('?perf=something')).toMatchObject({ perf: true, compare: false });
     expect(readOptions('?zone=compare').compare).toBe(false);
+  });
+
+  it('shows the room, and the stress scene for measuring and comparing', () => {
+    expect(readOptions('?test').scene).toBe('room');
+    for (const query of ['?perf', '?perf=compare', '?zone=plaza', '?hero=own', '?scene=stress']) {
+      expect(readOptions(query).scene, query).toBe('stress');
+    }
+    expect(readOptions('?scene=room&perf&zone=jungle&hero=own').scene).toBe('room');
+    expect(readOptions('?scene=other').scene).toBe('room');
   });
 
   it('ignores what it cannot read and keeps the scale in its limits', () => {

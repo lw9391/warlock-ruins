@@ -12,11 +12,40 @@ test('the built game starts without errors and keeps running', async ({ page }) 
 test('a script moves the player by whole ticks', async ({ page }) => {
   await openGame(page, '?test');
   const script = Array.from({ length: 30 }, () => ({ moveForward: 1 }));
+  const start = await game(page, 'state');
   const { player } = await game(page, 'play', script);
   // Half a second at 5 m/s, forwards, seen right after the last tick.
-  expect(player.z).toBeCloseTo(-2.5);
-  expect(player.x).toBeCloseTo(0);
-  expect(player.speed).toBe(5);
+  expect(player.z).toBeCloseTo(start.player.z - 2.5);
+  expect(player.x).toBeCloseTo(start.player.x);
+  expect(player.speed).toBeCloseTo(5);
+});
+
+test('stairs are climbed in the built game', async ({ page }) => {
+  await openGame(page, '?test');
+  const east = (ticks: number) => Array.from({ length: ticks }, () => ({ moveRight: 1 }));
+  // The stairs of 0.2 m lie to the right of where the player starts.
+  const { player } = await game(page, 'play', east(140));
+  expect(player.x).toBeGreaterThan(11);
+  expect(player.y).toBeCloseTo(1.2);
+});
+
+test('only measuring and comparing open the stress scene', async ({ page }) => {
+  await openGame(page, '?test');
+  expect((await game(page, 'state')).monsters).toHaveLength(1);
+  for (const query of ['?test&zone=pyramid', '?test&perf', '?test&scene=stress']) {
+    await openGame(page, query);
+    const { monsters, player } = await game(page, 'state');
+    expect(monsters, query).toHaveLength(0);
+    expect(player, query).toMatchObject({ x: 0, y: 0, z: 0 });
+  }
+});
+
+test('a made-up state can be looked at', async ({ page }) => {
+  await openGame(page, '?test');
+  const state = await game(page, 'state');
+  const player = { ...state.player, x: 5, z: -3 };
+  await game(page, 'show', { ...state, player }, [{ type: 'rolled', tick: 1, yaw: 0 }], 0.1);
+  expect(await game(page, 'drawn')).toMatchObject({ shown: { x: 5, z: -3 }, movement: 'roll' });
 });
 
 test('the keyboard moves the player, and letting go stops them', async ({ page }) => {
@@ -48,7 +77,7 @@ test('pressing Space shows the roll', async ({ page }) => {
 test('the picture follows the size of the window, also while the game is held', async ({
   page,
 }) => {
-  await openGame(page, '?test');
+  await openGame(page, '?test&scene=stress');
   await game(page, 'photograph', 'start');
   await page.setViewportSize({ width: 800, height: 400 });
   await expect.poll(() => game(page, 'stats')).toMatchObject({ width: 800, height: 400 });

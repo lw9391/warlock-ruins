@@ -141,7 +141,7 @@ test('the speed test ends with a table, stops drawing and leaves nothing behind'
   // The test browser compiles the shaders of 22 cases in software, which takes its time.
   test.slow();
   await watchCard(page);
-  await openGame(page, '?test');
+  await openGame(page, '?test&scene=stress');
   const before = await alive(page);
   expect(before?.['Texture']).toBeGreaterThan(10);
 
@@ -204,7 +204,7 @@ test('without a GPU timer the table says what frame times cannot show', async ({
 });
 
 test('every case of the speed test does what its name says', async ({ page }) => {
-  const { errors } = await openGame(page, '?test');
+  const { errors } = await openGame(page, '?test&scene=stress');
   const names = await game(page, 'cases');
   const show = async (part: string) => {
     const name = names.find((one) => one.includes(part));
@@ -244,7 +244,7 @@ test('every setting of the speed test reaches the picture or the graphics card',
 }) => {
   test.slow();
   await watchCard(page);
-  const { errors } = await openGame(page, '?test');
+  const { errors } = await openGame(page, '?test&scene=stress');
   const names = await game(page, 'cases');
   /** Draws a case and tells what it looks like and what was sent to the graphics card for it. */
   const show = async (part: string) => {

@@ -1,27 +1,79 @@
 import { describe, expect, it } from 'vitest';
-import type { Player } from '../game/game.ts';
-import { blendPlayer } from './blend.ts';
+import type { Camera, MonsterState, Player } from '../game/state.ts';
+import { blendCamera, blendMonster, blendPlayer, TICK_SECONDS } from './blend.ts';
 
-const player = (change: Partial<Player>): Player => ({
-  x: 0,
-  y: 0,
-  z: 0,
-  yaw: 0,
-  speed: 0,
-  ...change,
-});
+/** Only what blending looks at. */
+const player = (change: Partial<Player>): Player =>
+  ({ x: 0, y: 0, z: 0, feetY: 0, yaw: 0, speed: 0, ...change }) as Player;
 
 describe('blending between ticks', () => {
   it('starts at the first state and ends at the second', () => {
-    const [from, to] = [player({ x: 1, z: -2, yaw: 1 }), player({ x: 3, y: 1, z: 4, yaw: 2 })];
+    const from = player({ x: 1, z: -2, yaw: 1 });
+    const to = player({ x: 1.4, y: 0.2, feetY: 0.1, z: -1.6, yaw: 2 });
     expect(blendPlayer(from, to, 0)).toEqual(from);
-    expect(blendPlayer(from, to, 1)).toEqual(to);
-    expect(blendPlayer(from, to, 0.25)).toMatchObject({ x: 1.5, y: 0.25, z: -0.5, yaw: 1.25 });
+    const end = blendPlayer(from, to, 1);
+    expect([end.x, end.y, end.feetY, end.z, end.yaw]).toEqual([
+      expect.closeTo(1.4),
+      expect.closeTo(0.2),
+      expect.closeTo(0.1),
+      expect.closeTo(-1.6),
+      expect.closeTo(2),
+    ]);
+    const quarter = blendPlayer(from, to, 0.25);
+    expect(quarter.x).toBeCloseTo(1.1);
+    expect(quarter.y).toBeCloseTo(0.05);
+    expect(quarter.feetY).toBeCloseTo(0.025);
+    expect(quarter.z).toBeCloseTo(-1.9);
+    expect(quarter.yaw).toBeCloseTo(1.25);
   });
 
   it('turns the short way round', () => {
     const blended = blendPlayer(player({ yaw: 3 }), player({ yaw: -3 }), 0.5);
     expect(Math.cos(blended.yaw)).toBeCloseTo(-1);
     expect(Math.abs(Math.sin(blended.yaw))).toBeLessThan(0.01);
+  });
+
+  it('does not fly to a place that the player was put at', () => {
+    const blended = blendPlayer(player({ y: -2 }), player({ z: 9 }), 0.1);
+    expect(blended).toMatchObject({ x: 0, y: 0, z: 9 });
+  });
+
+  it('moves the camera with the player', () => {
+    const camera = { x: 0, y: 1.5, z: 4.5, yaw: 0, pitch: 0, distance: 4.5 } satisfies Camera;
+    const next = { ...camera, z: 4.3, pitch: -0.2, distance: 4.3 };
+    const half = blendCamera(camera, next, 0.5);
+    expect(half.z).toBeCloseTo(4.4);
+    expect(half.pitch).toBeCloseTo(-0.1);
+    expect(half.distance).toBeCloseTo(4.4);
+  });
+});
+
+describe('a monster as drawn', () => {
+  const monster = (change: Partial<MonsterState>): MonsterState =>
+    ({
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      speed: 0,
+      phase: 'windup',
+      length: 30,
+      ...change,
+    }) as MonsterState;
+  const ticks = (from: Partial<MonsterState>, to: Partial<MonsterState>, amount: number) =>
+    blendMonster(monster(from), monster(to), amount).seconds / TICK_SECONDS;
+
+  it('counts seconds since its phase began', () => {
+    expect(ticks({ tick: 6 }, { tick: 7 }, 0.5)).toBeCloseTo(6.5);
+    expect(ticks({ phase: 'approach', tick: 90 }, { tick: 1 }, 0)).toBe(0);
+    expect(ticks({ phase: 'approach', tick: 90 }, { tick: 1 }, 0.5)).toBeCloseTo(0.5);
+    // Staggered again.
+    expect(ticks({ tick: 20 }, { tick: 1 }, 0.5)).toBeCloseTo(0.5);
+    expect(blendMonster(monster({ tick: 1 }), monster({ tick: 2 }), 0).length).toBeCloseTo(0.5);
+  });
+
+  it('stands still in hit-stop', () => {
+    expect(ticks({ tick: 7 }, { tick: 7 }, 0.1)).toBeCloseTo(7);
+    expect(ticks({ tick: 7 }, { tick: 7 }, 0.9)).toBeCloseTo(7);
   });
 });

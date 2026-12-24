@@ -1,4 +1,7 @@
-import { createState } from '../game/game.ts';
+import { Game } from '../game/game.ts';
+import { MAX_TICKS_PER_FRAME, TICKS_PER_SECOND } from '../game/tuning.ts';
+import { GREY_ROOM } from '../levels/grey-room.ts';
+import { OPEN_FLOOR } from '../levels/open-floor.ts';
 import { ATMOSPHERES } from '../render/atmosphere.ts';
 import { NoWebGlError, View } from '../render/view.ts';
 import { showMessage, showPerf } from '../ui/overlay.tsx';
@@ -12,13 +15,17 @@ import { Script } from './test-hook.ts';
 
 /** How often the measurements are written out, in milliseconds. */
 const PERF_EVERY = 500;
-/** A frame longer than this is drawn as if it had been this long, in seconds. */
-const LONGEST_FRAME = 0.1;
+/** The picture's time goes no further in one frame than the rules do, in seconds. */
+const LONGEST_FRAME = MAX_TICKS_PER_FRAME / TICKS_PER_SECOND;
 /** The moment, in seconds, that every photograph shows. */
 const PHOTO_MOMENT = 4;
 
 async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Options): Promise<void> {
+  const level = options.scene === 'room' ? GREY_ROOM : OPEN_FLOOR;
+  const game = await Game.create(level);
   const view = await View.create({
+    scene: options.scene,
+    level,
     canvas,
     assets: `${import.meta.env.BASE_URL}assets/`,
     zone: options.zone,
@@ -34,7 +41,7 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
   };
   canvas.classList.toggle('fixed-size', options.perf);
   fit();
-  const initial = createState();
+  const initial = game.start;
   await view.warmUp(initial);
   showMessage(ui, null);
   if (options.compare) {
@@ -47,6 +54,7 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
   const script = new Script();
   const loop = new Loop({
     initial,
+    step: (state, intent) => game.step(state, intent),
     nextIntent: () => script.take() ?? input.take(),
     onTick: (state, events) => {
       view.handle(events, state);
@@ -79,6 +87,11 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
         view.holdAt(PHOTO_MOMENT);
         view.setCamera(camera);
         view.draw(loop.previous, loop.current, loop.blend, 0);
+      },
+      show: (state, events, seconds) => {
+        loop.paused = true;
+        view.handle(events, state);
+        view.draw(state, state, 1, seconds);
       },
       cases: () => cases.map(({ name }) => name),
       showCase: async (name) => {

@@ -1,5 +1,6 @@
-import type { GameState, Player } from '../game/game.ts';
+import type { GameEvent } from '../game/events.ts';
 import { IDLE, type Intent } from '../game/intent.ts';
+import type { GameState, Player } from '../game/state.ts';
 import type { CameraName, ViewStats } from '../render/view.ts';
 
 /**
@@ -21,6 +22,11 @@ export interface TestHook {
   };
   /** Holds the game still and draws one picture from a fixed camera. */
   photograph(camera: CameraName): void;
+  /**
+   * Holds the game still and draws a made-up state, as if these events had just happened and this
+   * many seconds had passed since the last picture. For looking at what the rules do seldom.
+   */
+  show(state: GameState, events: readonly GameEvent[], seconds: number): void;
   /** The names of the cases of the speed test. */
   cases(): readonly string[];
   /** Holds the game still and draws one picture of a case, as the speed test does. */

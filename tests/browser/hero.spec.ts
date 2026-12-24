@@ -22,7 +22,7 @@ for (const hero of ['own', 'makehuman', 'quaternius']) {
     }
     // Two pictures of 1024 by 1024, with their smaller copies.
     const { textureMegabytes } = await game(page, 'stats');
-    await openGame(page, '?test');
+    await openGame(page, '?test&scene=stress');
     const without = (await game(page, 'stats')).textureMegabytes;
     expect(textureMegabytes - without).toBeCloseTo((2 * 4 * 4) / 3, 1);
     expect(errors).toEqual([]);
@@ -45,6 +45,8 @@ test('?hero= plays, casts on the run and rolls', async ({ page }) => {
   await shown('roll');
   await page.keyboard.up('KeyW');
   await shown('idle');
+  // The rules may be a few ticks behind the picture, and use no press while a roll lasts.
+  await expect.poll(async () => (await game(page, 'state')).player.doing).toBeNull();
   // Both keys in the same tick: ahead, not backwards.
   // Watched from the start, because the roll can be over before a slow browser ends the script.
   const rolled = shown('roll');

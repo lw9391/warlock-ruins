@@ -8,7 +8,7 @@ How the game is built and why. What the game is: [DESIGN.md](DESIGN.md). Order o
 |---|---|---|
 | Language | TypeScript 6.0.x, strict; Node 22 runs the tools' `.ts` files directly | `typescript-eslint` 8.77 accepts versions below 6.1 only, so 7.x waits |
 | Rendering | Three.js (WebGL 2) | Small, well documented, full control of a stylized look; no editor needed, so everything is code and can be reviewed |
-| Physics | Rapier (`@dimforge/rapier3d-compat`) | Character controller, ray and shape casts, moving bodies; the same build runs in the browser and in Node, so rules are tested without a browser |
+| Physics | Rapier (`@dimforge/rapier3d-compat`) | Ray and shape casts, sliding along walls; the same build runs in the browser and in Node, so rules are tested without a browser. It answers questions and simulates nothing (section 3) |
 | HUD and menus | Preact over the canvas | Text, focus, scaling and accessibility come from HTML; nothing is drawn by hand |
 | Sound | Web Audio through Three's positional audio | No extra library |
 | Build | Vite | |
@@ -23,7 +23,13 @@ A throwaway scene with Three 0.188.0, Rapier 0.21.0 and Vite 8.4.6 showed:
 
 - WebGL 2 with shadows renders in the cloud session's headless Chromium, so agents can check their work from screenshots. That browser draws in software: its frame times say nothing about a real machine.
 - Rapier runs in Node unchanged.
-- **Stairs:** the character controller climbs steps of 0.2 to 0.38 m only if the downward speed is small while the character stands on the ground (0.5 m/s worked). With 6 m/s it jams at the first step and does not move. Ramps work either way, but the higher speed slows the climb. Rule: full gravity in the air only.
+- **Stairs:** the character controller climbs steps of 0.2 to 0.38 m only if the downward speed is small while the character stands on the ground.
+
+Task 1.1 measured the controller more closely and uses it only for sliding along walls:
+
+- Its own climbing and its following of the ground stop for a tick now and then, even on flat floor, and take off at the top of stairs at sprinting speed. `game/physics.ts` does both by itself: when the way is blocked it tries again one step higher, and after every move it looks for the floor below. There is no gravity on the ground. Stairs and ramps are now taken at full speed over the ground, up and down.
+- A capsule climbs 0.45 m when 0.38 m is allowed, because its round underside slides over the edge. The body is a **cylinder**, which climbs 0.38 m and is blocked by 0.40 m. The price: on a ramp it rests on its uphill edge, 0.11 m above the ramp at 20°. So the state has `feetY`, the floor under its middle, to draw the feet at.
+- The body is lifted a whole step before it goes on, so above a step there must be 2.2 m of room.
 
 Not checked yet: frame rate on a real laptop (PLAN, task 0.8).
 
@@ -58,9 +64,11 @@ Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `to
 
 | Option | What it does |
 |---|---|
+| none | The game: at present the grey room of milestone 1 |
+| `?scene=stress` or `room` | The stress scene, or the room. `?perf`, `?zone` and `?hero` open the stress scene by themselves, since they are for measuring and comparing; with `&scene=room` they apply to the room. The rules run in both, but the stress scene is endless flat floor to them, without monsters, and has its own fixed camera |
 | `?perf` | Shows frame time, draw calls, triangles and texture memory, and always draws at 1920 × 1080, fitted into the window, so that numbers from different screens can be compared |
 | `?perf=compare` | Runs the speed test instead of the game, for two to three minutes: the same moment of the stress scene again and again, at 1920 × 1080, each time with one effect off or one saving on (`render/settings.ts`, `app/compare/cases.ts`). Then it stops drawing and shows one table of what each costs, and how far off that may be by chance (`app/compare/effects.ts`). `?scale` has no effect on it; with `?test` it is a short run at a small size. Needs Chrome or Edge for the time of the graphics card |
-| `?zone=plaza`, `jungle`, `cenote`, `pyramid` | Light and fog of that zone in the stress scene |
+| `?zone=plaza`, `jungle`, `cenote`, `pyramid` | Light and fog of that zone |
 | `?scale=0.7` to `1` | Resolution scale |
 | `?hero=own`, `makehuman`, `quaternius` | One of the three bodies being compared instead of the present warlock (tools/assets/heroes/README.md). `npm run strips -- own` saves strips of its movements to `shots/` |
 | `?test` | Adds `window.warlockTest`, through which the browser tests and `npm run shots` drive the game (`app/test-hook.ts`) |
@@ -79,8 +87,17 @@ input -> Intent -> game.step(intent) at a fixed 60 Hz -> GameState + GameEvent[]
 - `Intent` is what the player wants (move direction, aim direction, cast, roll, use), not keys. Keyboard, gamepad and test scripts all produce the same thing.
 - Rules never call the renderer. They emit events (`spell-cast`, `hit`, `roll-dodged`, `secret-found`), and effects, sounds and the HUD react to them.
 - Randomness in the rules comes from a seeded generator, so a test script gives the same result every time on the same version. Identical results across different machines are not promised.
-- The camera decides what is under the reticle, so its true position, its collision and the aiming ray are worked out in `game/`. `render/` only adds smoothing and shake, which never affect the rules.
+- The camera decides what is under the reticle, so its true position, its collision and the aiming ray are worked out in `game/camera.ts` in every tick, hit-stop included, and are part of the state (`camera`, `aim`). `render/` only adds smoothing and shake, which never affect the rules. The camera hangs on a straight line through a point beside the head, and that line is also the aiming ray: smoothing its **distance** along the line never moves what is under the reticle, smoothing anything else does.
 - A key press is kept until exactly one tick has used it, whether a frame runs no tick or five. An `Intent` lists the presses in the order they were made. A roll pressed during hit-stop happens right after it: the rules themselves keep it, so a test script gets the same behaviour as a keyboard.
+
+### State, events and physics
+
+- `game/state.ts` holds everything that can change, as plain data that can be sent as JSON. `game/events.ts` lists what can happen in a tick, for effects, sounds and the HUD. `render/`, `audio/` and `ui/` may load types only, so whatever they need to know, such as the greatest health or the reach of a cone, is in the state, in an event or in the level.
+- Whatever takes time has `tick`, 1 in the state of the tick that began it, and `length`, in ticks, or 0 when it lasts until something happens. What ends in `Ticks` counts down to 0.
+- **A physics world does not fit states that are never changed, so it holds nothing that matters.** `Physics` builds what never changes once, from the level. Vines, blocks, water, hidden things and monsters have colliders too, but they are put where a state says before that state is asked about (`arrange`). The world never moves anything by itself; everything that moves is moved by the rules and lives in the state. A test plays from the middle of a game in a used world and in a new one and compares every state.
+- Order within a tick: what is being done goes on, presses are used, the player moves, the world moves, the camera looks at the result.
+- Two states are blended in `render/blend.ts`. Whatever covers more than 1 m in a tick was put there and does not fly.
+- `Game.create(level)` loads Rapier, so it is asynchronous. `Game.step(state, intent)` is not, and takes about 0.05 ms.
 
 ## 4. Spells and reactions
 
@@ -88,11 +105,14 @@ This is the central mechanism: one system serves both puzzles and combat.
 
 - A spell hit applies an **element** (`burn`, `reveal`, `push`, `freeze`) with a strength and direction to whatever it touches.
 - Everything in the world, monsters and traps included, lists **reactions** as data: `{ on: 'burn', do: 'light', ... }`.
+- The rows are in `game/objects.ts`, `game/monsters.ts` and `game/traps.ts`, their type in `game/reactions.ts`. A row of an object also says when it is solid. Until task 1.4 nothing applies them.
 - An object can be `hidden`: until revealed it reacts only to `reveal` and cannot be targeted.
 - No code checks for a particular pair such as "Ember Bolt on this vine". A new object or spell is a new row of data.
 - Objects are linked by **signals**: a lit brazier, a block in its place, a pressed plate or a beaten group of monsters turns a signal on, and a door or secret listens for one or several of them. Signals can also be combined as data: `all`, `sequence` (a wrong step resets it) and `pattern` (each block in a given cell). Each puzzle has a reset, used on resting, death and reload until it is solved.
 
 ## 5. Levels
+
+Milestone 1 has a smaller form, `game/level.ts`: solid boxes, ramps and a list each of objects, monsters, traps and shrines, filled by `levels/grey-room.ts`. What follows is the format that task 2.1 replaces it with.
 
 - A level is typed data: kit pieces on a 1 m grid with quarter turns, plus objects, monsters, traps, secrets, shrines and lights. Colliders and meshes are both built from the same piece definition, so they cannot drift apart.
 - Repeated pieces are drawn as instanced meshes, grouped by region so that regions out of view are skipped.
@@ -107,7 +127,7 @@ This is the central mechanism: one system serves both puzzles and combat.
 
 ## 6. Monsters
 
-State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `stagger`, `dead`) with timings as data. They move by steering between hand-placed waypoints inside their own region. A navigation mesh (`recast-navigation`) is added only if that proves not to be enough.
+State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `stagger`, `dead`) with timings as data (`game/monsters.ts`). What the attack hits is a `lane` in the monster's state from the start of the wind-up on, and the red shape on the ground is drawn from it. A trap's lane is in the level. They move by steering between hand-placed waypoints inside their own region. A navigation mesh (`recast-navigation`) is added only if that proves not to be enough.
 
 ## 7. Saving
 

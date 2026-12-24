@@ -30,12 +30,23 @@ for (const [zone, cameras] of VIEWS) {
 }
 
 test('the stress scene is as heavy as the budgets allow', async ({ page }) => {
-  await openGame(page, '?test');
+  await openGame(page, '?test&scene=stress');
   await game(page, 'photograph', 'play');
   const stats = await game(page, 'stats');
   expect(stats.drawCalls).toBeGreaterThan(LIMIT.drawCalls * 0.9);
   expect(stats.triangles).toBeGreaterThan(LIMIT.triangles * 0.9);
   expect(stats.textureMegabytes).toBeGreaterThan(LIMIT.textureMegabytes * 0.9);
+});
+
+test('the grey room stays far below the budgets', async ({ page }) => {
+  const { errors } = await openGame(page, '?test');
+  for (const camera of ['play', 'room'] as const) {
+    await game(page, 'photograph', camera);
+    const stats = await game(page, 'stats');
+    expect(stats.drawCalls, camera).toBeLessThan(LIMIT.drawCalls / 2);
+    expect(stats.triangles, camera).toBeLessThan(LIMIT.triangles / 10);
+  }
+  expect(errors).toEqual([]);
 });
 
 test('the first download is small enough', async () => {

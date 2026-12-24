@@ -1,0 +1,346 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Game } from '../game/game.ts';
+import { IDLE, type Intent } from '../game/intent.ts';
+import type { Area, Box, Point, Standing } from '../game/shapes.ts';
+import type { GameState } from '../game/state.ts';
+import { AIM_REACH, CAMERA, STEP_HEIGHT, TICKS_PER_SECOND } from '../game/tuning.ts';
+import { GREY_ROOM } from '../levels/grey-room.ts';
+import { TICK_SECONDS } from '../render/blend.ts';
+
+let game: Game;
+beforeAll(async () => {
+  game = await Game.create(GREY_ROOM);
+});
+
+const objectBox = (id: string): Box => {
+  const box = GREY_ROOM.objects.find((object) => object.id === id);
+  if (!box) throw new Error(`No "${id}"`);
+  return box;
+};
+
+/** Runs to one place after another, as someone would who only looks where they go. */
+function runTo(places: readonly (readonly [x: number, z: number])[], from = game.start) {
+  const states = [from];
+  let state = from;
+  for (const [x, z] of places) {
+    for (let i = 0; Math.hypot(x - state.player.x, z - state.player.z) > 0.15; i++) {
+      if (i > 600) {
+        const { player } = state;
+        throw new Error(`No way to ${x}, ${z}: stuck at ${player.x}, ${player.y}, ${player.z}`);
+      }
+      const aimYaw = Math.atan2(state.player.x - x, state.player.z - z);
+      state = game.step(state, { ...IDLE, moveForward: 1, aimYaw }).state;
+      states.push(state);
+    }
+  }
+  return { states, player: state.player };
+}
+
+describe('the grey room can be walked', () => {
+  it.each([
+    ['the fight', [[0, -8]], 0],
+    [
+      'the terrace by stairs of 0.2 m',
+      [
+        [7, 7.2],
+        [12, 7.2],
+      ],
+      1.2,
+    ],
+    [
+      'the terrace by stairs of 0.3 m',
+      [
+        [7, 3.7],
+        [12, 3.7],
+      ],
+      1.2,
+    ],
+    [
+      'the terrace by the ramp',
+      [
+        [5, -0.2],
+        [12, -0.2],
+      ],
+      1.2,
+    ],
+    [
+      'the higher terrace by stairs of 0.38 m',
+      [
+        [7, -3.7],
+        [12, -3.7],
+      ],
+      1.52,
+    ],
+    [
+      'from one height of the terrace to the other',
+      [
+        [7, 3.7],
+        [12, 3.7],
+        [12, -5],
+      ],
+      1.52,
+    ],
+    [
+      'the corridor, as far as the vines',
+      [
+        [-12.7, 9],
+        [-12.7, -3],
+      ],
+      0,
+    ],
+    [
+      'the block',
+      [
+        [-6, -6],
+        [-6, -14.5],
+        [-8, -14.5],
+      ],
+      0,
+    ],
+    [
+      'the pool',
+      [
+        [6.5, -8],
+        [11, -11],
+      ],
+      0,
+    ],
+  ] as const)('to %s', (_name, way, height) => {
+    const { player, states } = runTo(way);
+    expect(player.y).toBeCloseTo(height);
+    expect(states.at(-1)?.player.health).toBe(5);
+  });
+
+  it.each([
+    [
+      'the lower ledge',
+      [
+        [-9, -6],
+        [-7, -14],
+        [-12, -15],
+        [-12, -19],
+      ],
+    ],
+    [
+      'the higher ledge',
+      [
+        [-5, -6],
+        [-1, -18],
+      ],
+    ],
+    [
+      'the terrace, except by its stairs',
+      [
+        [5, 1.8],
+        [12, 1.8],
+      ],
+    ],
+    [
+      'the way through the vines',
+      [
+        [-12.7, 9],
+        [-12.7, -6],
+      ],
+    ],
+  ] as const)('but not to %s', (_name, way) => {
+    expect(() => runTo(way)).toThrow(/stuck/);
+  });
+
+  it('the hidden step leads to the higher ledge once it is shown', () => {
+    const shown: GameState = {
+      ...game.start,
+      objects: game.start.objects.map((object) =>
+        object.id === 'hidden-step' ? { ...object, hidden: false } : object,
+      ),
+    };
+    const { player } = runTo(
+      [
+        [-5, -6],
+        [-1, -14],
+        [-1, -18],
+      ],
+      shown,
+    );
+    expect(player.y).toBeCloseTo(0.7);
+  });
+
+  it('the pit and the pool lead back to safe ground', () => {
+    for (const [x, z] of [
+      [-10, -10],
+      [11, -15],
+    ] as const) {
+      const state = {
+        ...game.start,
+        player: { ...game.start.player, x, z, onGround: false },
+      };
+      let result = game.step(state, IDLE);
+      for (let i = 0; i < 90 && result.events.length === 0; i++) {
+        result = game.step(result.state, IDLE);
+      }
+      expect(result.events.map(({ type }) => type)).toEqual(['fell', 'returned']);
+      expect(result.state.player).toMatchObject({ health: 4, ...game.start.player.safe });
+    }
+  });
+});
+
+describe('the data of the grey room', () => {
+  const near = (a: Standing, b: Point): boolean => Math.hypot(a.x - b.x, a.z - b.z) < 0.01;
+
+  it('puts the player and the monsters on safe floor', () => {
+    const places = [
+      GREY_ROOM.start,
+      ...GREY_ROOM.shrines.map(({ stand }) => stand),
+      ...GREY_ROOM.monsters,
+    ];
+    for (const { x, y, z, yaw } of places) {
+      const player = { ...game.start.player, x, y, z, yaw, safe: { x: 99, y: 0, z: 0, yaw: 0 } };
+      const { state } = game.step({ ...game.start, player }, IDLE);
+      expect(near(state.player.safe, { x, y, z }), `${x}, ${z}`).toBe(true);
+    }
+  });
+
+  it('keeps gaps that need a spell at least 3 m wide, and ice level with both banks', () => {
+    const pool = objectBox('pool');
+    expect(Math.min(pool.width, pool.depth)).toBeGreaterThanOrEqual(3);
+    expect(Math.abs(pool.y + pool.height)).toBeLessThanOrEqual(STEP_HEIGHT);
+  });
+
+  it('gives the jaguar more room than its pounce needs', () => {
+    const { minX, maxX, minZ, maxZ }: Area = GREY_ROOM.monsters[0]?.region ?? fail();
+    expect(Math.min(maxX - minX, maxZ - minZ)).toBeGreaterThanOrEqual(12);
+  });
+
+  it('has blocks that stand in their groove, a whole number of cells from both ends', () => {
+    for (const { groove, ...block } of GREY_ROOM.objects) {
+      if (!groove) continue;
+      const cells = (block[groove.axis] - groove.from) / 1;
+      expect(Number.isInteger(cells)).toBe(true);
+      expect(block[groove.axis]).toBeLessThanOrEqual(groove.to);
+    }
+  });
+});
+
+function fail(): never {
+  throw new Error('Something is missing in the room');
+}
+
+/** Whether a point is inside anything solid, worked out without the physics that is tested. */
+function insideStone({ x, y, z }: Point, state: GameState): boolean {
+  const inBox = (box: Box): boolean =>
+    Math.abs(x - box.x) < box.width / 2 &&
+    Math.abs(z - box.z) < box.depth / 2 &&
+    y > box.y &&
+    y < box.y + box.height;
+  const solids = GREY_ROOM.solids.filter((solid) => {
+    if (!inBox(solid)) return false;
+    if (solid.risesTo === undefined) return true;
+    if (solid.risesTo !== 'east') throw new Error('Only ramps to the east are known here');
+    return y - solid.y < ((x - solid.x) / solid.width + 0.5) * solid.height;
+  });
+  const objects = GREY_ROOM.objects.filter(
+    (object, i) =>
+      ['brazier', 'vines', 'block'].includes(object.kind) &&
+      inBox({ ...object, ...state.objects[i] }),
+  );
+  return solids.length + objects.length + GREY_ROOM.shrines.filter(inBox).length > 0;
+}
+
+/** The corners of what the camera cuts off, at the widest view that settings and windows allow. */
+function nearCorners({ camera: { x, y, z, yaw, pitch } }: GameState): Point[] {
+  const near = 0.1;
+  const up = near * Math.tan((40 * Math.PI) / 180);
+  const side = (up * 21) / 9;
+  return [-1, 1].flatMap((a) =>
+    [-1, 1].map((b) => {
+      const [right, above] = [a * side, b * up];
+      const flat = near * Math.cos(pitch) - above * Math.sin(pitch);
+      return {
+        x: x - Math.sin(yaw) * flat + Math.cos(yaw) * right,
+        y: y + near * Math.sin(pitch) + above * Math.cos(pitch),
+        z: z - Math.cos(yaw) * flat - Math.sin(yaw) * right,
+      };
+    }),
+  );
+}
+
+describe('the camera never shows the inside of a wall', () => {
+  it('along a path past everything, looking around all the time', () => {
+    // Round the pillar, over the terrace, through the corridor, into corners and along edges.
+    const way = [
+      [-3, -1.5],
+      [-4.2, -3],
+      [-3, -4.4],
+      [-1.8, -3],
+      [5, -0.2],
+      [13.6, -0.2],
+      [13.6, 8.6],
+      [10.4, 7.2],
+      [7, 7.2],
+      [13.6, 11.6],
+      [-12.7, 11.6],
+      [-12.7, -3.3],
+      [-13.6, -3.3],
+      [-13.6, 11.6],
+      [-9, 9],
+      [-9, -7],
+      [-6.5, -14],
+      [-9.5, -14],
+      [-13.6, -16],
+      [-6, -17.2],
+      [-4, -16],
+      [-4, -19.6],
+      [-4, -16.5],
+      [2, -16.5],
+      [1.5, -19.6],
+      [7.1, -19.6],
+      [7.1, -12],
+      [13.6, -12.8],
+      [13.6, -8.4],
+    ] as const;
+    const { states } = runTo(way);
+    expect(states.length).toBeGreaterThan(1500);
+    let nearest: number = CAMERA.behind;
+    states.forEach((state, i) => {
+      // At every fourth place, look a way that has nothing to do with the walk.
+      const views = i % 4 > 0 ? [state] : LOOKS.map((look) => lookFrom(state, i, look));
+      for (const view of views) {
+        nearest = Math.min(nearest, view.camera.distance);
+        for (const point of [view.camera, ...nearCorners(view)]) {
+          if (insideStone(point, view)) {
+            throw new Error(`Inside a wall: ${JSON.stringify([view.player, view.camera])}`);
+          }
+        }
+      }
+    });
+    // It did have to move in.
+    expect(nearest).toBeLessThan(1);
+  });
+
+  const LOOKS: readonly (readonly [turn: number, pitch: number])[] = [
+    [0, 0.6],
+    [1.3, -0.4],
+    [2.6, 0.2],
+    [3.9, -1],
+    [5.2, 0],
+  ];
+
+  /** The same moment, looking another way. In hit-stop nothing else changes. */
+  const lookFrom = (state: GameState, i: number, [turn, aimPitch]: (typeof LOOKS)[number]) => {
+    const intent: Intent = { ...IDLE, aimYaw: i / 30 + turn, aimPitch };
+    return game.step({ ...state, hitStop: 1 }, intent).state;
+  };
+
+  it('and the reticle finds what it should from the start', () => {
+    const { player } = runTo([[5, -7]]);
+    // The brazier is a little lower than the eyes.
+    const state = { ...game.start, player, hitStop: 1 };
+    const aimYaw = Math.atan2(CAMERA.right, 5);
+    const { aim } = game.step(state, { ...IDLE, aimYaw, aimPitch: -0.15 }).state;
+    expect(aim.on).toBe('brazier-floor');
+    expect(Math.hypot(aim.x - player.x, aim.z - player.z)).toBeLessThan(AIM_REACH);
+  });
+});
+
+it('the picture counts ticks as long as the rules do', () => {
+  expect(TICK_SECONDS).toBe(1 / TICKS_PER_SECOND);
+});
