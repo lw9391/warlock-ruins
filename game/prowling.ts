@@ -23,6 +23,7 @@ import {
   MOST_ATTACKERS,
   PLAYER_HEIGHT,
   REGION_MARGIN,
+  SHOVE_TICKS,
   STEP_HEIGHT,
   STILL_SPEED,
   TICKS_PER_SECOND,
@@ -50,7 +51,10 @@ export function touchMonster(
       switch (row.do) {
         case 'stagger':
           tell();
-          return { ...enter(turn, monster, 'stagger'), pushed: { yaw, metres: row.metres } };
+          return enter(turn, monster, 'stagger');
+        case 'shove':
+          tell();
+          return { ...monster, shove: { yaw, metres: row.metres, tick: 1, length: SHOVE_TICKS } };
         case 'slow':
           tell();
           return { ...monster, slowTicks: row.ticks, pace: row.factor };
@@ -97,8 +101,7 @@ function enter(turn: Turn, monster: MonsterState, phase: MonsterPhase): MonsterS
     // Only what walks on keeps its speed.
     speed: phase === 'approach' || phase === 'idle' ? monster.speed : 0,
     lane: phase === 'strike' ? monster.lane : null,
-    struck: [],
-    pushed: null,
+    met: [],
   };
 }
 
@@ -119,7 +122,13 @@ export function passMonsters(turn: Turn, state: GameState): GameState {
       turn.tell({ type: 'wore-off', who: id, did: 'slow', at: { x, y, z } });
     }
     const slowTicks = Math.max(0, before.slowTicks - 1);
-    const monster = { ...before, slowTicks, pace: slowTicks > 0 ? before.pace : 1 };
+    const { shove } = before;
+    const monster = {
+      ...before,
+      slowTicks,
+      pace: slowTicks > 0 ? before.pace : 1,
+      shove: shove && shove.tick < shove.length ? { ...shove, tick: shove.tick + 1 } : null,
+    };
     const { phase, tick, length, pace } = monster;
     if (length === 0 || tick < length) return { ...monster, tick: tick + pace };
     // The dead stay where they are.
@@ -146,7 +155,7 @@ export function moveMonsters(turn: Turn, state: GameState): GameState {
   for (const { id } of state.monsters) {
     const monster = next.monsters.find((one) => one.id === id);
     if (!monster) continue;
-    const moved = move(turn, next, monster);
+    const moved = pushOn(turn, move(turn, next, monster));
     next = { ...next, monsters: next.monsters.map((one) => (one.id === id ? moved : one)) };
     if (moved.phase === 'strike') next = strike(turn, next, monster, moved);
   }
@@ -171,7 +180,6 @@ function move(turn: Turn, state: GameState, monster: MonsterState): MonsterState
     case 'strike':
       return pounce(turn, monster);
     case 'stagger':
-      return pushOn(turn, monster);
     case 'recover':
     case 'dead':
       return monster;
@@ -327,30 +335,31 @@ function strike(
   turn: Turn,
   state: GameState,
   before: MonsterState,
-  { id, kind, lane, struck, x, y, z }: MonsterState,
+  { id, kind, lane, met, x, y, z }: MonsterState,
 ): GameState {
   const { player } = state;
   const { radius, height, damage } = MONSTERS[kind];
   const at = lane && alongLane(lane, player);
-  if (!lane || at === null || struck.includes('player')) return state;
+  if (!lane || at === null || met.includes('player')) return state;
   const [tail, nose] = [distance(lane, before) - radius, distance(lane, { x, y, z }) + radius];
   if (at < tail || at > nose) return state;
   if (player.y >= y + height || y >= player.y + PLAYER_HEIGHT) return state;
   const after = strikePlayer(turn, state, { by: id, damage });
   if (!after.done) return after.state;
   const monsters = after.state.monsters.map((one) =>
-    one.id === id ? { ...one, struck: [...struck, 'player'] } : one,
+    one.id === id ? { ...one, met: [...met, 'player'] } : one,
   );
   return { ...after.state, monsters };
 }
 
 /** Pushed away fast at first, and slower and slower until it stands. */
 function pushOn(turn: Turn, monster: MonsterState): MonsterState {
-  const { pushed, tick, length, pace } = monster;
-  if (!pushed) return monster;
-  const way = ((2 * pushed.metres * (1 - (tick - 1) / length)) / length) * pace;
-  // It does not walk, so its legs stand still.
-  return { ...go(turn, monster, pushed.yaw, way), speed: 0 };
+  const { shove, speed } = monster;
+  if (!shove || monster.phase === 'dead') return monster;
+  const { tick, length, yaw, metres } = shove;
+  // The parts of all ticks together make 1.
+  const part = (2 * (length - tick + 1)) / (length * (length + 1));
+  return { ...go(turn, monster, yaw, metres * part), speed };
 }
 
 /** Moves a monster some way over the ground. It never leaves its region or walks into a pit. */

@@ -10,6 +10,7 @@ import {
   HEAL_SPEED,
   HEAL_TICKS,
   HIT_INVULNERABLE_TICKS,
+  RETURN_TICKS,
   TICKS_PER_SECOND,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
@@ -117,18 +118,36 @@ describe('falling', () => {
   const edge = async () =>
     Game.create(testLevel({ solids: [{ ...ahead(3, 1, 6), y: -1 }], fallBelow: -1 }));
 
+  it('is followed by half a second without control', async () => {
+    const pit = await edge();
+    const north = hold(400, { moveForward: 1 });
+    const { states, events } = play(pit, pit.start, north);
+    const back = events.find(({ type }) => type === 'returned')?.tick ?? 0;
+    for (const { player } of states.slice(back, back + RETURN_TICKS)) {
+      expect(player).toMatchObject({ doing: { kind: 'return' }, speed: 0, health: 4 });
+      expect(player.hitInvulnerableTicks).toBeGreaterThan(0);
+    }
+    expect(states[back + RETURN_TICKS]?.player.speed).toBeGreaterThan(1);
+    // A press near its end is not lost.
+    const rolls = play(pit, states[back + RETURN_TICKS - 3] ?? pit.start, [
+      press('roll'),
+      ...still(5),
+    ]);
+    expect(rolls.types).toEqual(['rolled']);
+  });
+
   it('breaks off a drink and is followed by a moment of safety', async () => {
     const pit = await edge();
     const falls = withPlayer(pit.start, {
       ...{ health: 3, z: -4, y: -0.9, fallSpeed: 9, onGround: false },
       // Neither of these helps against a fall.
       ...{ hitInvulnerableTicks: 40, rollInvulnerable: true },
-      doing: { kind: 'heal', tick: 3, length: HEAL_TICKS, yaw: 0 },
+      doing: { kind: 'heal', tick: 3, length: HEAL_TICKS, yaw: 0, spell: null },
     });
     const { state, types } = play(pit, falls, [{}]);
     expect(types).toEqual(['fell', 'heal-interrupted', 'returned']);
     expect(state.player).toMatchObject({
-      ...{ health: 2, doing: null, z: 0, rollInvulnerable: false },
+      ...{ health: 2, doing: { kind: 'return' }, z: 0, rollInvulnerable: false },
       hitInvulnerableTicks: HIT_INVULNERABLE_TICKS,
     });
   });
@@ -198,6 +217,58 @@ describe('a new beginning', () => {
     if (!back) throw new Error('Still dead');
     fresh(back);
     expect(back.player).toMatchObject({ x: 3.5, z: 2, yaw: 1 });
+  });
+
+  it('does not lose what was pressed in the tick of the return', () => {
+    const dying = withPlayer(
+      { ...game.start, shrine: 'shrine' },
+      { health: 0, doing: { kind: 'die', tick: 1, length: DEATH_TICKS, yaw: 0, spell: null } },
+    );
+    const intents = still(DEATH_TICKS + 2);
+    intents[DEATH_TICKS - 1] = press('cast');
+    expect(play(game, dying, intents).types).toEqual(['returned', 'spell-cast']);
+    // The dead do nothing, not even choose.
+    expect(play(game, dying, [press('spell-3', 'use', 'sight')]).types).toEqual([]);
+  });
+
+  it.each([
+    ['too far away', { x: 3.5, z: 0.9 }],
+    ['in the air', { x: 2, z: 3, y: 0.5, onGround: false }],
+  ])('cannot be had %s', (_, at) => {
+    expect(play(game, withPlayer(game.start, at), [press('use')]).types).not.toContain('rested');
+  });
+
+  it('cannot be had from behind a wall', async () => {
+    const shrines = [{ id: 's', ...ahead(-1, 2, 0.6, 1), stand: { x: 0, y: 0, z: 1, yaw: 0 } }];
+    const free = await Game.create(testLevel({ shrines }));
+    expect(play(free, free.start, [press('use')]).types).toEqual(['rested']);
+    const walled = await Game.create(
+      testLevel({ shrines, solids: [FLOOR, ahead(-0.5, 3, 0.2, 6)] }),
+    );
+    expect(play(walled, walled.start, [press('use')]).types).toEqual([]);
+  });
+
+  it('does not make ice safe: whoever rests on it falls back to the shrine', async () => {
+    const pool = { id: 'pool', kind: 'water' as const, ...box([-4, 4], [-3, -0.1], [-2, 1]) };
+    const shrines = [{ id: 's', ...ahead(-2.2, 2, 1, 1), stand: { x: 2, y: 0, z: 4, yaw: 2 } }];
+    const solids = [
+      { ...FLOOR, z: 21 },
+      { ...FLOOR, z: -22 },
+    ];
+    const icy = await Game.create(
+      testLevel({
+        solids,
+        shrines,
+        objects: [pool],
+        fallBelow: -1,
+        start: { x: 0, y: 0, z: 2, yaw: 0 },
+      }),
+    );
+    const from = withPlayer(icy.start, { z: -0.9, y: -0.1 });
+    const objects = from.objects.map((object) => ({ ...object, frozenTicks: 99, solid: true }));
+    const { state, types } = play(icy, { ...from, objects }, [press('use'), ...still(60)]);
+    expect(types).toEqual(['rested', 'fell', 'returned']);
+    expect(state.player).toMatchObject({ x: 2, z: 4, yaw: 2 });
   });
 
   it('cannot be had while something else is being done', () => {

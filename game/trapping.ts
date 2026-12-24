@@ -33,7 +33,7 @@ function enter(turn: Turn, trap: TrapState, phase: TrapPhase): TrapState {
   const spec = turn.level.traps.find(({ id }) => id === trap.id);
   turn.tell({ type: 'trap-phase', who: trap.id, phase });
   const length = (spec && TRAPS[spec.kind].lasts[phase]) ?? 0;
-  return { ...trap, phase, tick: 1, length, struck: [] };
+  return { ...trap, phase, tick: 1, length, met: [] };
 }
 
 const AFTER: Readonly<Partial<Record<TrapPhase, TrapPhase>>> = {
@@ -85,24 +85,24 @@ const isPressed = ({ plate }: LevelTrap, { player, monsters }: GameState): boole
 function shoot(turn: Turn, state: GameState, spec: LevelTrap, trap: TrapState): GameState {
   const { damage, damageToMonsters } = TRAPS[spec.kind];
   const isHit = (who: Who, at: Point, height: number): boolean =>
-    !trap.struck.includes(who) &&
+    !trap.met.includes(who) &&
     alongLane(spec.lane, at) !== null &&
     at.y < spec.y + spec.height &&
     spec.y < at.y + height;
 
   let next = state;
-  const struck = [...trap.struck];
+  const met = [...trap.met];
   for (const { id, kind, phase, x, y, z } of state.monsters) {
     const { height } = MONSTERS[kind];
     if (phase === 'dead' || !isHit(id, { x, y, z }, height)) continue;
     const at = { x, y: y + height / 2, z };
     next = hurtMonster(turn, next, id, { by: trap.id, damage: damageToMonsters, spell: null, at });
-    struck.push(id);
+    met.push(id);
   }
   if (isHit('player', next.player, PLAYER_HEIGHT)) {
     const after = strikePlayer(turn, next, { by: trap.id, damage });
     next = after.state;
-    if (after.done) struck.push('player');
+    if (after.done) met.push('player');
   }
-  return struck.length === trap.struck.length ? next : replace(next, { ...trap, struck });
+  return met.length === trap.met.length ? next : replace(next, { ...trap, met });
 }

@@ -2,7 +2,7 @@ import type { Intent } from './intent.ts';
 import { MONSTERS } from './monsters.ts';
 import type { Physics } from './physics.ts';
 import { along, distance, forwards, yawTo, type Point, type Standing } from './shapes.ts';
-import type { MonsterState, Player } from './state.ts';
+import type { MonsterState, Player, Waits } from './state.ts';
 import {
   GRAVITY,
   HEAL_SPEED,
@@ -31,6 +31,7 @@ export function startPlayer(at: Standing): Player {
     spell: 'ember',
     previousSpell: 'ember',
     waits: { cast: 0, roll: 0, sight: 0, mana: 0 },
+    waitLengths: { cast: 0, roll: 0, sight: 0, mana: 0 },
     health: MAX_HEALTH,
     maxHealth: MAX_HEALTH,
     mana: MAX_MANA,
@@ -41,6 +42,15 @@ export function startPlayer(at: Standing): Player {
     hitInvulnerableTicks: 0,
   };
 }
+
+/** Begins some of the waits. */
+export const waitFor = (
+  { waits, waitLengths }: Player,
+  begun: Partial<Waits>,
+): Pick<Player, 'waits' | 'waitLengths'> => ({
+  waits: { ...waits, ...begun },
+  waitLengths: { ...waitLengths, ...begun },
+});
 
 type Body = Pick<
   Player,
@@ -105,7 +115,7 @@ function wish(
     const { x, z } = forwards(way);
     return { x: x * speed, z: z * speed, yaw: facing };
   };
-  if (doing?.kind === 'die') return run(0, yaw, yaw);
+  if (doing?.kind === 'die' || doing?.kind === 'return') return run(0, yaw, yaw);
   if (doing?.kind === 'roll') {
     const done = (doing.tick - 1) / (doing.length - 1);
     return run(ROLL_SPEED.first + (ROLL_SPEED.last - ROLL_SPEED.first) * done, doing.yaw, yaw);

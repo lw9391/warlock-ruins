@@ -40,6 +40,7 @@ export function blendPlayer(from: Player, to: Player, amount: number): Player {
 
 export function blendCamera(from: Camera, to: Camera, amount: number): Camera {
   return {
+    ...to,
     ...blendPoint(from, to, amount),
     yaw: blendYaw(from, to, amount),
     pitch: mix(from.pitch, to.pitch, amount),

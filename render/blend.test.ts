@@ -39,8 +39,8 @@ describe('blending between ticks', () => {
   });
 
   it('moves the camera with the player', () => {
-    const camera = { x: 0, y: 1.5, z: 4.5, yaw: 0, pitch: 0, distance: 4.5 } satisfies Camera;
-    const next = { ...camera, z: 4.3, pitch: -0.2, distance: 4.3 };
+    const camera = { x: 0, y: 1.5, z: 4.5, yaw: 0, pitch: 0, distance: 4.5, feetY: 0 } satisfies Camera;
+    const next = { ...camera, z: 4.3, pitch: -0.2, distance: 4.3, feetY: 0 };
     const half = blendCamera(camera, next, 0.5);
     expect(half.z).toBeCloseTo(4.4);
     expect(half.pitch).toBeCloseTo(-0.1);

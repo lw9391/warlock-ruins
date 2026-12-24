@@ -26,7 +26,7 @@ export function startTrap({ id, kind }: LevelTrap): TrapState {
     phase: 'ready',
     tick: 1,
     length: TRAPS[kind].lasts.ready ?? 0,
-    struck: [],
+    met: [],
     frozenTicks: 0,
   };
 }

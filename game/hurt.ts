@@ -41,7 +41,13 @@ export function loseHealth(turn: Turn, player: Player, damage: number): Player {
   const health = Math.max(0, player.health - damage);
   if (health > 0) return { ...player, health };
   turn.tell({ type: 'died' });
-  const doing = { kind: 'die', tick: 1, length: DEATH_TICKS, yaw: player.yaw } as const;
+  const doing = {
+    kind: 'die',
+    tick: 1,
+    length: DEATH_TICKS,
+    yaw: player.yaw,
+    spell: null,
+  } as const;
   return { ...player, health, doing, rollInvulnerable: false };
 }
 

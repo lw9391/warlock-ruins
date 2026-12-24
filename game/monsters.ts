@@ -59,7 +59,8 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterRow>> = {
     reactions: [
       { on: 'burn', do: 'hurt' },
       { on: 'push', do: 'hurt' },
-      { on: 'push', do: 'stagger', metres: 2 },
+      { on: 'push', do: 'stagger' },
+      { on: 'push', do: 'shove', metres: 2 },
       { on: 'freeze', do: 'slow', ticks: 240, factor: 0.5 },
     ],
   },
@@ -79,13 +80,13 @@ export function startMonster({ id, kind, x, y, z, yaw }: MonsterSpawn): MonsterS
     tick: 1,
     length: MONSTERS[kind].lasts.idle ?? 0,
     lane: null,
-    struck: [],
+    met: [],
     circleTicks: 0,
     side: 1,
     health,
     maxHealth: health,
     slowTicks: 0,
     pace: 1,
-    pushed: null,
+    shove: null,
   };
 }

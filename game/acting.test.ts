@@ -4,16 +4,17 @@ import { Game } from './game.ts';
 import { strikePlayer } from './hurt.ts';
 import type { MonsterSpawn } from './level.ts';
 import { MONSTERS } from './monsters.ts';
+import { SPELLS } from './spells.ts';
 import type { GameState } from './state.ts';
 import { ahead, FLOOR, testLevel } from './test-level.ts';
 import { hold, play, press, still, withPlayer } from './test-play.ts';
 import {
-  CAST_START_TICKS,
   HIT_INVULNERABLE_TICKS,
   PATIENCE_TICKS,
   PLAYER_RADIUS,
   ROLL_TICKS,
   ROLL_WAIT_TICKS,
+  SIGHT_CANCEL_TICK,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
 
@@ -148,9 +149,23 @@ describe('a cast', () => {
   };
 
   it('is broken off at its end by a roll, but not at its start', () => {
-    expect(firstRoll(CAST_START_TICKS + 1)).toBe(CAST_START_TICKS + 1);
+    expect(firstRoll(SPELLS.ember.cancelTick)).toBe(SPELLS.ember.cancelTick);
     // Pressed too early it waits instead of being lost.
-    expect(firstRoll(2)).toBe(CAST_START_TICKS + 1);
+    expect(firstRoll(2)).toBe(SPELLS.ember.cancelTick);
+  });
+
+  it('can always be broken off by a roll that was pressed at its start', () => {
+    for (const { cancelTick, ticks } of Object.values(SPELLS)) {
+      expect(cancelTick - 1).toBeLessThanOrEqual(PATIENCE_TICKS);
+      expect(cancelTick).toBeLessThan(ticks);
+    }
+    expect(SIGHT_CANCEL_TICK - 1).toBeLessThanOrEqual(PATIENCE_TICKS);
+  });
+
+  it('tells the display how long each wait is', () => {
+    const { state } = play(game, game.start, [press('cast'), ...still(12), press('roll')]);
+    expect(state.player.waitLengths).toEqual({ cast: 27, roll: 48, sight: 0, mana: 48 });
+    expect(state.player.waits).toEqual({ cast: 14, roll: 48, sight: 0, mana: 35 });
   });
 
   it('turns the player to where it goes', () => {

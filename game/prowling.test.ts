@@ -8,7 +8,7 @@ import { alongLane, distance, forwards, inArea, turnTo, yawTo, type Lane } from 
 import type { GameState, MonsterPhase, MonsterState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
 import { hold, play, press, still, withPlayer } from './test-play.ts';
-import { MOST_ATTACKERS, TICKS_PER_SECOND } from './tuning.ts';
+import { MOST_ATTACKERS, PLAYER_RADIUS, TICKS_PER_SECOND } from './tuning.ts';
 
 const JAGUAR = MONSTERS.jaguar;
 const REGION = { minX: -12, maxX: 12, minZ: -12, maxZ: 12 };
@@ -71,7 +71,7 @@ describe('a jaguar notices the player', () => {
     expect(monsterOf(hunts).phase).toBe('approach');
     for (const leaves of [
       withPlayer(hunts, { z: 5 }),
-      withPlayer(hunts, { doing: { kind: 'die', tick: -900, length: 90, yaw: 0 } }),
+      withPlayer(hunts, { doing: { kind: 'die', tick: -900, length: 90, yaw: 0, spell: null } }),
     ]) {
       const { state, events } = play(game, leaves, still(900));
       expect(phases(events)).toEqual(['idle']);
@@ -303,6 +303,26 @@ describe('several jaguars', () => {
       );
       expect(attacks.length, id).toBeGreaterThan(3);
     }
+  });
+});
+
+describe('the body of a jaguar', () => {
+  it('blocks walking and sprinting, but nobody is trapped behind it', async () => {
+    // Its region is so small that it does not care.
+    const region = { minX: -0.1, maxX: 0.1, minZ: -4.1, maxZ: -3.9 };
+    const corner = [
+      FLOOR,
+      box([-0.9, -0.4], [0, 3], [-6, 0.5]),
+      box([0.4, 0.9], [0, 3], [-6, 0.5]),
+    ];
+    const game = await start({ solids: corner, monsters: [jaguar(0, -4, { region })] });
+    const north = hold(200, { moveForward: 1, sprint: true });
+    const { state } = play(game, game.start, north);
+    expect(state.player.z).toBeCloseTo(-4 + JAGUAR.radius + PLAYER_RADIUS, 1);
+    // Even from inside of it, between two walls, there is a way out.
+    const inside = withPlayer(game.start, { z: -3.9 });
+    const { state: out } = play(game, inside, hold(60, { moveForward: -1 }));
+    expect(out.player.z).toBeGreaterThan(-1);
   });
 });
 

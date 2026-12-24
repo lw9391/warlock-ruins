@@ -45,7 +45,7 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 | [ ] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
 | [ ] | 1.9 (owner) Play the room for 15 minutes | **Gate:** moving, rolling, casting and the sounds feel good. If not, stay in M1 |
 
-The room is `levels/grey-room.ts`. Of task 1.2, the rules' half is done: the camera's true position with its collision, tested along a path past everything in the room, and the aiming ray. Still open: mouse capture, pause, sensitivity, smoothing and the reticle. The types of the state and the events are there for all of M1, with the simplest behaviour behind them: spells, rolls and healing take their time and tell so but do nothing yet, and the jaguar and the darts stand still.
+The room is `levels/grey-room.ts`. Of task 1.2, the rules' half is done: the camera's true position with its collision, tested along a path past everything in the room, and the aiming ray. Still open: mouse capture, pause, sensitivity, smoothing and the reticle. The rules of tasks 1.3 to 1.6 are there; of 1.5 the display is still open.
 
 ## M2 Systems, and proof of the look
 

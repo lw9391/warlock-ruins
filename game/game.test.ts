@@ -226,6 +226,34 @@ describe('the camera and the reticle in the state', () => {
   });
 });
 
+describe('the camera on stairs', () => {
+  it('goes up and down softly, and is level again soon after', async () => {
+    const steps = await Game.create(testLevel({ solids: [FLOOR, ...stairs(-2, 0.38, 0.4, 5)] }));
+    const north = Array.from({ length: 100 }, () => ({ moveForward: 1 }));
+    const up = play(steps, steps.start, north);
+    const south = Array.from({ length: 160 }, () => ({ moveForward: -1 }));
+    const down = play(steps, up.state, south);
+    for (const states of [up.states, down.states]) {
+      const highs = (of: (state: GameState) => number): number =>
+        Math.max(...states.slice(1).map((one, i) => Math.abs(of(one) - of(states[i] ?? one))));
+      expect(highs(({ player }) => player.y)).toBeCloseTo(0.38);
+      expect(highs(({ camera }) => camera.y)).toBeLessThan(0.16);
+      const { camera, player } = states.at(-1) ?? steps.start;
+      expect(camera.feetY).toBe(player.y);
+    }
+  });
+
+  it('does not fly behind somebody who was put somewhere else', async () => {
+    const pit = await Game.create(
+      testLevel({ solids: [{ ...ahead(8, 1, 10), y: -1 }], fallBelow: -3 }),
+    );
+    const north = Array.from({ length: 90 }, () => ({ moveForward: 1 }));
+    const { states, events } = play(pit, pit.start, north);
+    const back = states[events.find(({ type }) => type === 'returned')?.tick ?? 0];
+    expect(back?.camera.feetY).toBe(0);
+  });
+});
+
 describe('shrines and death', () => {
   const beside = (state: GameState): GameState => ({
     ...state,

@@ -7,6 +7,7 @@ import {
   along,
   directionTo,
   distance,
+  forwards,
   howFar,
   turnTo,
   yawTo,
@@ -14,11 +15,13 @@ import {
 } from './shapes.ts';
 import { SPELLS, type Spell } from './spells.ts';
 import type { GameState, MonsterState, Projectile, Pulse } from './state.ts';
+import { waitFor } from './player.ts';
 import { reactsTo, touch } from './touching.ts';
 import {
   BEND,
   CAST_HEIGHT,
   MANA_WAIT_TICKS,
+  MOST_ASIDE,
   SIGHT_REACH,
   SIGHT_TICKS,
   SIGHT_WAIT_TICKS,
@@ -41,7 +44,8 @@ export function cast(turn: Turn, state: GameState, { aimYaw, aimPitch }: Intent)
     turn.tell({ type: 'spell-refused', why: 'mana' });
     return state;
   }
-  const { on, ...to } = look(turn.physics, player, aimYaw, aimPitch).aim;
+  const { aim, camera } = look(turn.physics, player, aimYaw, aimPitch, state.camera.feetY);
+  const { on, ...to } = aim;
   const from: Point = { x: player.x, y: player.y + CAST_HEIGHT, z: player.z };
   turn.tell({ type: 'spell-cast', spell, from, to, cone });
   let next: GameState = {
@@ -49,12 +53,14 @@ export function cast(turn: Turn, state: GameState, { aimYaw, aimPitch }: Intent)
     player: {
       ...player,
       mana: player.mana - mana,
-      doing: { kind: 'cast', tick: 1, length: ticks, yaw: aimYaw },
-      waits: { ...player.waits, cast: ticks, mana: MANA_WAIT_TICKS },
+      doing: { kind: 'cast', tick: 1, length: ticks, yaw: aimYaw, spell },
+      ...waitFor(player, { cast: ticks, mana: MANA_WAIT_TICKS }),
     },
   };
   if (flight) {
-    const direction = directionTo(from, to);
+    const ahead = forwards(camera.yaw, camera.pitch);
+    const straight = directionTo(from, to);
+    const direction = angleBetween(straight, ahead) > MOST_ASIDE ? ahead : straight;
     const isMonster = state.monsters.some(({ id }) => id === on);
     const bolt: Projectile = {
       ...from,
@@ -168,8 +174,8 @@ export function pulse(turn: Turn, state: GameState, { aimYaw }: Intent): GameSta
     pulse: { ...at, tick: 1, length: SIGHT_TICKS, reach: SIGHT_REACH },
     player: {
       ...player,
-      doing: { kind: 'sight', tick: 1, length: SIGHT_TICKS, yaw: aimYaw },
-      waits: { ...player.waits, sight: SIGHT_WAIT_TICKS },
+      doing: { kind: 'sight', tick: 1, length: SIGHT_TICKS, yaw: aimYaw, spell: null },
+      ...waitFor(player, { sight: SIGHT_WAIT_TICKS }),
     },
   };
 }

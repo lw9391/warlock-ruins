@@ -36,11 +36,11 @@ Notice something odd → pulse Spirit Sight → work out which spell it needs �
 | Roll invulnerability | From 0.05 to 0.35 s (ticks 3 to 20 inclusive, 18 ticks) |
 | After a roll | 0.2 s* before the next. No stamina bar |
 | Steps | Climbs up to 0.38 m by walking. Taller edges block |
-| Falling | No jump button. Falling into a pit or deep water costs 1 health and returns the player to safe ground |
+| Falling | No jump button. Falling into a pit or deep water costs 1 health and returns the player to safe ground, where they stand for 0.5 s* without control, so that a held key does not lead back in |
 | Edges | A roll stops at an edge that leads to a pit. Gaps that need a spell are at least 3 m wide |
 | Rolling and monsters | A roll passes through monsters' bodies. If it ends inside one, the player is pushed out |
 
-A roll cancels the end of a cast but not its start. Roll invulnerability covers attacks and traps, not falling.
+A roll cancels the end of a cast but not its start; pressed too early, it waits for that moment. Roll invulnerability covers attacks and traps, not falling.
 
 ### Ground that does not last
 

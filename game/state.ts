@@ -1,5 +1,6 @@
 import type { Who } from './events.ts';
 import type { Action } from './intent.ts';
+import type { Element } from './reactions.ts';
 import type { Lane, Point, Standing } from './shapes.ts';
 import type { Spell } from './spells.ts';
 
@@ -8,6 +9,9 @@ import type { Spell } from './spells.ts';
  * never changed after the tick that made it, so two states can be blended.
  *
  * Everything ending in `Ticks` counts down, and 0 means that it is over.
+ *
+ * Dying and resting put everything back to its start, except `tick`, `shrine`, the two chosen spells
+ * and what has `burnt`. What else is kept, such as found secrets, comes with milestone 2.
  */
 export interface GameState {
   /** Ticks played. Time that stands still, in a pause or in hit-stop, is not counted. */
@@ -60,12 +64,9 @@ export interface Player extends Standing {
   readonly spell: Spell;
   readonly previousSpell: Spell;
   /** Ticks left until each may be used again, and until mana begins to refill. */
-  readonly waits: {
-    readonly cast: number;
-    readonly roll: number;
-    readonly sight: number;
-    readonly mana: number;
-  };
+  readonly waits: Waits;
+  /** How long each of those waits was when it began, or 0 when there was none yet. */
+  readonly waitLengths: Waits;
 
   readonly health: number;
   readonly maxHealth: number;
@@ -79,10 +80,20 @@ export interface Player extends Standing {
   readonly hitInvulnerableTicks: number;
 }
 
+export interface Waits {
+  readonly cast: number;
+  readonly roll: number;
+  readonly sight: number;
+  readonly mana: number;
+}
+
 export interface PlayerAction extends Timed {
-  readonly kind: 'cast' | 'sight' | 'roll' | 'heal' | 'die';
+  /** `return` is a moment without control after a fall, so that nobody runs into the pit again. */
+  readonly kind: 'cast' | 'sight' | 'roll' | 'heal' | 'die' | 'return';
   /** The way it goes, for a roll, or is aimed. */
   readonly yaw: number;
+  /** What is cast. The chosen spell may change before the cast is over. */
+  readonly spell: Spell | null;
 }
 
 /**
@@ -93,12 +104,19 @@ export interface Camera extends Standing {
   readonly pitch: number;
   /** From the camera to the point beside the player's head that it turns about, in metres. */
   readonly distance: number;
+  /** The height that it takes the feet to be at. It follows them softly, so stairs do not shake it. */
+  readonly feetY: number;
 }
 
 /** The first thing under the reticle. */
 export interface Aim extends Point {
   /** Its `id`, or null for plain stone, thin air and everything hidden. */
   readonly on: string | null;
+  /**
+   * What it reacts to, even if there is nothing left to do, for the shape of the reticle and the carvings. Empty for plain stone and
+   * for everything hidden, which must not be told apart.
+   */
+  readonly affectedBy: readonly Element[];
 }
 
 export interface Projectile extends Point {
@@ -132,7 +150,7 @@ export interface MonsterState extends Standing, Timed {
   /** What the attack hits, set at the start of the wind-up and kept until the strike is over. */
   readonly lane: Lane | null;
   /** Whom this attack has reached, so that it reaches nobody twice. */
-  readonly struck: readonly Who[];
+  readonly met: readonly Who[];
   /** Ticks left that it circles around the player before it attacks. */
   readonly circleTicks: number;
   /** The way round: 1 has the player on its right. */
@@ -142,8 +160,11 @@ export interface MonsterState extends Standing, Timed {
   readonly slowTicks: number;
   /** How fast time goes for it: 1, or less while it is slow. Its `tick` grows by this much. */
   readonly pace: number;
-  /** The way it is pushed while it staggers, and how far in all, in metres. */
-  readonly pushed: { readonly yaw: number; readonly metres: number } | null;
+  /**
+   * It is being pushed, whatever else it does: which way and how far in all, in metres. It does not
+   * walk then, so this is no part of `speed`.
+   */
+  readonly shove: (Timed & { readonly yaw: number; readonly metres: number }) | null;
 }
 
 /** One shape for every kind. What a kind does not use stays as it was at the start. */
@@ -171,6 +192,6 @@ export interface TrapState extends Timed {
   readonly id: string;
   readonly phase: TrapPhase;
   /** Whom these darts have hit already. */
-  readonly struck: readonly Who[];
+  readonly met: readonly Who[];
   readonly frozenTicks: number;
 }

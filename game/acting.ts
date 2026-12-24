@@ -1,11 +1,10 @@
 import { cast, pulse } from './casting.ts';
 import { breakOffDrink } from './hurt.ts';
 import type { Action, Intent } from './intent.ts';
-import { wishedWay } from './player.ts';
-import type { Spell } from './spells.ts';
+import { waitFor, wishedWay } from './player.ts';
+import { SPELLS, type Spell } from './spells.ts';
 import type { GameState, Player, Timed } from './state.ts';
 import {
-  CAST_START_TICKS,
   HEAL_AMOUNT,
   HEAL_TICKS,
   MANA_PER_SECOND,
@@ -13,6 +12,7 @@ import {
   ROLL_SAFE,
   ROLL_TICKS,
   ROLL_WAIT_TICKS,
+  SIGHT_CANCEL_TICK,
   TICKS_PER_SECOND,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
@@ -72,6 +72,7 @@ function withRoll(player: Player): Player {
 /** One press, except `use`. */
 export function press(turn: Turn, state: GameState, action: Action, intent: Intent): GameState {
   const { player } = state;
+  if (player.doing?.kind === 'die') return state;
   const spell = action === 'spell-previous' ? player.previousSpell : SPELL_OF[action];
   if (spell !== undefined) {
     if (spell === player.spell) return state;
@@ -85,7 +86,7 @@ export function press(turn: Turn, state: GameState, action: Action, intent: Inte
   const wait = ticksUntil(action, player);
   if (wait > PATIENCE_TICKS) {
     // The wait for a cast is too short to be told about.
-    if (action === 'sight' && player.doing?.kind !== 'die') {
+    if (action === 'sight') {
       turn.tell({ type: 'spell-refused', why: 'waiting' });
     }
     return state;
@@ -119,12 +120,14 @@ function ticksUntil(action: 'cast' | 'sight' | 'roll' | 'heal', player: Player):
       return Infinity;
     // The end of a cast can be broken off, but not its start.
     case 'cast':
+      return Math.max(rested, (doing.spell ? SPELLS[doing.spell].cancelTick : 0) - doing.tick);
     case 'sight':
-      return Math.max(rested, CAST_START_TICKS - doing.tick + 1);
+      return Math.max(rested, SIGHT_CANCEL_TICK - doing.tick);
     // Only a roll breaks off a drink.
     case 'heal':
       return action === 'roll' ? rested : left;
     case 'roll':
+    case 'return':
       return Math.max(rested, left);
   }
 }
@@ -139,13 +142,16 @@ function roll(turn: Turn, from: Player, intent: Intent): Player {
   return withRoll({
     ...player,
     yaw: way ?? player.yaw,
-    doing: { kind: 'roll', tick: 1, length: ROLL_TICKS, yaw },
-    waits: { ...player.waits, roll: ROLL_TICKS + ROLL_WAIT_TICKS },
+    doing: { kind: 'roll', tick: 1, length: ROLL_TICKS, yaw, spell: null },
+    ...waitFor(player, { roll: ROLL_TICKS + ROLL_WAIT_TICKS }),
   });
 }
 
 function drink(turn: Turn, player: Player): Player {
   if (player.healCharges === 0 || player.health === player.maxHealth) return player;
   turn.tell({ type: 'heal-started' });
-  return { ...player, doing: { kind: 'heal', tick: 1, length: HEAL_TICKS, yaw: player.yaw } };
+  return {
+    ...player,
+    doing: { kind: 'heal', tick: 1, length: HEAL_TICKS, yaw: player.yaw, spell: null },
+  };
 }

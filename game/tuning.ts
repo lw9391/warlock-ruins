@@ -25,14 +25,16 @@ export const MAX_HEALTH = 5;
 export const MAX_MANA = 100;
 export const MAX_HEAL_CHARGES = 2;
 export const FALL_DAMAGE = 1;
+/** How long the player has no control after a fall, and nothing can hurt them. */
+export const RETURN_TICKS = 30;
 /** From the last hit to standing at the shrine: within 2 s (DESIGN, section 3). */
 export const DEATH_TICKS = 90;
 
 /** Spells leave the staff at this height above the feet, in metres. */
 export const CAST_HEIGHT = 1.4;
 
-/** How long a cast cannot be broken off by anything else that the player wants to do. */
-export const CAST_START_TICKS = 9;
+/** The first tick of Spirit Sight in which something else may break it off. See SPELLS, too. */
+export const SIGHT_CANCEL_TICK = 9;
 /**
  * A press that comes this much too early waits until it can be used, so that a roll wished for
  * during the start of a cast is not lost.
@@ -69,13 +71,19 @@ export const HEAL_TICKS = 48;
 export const HEAL_AMOUNT = 2;
 /** Walking while drinking. */
 export const HEAL_SPEED = 2;
-/** Standing in a monster, the player is moved out of it at this speed. */
+/**
+ * Standing in a monster, the player is moved out of it at this speed. It is more than they can
+ * sprint, so nobody walks through one.
+ */
 export const PUSH_OUT_SPEED = 9;
 
 /** More monsters than this never attack at the same moment. The others circle. */
 export const MOST_ATTACKERS = 2;
 /** How far outside its region a monster still cares about the player, in metres. */
 export const REGION_MARGIN = 1;
+
+/** How long a monster that is pushed away moves. */
+export const SHOVE_TICKS = 24;
 
 /** How long the world stands still when the player or a monster is hurt. */
 export const HIT_STOP = { player: 5, monster: 2 } as const;
@@ -97,6 +105,14 @@ export const CAMERA = {
    * that the camera always has room where the body does.
    */
   radius: 0.25,
+  /** The part of the way to the height of the feet that it makes in each tick, and its most lag. */
+  following: 0.2,
+  mostBehind: 0.45,
 } as const;
+/**
+ * A spell leaves the staff, but the reticle is seen from beside the head. Near a wall the two may
+ * point in different directions. Beyond this angle, in radians, a spell goes the way of the look.
+ */
+export const MOST_ASIDE = (40 * Math.PI) / 180;
 /** How far the reticle finds something, in metres. */
 export const AIM_REACH = 30;

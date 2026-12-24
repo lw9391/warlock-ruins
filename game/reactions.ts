@@ -32,8 +32,10 @@ export type Reaction = { readonly on: Element } & (
   | { readonly do: 'show'; readonly ticks: number }
   /** Loses health by the spell's damage. */
   | { readonly do: 'hurt' }
-  /** Whatever it was doing is broken off, and it is pushed away this far, in metres. */
-  | { readonly do: 'stagger'; readonly metres: number }
+  /** Whatever it was doing is broken off. */
+  | { readonly do: 'stagger' }
+  /** Pushed away from the spell, this many metres. */
+  | { readonly do: 'shove'; readonly metres: number }
   /** Everything it does goes on this many times as fast. */
   | { readonly do: 'slow'; readonly ticks: number; readonly factor: number }
 );

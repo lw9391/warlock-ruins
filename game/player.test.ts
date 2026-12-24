@@ -203,6 +203,13 @@ describe('falling', () => {
     expect(end.y).toBeCloseTo(-2);
   });
 
+  it('is as fast as GRAVITY says', async () => {
+    const { players } = await walk({ solids: [], fallBelow: -99 }, {}, 60);
+    expect(GRAVITY).toBe(20);
+    expect(players[60]?.fallSpeed).toBeCloseTo(20 * (59 / 60), 5);
+    expect(players[60]?.y).toBeCloseTo((-20 * 59 * 60) / 2 / 3600, 5);
+  });
+
   it('does not pass through a thin floor, even from high up', async () => {
     const thin = [{ ...FLOOR, y: -0.05, height: 0.05 }];
     const { end } = await walk({ solids: thin }, {}, 240, place({ y: 60, onGround: false }));

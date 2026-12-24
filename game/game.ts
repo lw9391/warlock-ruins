@@ -1,25 +1,28 @@
 import { goOn, isLast, press } from './acting.ts';
-import { look } from './camera.ts';
+import { follow, look } from './camera.ts';
 import { fly, grow, reveal } from './casting.ts';
 import type { GameEvent, NewEvent } from './events.ts';
 import { breakOffDrink, loseHealth } from './hurt.ts';
 import type { Intent } from './intent.ts';
-import type { Level } from './level.ts';
+import type { Level, Shrine } from './level.ts';
 import { MONSTERS, startMonster } from './monsters.ts';
 import { startObject } from './objects.ts';
 import { Physics } from './physics.ts';
 import { moveMonsters, passMonsters } from './prowling.ts';
 import { movePlayer, standAt, startPlayer } from './player.ts';
-import type { Point } from './shapes.ts';
+import { directionTo, distance, type Point } from './shapes.ts';
 import type { GameState, Player } from './state.ts';
 import { passObjects, settleObjects } from './things.ts';
+import { affectedBy } from './touching.ts';
 import { passTraps, springTraps } from './trapping.ts';
 import { startTrap } from './traps.ts';
 import {
+  CAST_HEIGHT,
   FALL_DAMAGE,
   HIT_INVULNERABLE_TICKS,
   PLAYER_HEIGHT,
   PLAYER_RADIUS,
+  RETURN_TICKS,
   SHRINE_REACH,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
@@ -68,6 +71,7 @@ export class Game {
             waiting: [...state.waiting, ...intent.pressed],
           },
           intent,
+          state.camera.feetY,
         ),
         events: [],
       };
@@ -89,7 +93,9 @@ export class Game {
 
     if (state.player.doing?.kind === 'die' && isLast(state.player.doing)) {
       tell({ type: 'returned', to: 'shrine' });
-      return { state: this.#look(keep(state, this.#begin(tick, state.shrine)), intent), events };
+      const begun = keep(state, this.#begin(tick, state.shrine));
+      // What was pressed in this tick is not lost.
+      return { state: this.#look({ ...begun, waiting: intent.pressed }, intent), events };
     }
 
     let next: GameState = {
@@ -108,7 +114,10 @@ export class Game {
     for (const rule of [reveal, fly, moveMonsters, springTraps, settleObjects]) {
       next = rule(turn, next);
     }
-    return { state: this.#look(next, intent), events };
+    const { player, camera } = state;
+    const jumped = distance(player, next.player) > 1;
+    const feetY = jumped ? next.player.y : follow(camera.feetY, next.player.y);
+    return { state: this.#look(next, intent, feetY), events };
   }
 
   /** The level as it is after resting at a shrine, or at the start when there is none. */
@@ -136,22 +145,34 @@ export class Game {
   #look(
     state: Omit<GameState, 'camera' | 'aim'>,
     { aimYaw, aimPitch }: Pick<Intent, 'aimYaw' | 'aimPitch'>,
+    feetY = state.player.y,
   ): GameState {
     this.#physics.arrange(state);
-    return { ...state, ...look(this.#physics, state.player, aimYaw, aimPitch) };
+    const { camera, aim } = look(this.#physics, state.player, aimYaw, aimPitch, feetY);
+    return {
+      ...state,
+      camera,
+      aim: { ...aim, affectedBy: affectedBy(this.#level, state, aim.on) },
+    };
   }
 
   /** Resting refills everything and brings the monsters back. */
   #rest(state: GameState, tell: (event: NewEvent) => void): GameState {
     const { player, tick } = state;
     if (player.doing) return state;
-    const shrine = this.#level.shrines.find(
-      ({ x, z }) => Math.hypot(x - player.x, z - player.z) <= SHRINE_REACH,
-    );
+    const shrine = this.#level.shrines.find((one) => this.#isInReach(player, one));
     if (!shrine || !player.onGround) return state;
     tell({ type: 'rested', shrine: shrine.id });
     const rested = keep(state, this.#begin(tick, shrine.id));
-    return { ...rested, player: { ...rested.player, ...standAt(player) } };
+    return { ...rested, player: { ...rested.player, ...standAt(player), safe: shrine.stand } };
+  }
+
+  /** Near enough, and with nothing in between. */
+  #isInReach(player: Player, { id, x, y, z, height }: Shrine): boolean {
+    if (distance(player, { x, y, z }) > SHRINE_REACH) return false;
+    const hand = { ...point(player), y: player.y + CAST_HEIGHT };
+    const middle = { x, y: y + height / 2, z };
+    return this.#physics.castRay(hand, directionTo(hand, middle), SHRINE_REACH * 2)?.id === id;
   }
 
   /** Whoever falls into a pit pays for it and stands on safe ground again. */
@@ -168,7 +189,7 @@ export class Game {
     return {
       ...hurt,
       ...standAt(moved.safe),
-      doing: null,
+      doing: { kind: 'return', tick: 1, length: RETURN_TICKS, yaw: moved.safe.yaw, spell: null },
       rollInvulnerable: false,
       hitInvulnerableTicks: HIT_INVULNERABLE_TICKS,
     };

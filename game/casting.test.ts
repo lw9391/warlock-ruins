@@ -204,7 +204,15 @@ describe('Force', () => {
     expect(monsterOf(state)).toMatchObject({ health: 35, phase: 'stagger' });
     expect(monsterOf(state).z).toBeLessThan(-5.5);
     expect(events.map((event) => event.type)).toEqual([
-      ...['spell-chosen', 'spell-cast', 'spell-landed', 'hit', 'reacted', 'monster-phase'],
+      ...[
+        'spell-chosen',
+        'spell-cast',
+        'spell-landed',
+        'hit',
+        'reacted',
+        'monster-phase',
+        'reacted',
+      ],
     ]);
   });
 
@@ -393,6 +401,63 @@ describe('the wrong spell', () => {
     expect(landed(events)).toMatchObject([{ on, reacted: false }]);
     expect(only(events, 'reacted')).toEqual([]);
     expect(state.objects).toEqual(game.start.objects);
+  });
+});
+
+describe('the reticle', () => {
+  const over = async (level: Partial<Level>, change = (state: GameState) => state) => {
+    const game = await start(level);
+    const { on, affectedBy } = play(game, change(game.start), [AT_MIDDLE]).state.aim;
+    return { on, affectedBy };
+  };
+
+  it('knows what the thing under it reacts to', async () => {
+    const lists = { objects: [BLOCK] };
+    expect(await over(lists)).toEqual({ on: 'block', affectedBy: ['push'] });
+    expect(await over({ traps: [DARTS] })).toEqual({ on: 'darts', affectedBy: ['freeze'] });
+    expect(await over({ monsters: [{ ...jaguar(0, -4), y: 0.6 }] })).toEqual({
+      ...{ on: 'jaguar', affectedBy: ['burn', 'push', 'freeze'] },
+    });
+    expect(await over({ solids: [FLOOR, ahead(-3, 4, 1)] })).toEqual({ on: null, affectedBy: [] });
+    expect(await over({ objects: [{ ...BLOCK, hidden: true }] })).toEqual({
+      ...{ on: null, affectedBy: [] },
+    });
+  });
+
+  it('finds neither what has burnt nor the dead', async () => {
+    const none = { on: null, affectedBy: [] };
+    const vines = { objects: [{ ...brazier(0, -4), kind: 'vines' as const }] };
+    expect((await over(vines)).on).toBe('brazier');
+    const burns = (state: GameState): GameState => ({
+      ...state,
+      objects: state.objects.map((object) => ({ ...object, burnt: true })),
+    });
+    expect(await over(vines, burns)).toEqual(none);
+    const dies = (state: GameState): GameState => ({
+      ...state,
+      monsters: state.monsters.map((monster) => ({ ...monster, phase: 'dead', length: 60 })),
+    });
+    expect(await over({ monsters: [{ ...jaguar(0, -4), y: 0.6 }] }, dies)).toEqual(none);
+  });
+
+  it('aims with the look of the very tick in which the key is pressed', async () => {
+    const wall = await start({ solids: [FLOOR, ahead(-10, 5, 1, 40)] });
+    const turns = { ...press('cast'), aimYaw: 0.6 };
+    const { state, events } = play(wall, wall.start, [turns]);
+    const [cast] = only(events, 'spell-cast');
+    if (cast?.type !== 'spell-cast') throw new Error('Nothing cast');
+    expect(cast.to.x).toBeCloseTo(state.aim.x);
+  });
+
+  it('close to a wall sends a spell the way of the look, not across it', async () => {
+    const wall = await start({ solids: [FLOOR, ahead(-0.6, 5, 1, 40)] });
+    const { state } = play(wall, wall.start, [press('cast')]);
+    const far = await start({ solids: [FLOOR, ahead(-3, 5, 1, 40)] });
+    for (const one of [state, play(far, far.start, [press('cast')]).state]) {
+      const { x = 9, z = 0 } = one.projectiles[0]?.velocity ?? {};
+      expect(Math.abs(x)).toBeLessThan(-z);
+    }
+    expect(state.projectiles[0]?.velocity.x).toBeCloseTo(0);
   });
 });
 
