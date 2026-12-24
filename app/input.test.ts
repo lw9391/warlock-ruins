@@ -121,6 +121,15 @@ describe('the page', () => {
     expect(input.take().sprint).toBe(false);
   });
 
+  it('goes on sprinting while other keys are pressed and let go', () => {
+    const { input, key } = openPage();
+    key('keydown', 'ShiftLeft');
+    key('keydown', 'KeyW', { shiftKey: true });
+    key('keyup', 'KeyW', { shiftKey: true });
+    input.take();
+    expect(input.take().sprint).toBe(true);
+  });
+
   it('counts each click once, also when the button is let go outside the canvas', () => {
     const { input, page, surface, send } = openPage();
     for (let i = 0; i < 2; i++) {
