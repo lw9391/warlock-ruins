@@ -42,7 +42,7 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
     initial,
     nextIntent: () => script.take() ?? input.take(),
     onTick: (state, events) => {
-      view.handle(events);
+      view.handle(events, state);
       script.ticked(state);
     },
   });

@@ -13,8 +13,10 @@ interface Act {
   readonly out: number;
   /** Seconds that it lasts, when not as long as its clip. */
   readonly seconds?: number;
-  /** Keeps its last moment until something else replaces it. */
+  /** Keeps its last moment until something else replaces it, or `stop`. */
   readonly stays?: boolean;
+  /** Spells pressed while it lasts do not show over it. */
+  readonly alone?: boolean;
 }
 
 export const ACTS: Readonly<Record<ActName, Act>> = {
@@ -22,11 +24,12 @@ export const ACTS: Readonly<Record<ActName, Act>> = {
   sight: { whole: false, in: 0.15, out: 0.35 },
   // DESIGN, section 3: the drink takes 0.8 s.
   heal: { whole: false, in: 0.12, out: 0.2, seconds: 0.8 },
-  // DESIGN, section 2: a roll lasts 0.6 s. It is shown whole, so it fades out after its end.
-  roll: { whole: true, in: 0.06, out: 0.16, seconds: 0.6 },
-  'roll-back': { whole: true, in: 0.06, out: 0.16, seconds: 0.6 },
+  // DESIGN, section 2: a roll lasts 0.6 s. It is shown whole, and fades out after its end, in the
+  // time in which the body gets up from its crouch.
+  roll: { whole: true, in: 0.06, out: 0.22, seconds: 0.6, alone: true },
+  'roll-back': { whole: true, in: 0.06, out: 0.22, seconds: 0.6, alone: true },
   hit: { whole: true, in: 0.05, out: 0.18 },
-  death: { whole: true, in: 0.1, out: 0.3, stays: true },
+  death: { whole: true, in: 0.1, out: 0.3, stays: true, alone: true },
 };
 
 export const isAct = (name: string): name is ActName => name in ACTS;
@@ -51,7 +54,7 @@ export class Acts {
   readonly #sample: Pose;
   readonly #waist: number;
   readonly #hips: number;
-  /** Later ones cover earlier ones, and whole ones cover those of the upper body. */
+  /** Later ones cover earlier ones. */
   #playing: Playing[] = [];
 
   constructor(movements: ReadonlyMap<string, Movement>, rig: Rig) {
@@ -64,19 +67,15 @@ export class Acts {
 
   /** The act on top, while its own time lasts. */
   get playing(): ActName | undefined {
-    return this.#playing.findLast(({ time, seconds, name }) => ACTS[name].stays ?? time < seconds)
-      ?.name;
+    return this.#playing.findLast(lasts)?.name;
   }
 
   play(name: ActName): void {
     const movement = this.#movements.get(name);
     if (!movement) throw new Error(`There is no clip "${name}"`);
     const act = ACTS[name];
-    const next = { name, movement, seconds: act.seconds ?? movement.seconds, time: 0 };
-    const place = act.whole
-      ? this.#playing.length
-      : this.#playing.filter((other) => !ACTS[other.name].whole).length;
-    this.#playing.splice(place, 0, next);
+    if (!act.whole && this.#playing.some((other) => ACTS[other.name].alone && lasts(other))) return;
+    this.#playing.push({ name, movement, seconds: act.seconds ?? movement.seconds, time: 0 });
   }
 
   stop(): void {
@@ -87,15 +86,12 @@ export class Acts {
   update(seconds: number, moving: number, pose: Pose): void {
     for (const act of this.#playing) act.time += seconds;
     this.#playing = this.#playing.filter((act, i) => {
+      // What a later one covers is over, and does not come back after it.
       const covered = this.#playing.some(
-        (other, k) =>
-          k > i &&
-          other.time >= ACTS[other.name].in &&
-          (ACTS[other.name].whole || !ACTS[act.name].whole),
+        ({ name, time }, k) =>
+          k > i && time >= ACTS[name].in && (ACTS[name].whole || !ACTS[act.name].whole),
       );
-      // An act of the upper body goes on under a roll, and is seen again after it.
-      const waits = !ACTS[act.name].whole && act.time < act.seconds;
-      return (!covered || waits) && shareOf(act) >= 0;
+      return !covered && shareOf(act) >= 0;
     });
     for (const act of this.#playing) this.#cover(act, moving, pose);
   }
@@ -113,16 +109,18 @@ export class Acts {
     // Standing, the legs give weight to the spell. Moving, they walk on.
     const legs = share * (1 - moving);
     const facing = turnOf(this.#sample, this.#hips).multiply(turnOf(this.#sample, this.#waist));
-    mix(pose, this.#sample, legs, this.#rig.lower);
+    mix(pose, this.#sample, legs, this.#rig.below);
     mixHips(pose, this.#sample, legs);
     // The chest points where the spell needs it, however the hips are swinging below it.
     turnOf(pose, this.#hips)
       .invert()
       .multiply(facing)
       .toArray(this.#sample.turns, this.#waist * 4);
-    mix(pose, this.#sample, share, this.#rig.upper);
+    mix(pose, this.#sample, share, this.#rig.above);
   }
 }
+
+const lasts = ({ name, time, seconds }: Playing): boolean => ACTS[name].stays ?? time < seconds;
 
 /** How much of an act is shown, from 0 to 1, and below 0 when it is over. */
 function shareOf({ name, time, seconds }: Playing): number {

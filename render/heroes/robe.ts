@@ -9,8 +9,8 @@ const PLACES = ['front_l', 'side_l', 'back_l', 'back_r', 'side_r', 'front_r'] as
 const PACE = 9;
 const DAMPING = 0.6;
 /** Radians that each metre per second of speed blows the upper and the lower half back. */
-const WIND = [0.022, 0.04] as const;
-const MOST_WIND = 0.32;
+const WIND = [0.012, 0.02] as const;
+const MOST_WIND = 0.16;
 /** How much of the body's tilt the cloth makes up for by hanging down. */
 const HANG = 0.6;
 const MOST_HANG = 0.4;
@@ -124,7 +124,8 @@ export class Robe {
 
   /** Call after the other bones are in their pose. `speed` is in metres per second. */
   update(seconds: number, speed: number): void {
-    this.#space.updateMatrixWorld(true);
+    // With the parents: the view has moved and turned them since the last picture.
+    this.#space.updateWorldMatrix(true, true);
     // From here on everything is seen from the hips, as if they were upright.
     const hips = placeIn(this.#space, this.#pelvis, new Vector3());
     const upright = this.#turnIn(this.#pelvis).multiply(this.#pelvisRest.clone().invert()).invert();

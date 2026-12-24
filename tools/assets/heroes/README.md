@@ -43,5 +43,11 @@ are run by hand and are no part of `npm run check` or of the game:
 
     python tools/assets/heroes/own/build.py
 
+`motion.glb` is made in the same way by `motion/build.py`, from packs of clips that are not in the
+repository. For each pack, `motion/sources.py` names its bones and says which clips become ours and
+what is changed in them. The script moves them to our skeleton, keeps the carrying foot in its place
+and closes the right hand around the staff. `npm run strips -- own` then shows every movement as a
+row of pictures.
+
 The skeleton comes from MakeHuman's `game_engine` rig: `make_skeleton.py`, which needs MPFB installed
 as a Blender extension. `BODY` in `common.py` holds the proportions it was made with.

@@ -78,9 +78,7 @@ function draw(hero: Hero, scene: Scene, side: Vector3, onto: CanvasRenderingCont
   const place = new Vector3();
   let picture = 0;
   const steps = Math.round(BEFORE / STEP);
-  // Put far away and back, the hero starts afresh.
-  root.position.set(0, 0, 1000);
-  hero.update(0, 0);
+  hero.startAfresh();
   for (let i = 0; picture < PICTURES; i++) {
     const time = (i - steps) * STEP;
     if (time >= picture * scene.every - 1e-6) {

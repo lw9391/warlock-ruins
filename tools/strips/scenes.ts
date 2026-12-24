@@ -1,4 +1,5 @@
 import type { ActName } from '../../render/heroes/acts.ts';
+import { GAIT_SPEED } from '../../render/heroes/gait.ts';
 
 /** What the player does in a strip. Times are in seconds from its first picture. */
 export interface Scene {
@@ -15,15 +16,15 @@ export interface Scene {
   readonly behind?: number;
 }
 
-const RUN = 5;
+const RUN = GAIT_SPEED.run;
 const still = (): number => 0;
 const running = (): number => RUN;
 
 export const SCENES: readonly Scene[] = [
   { name: 'idle', every: 0.15, speed: still },
-  { name: 'walk', every: 0.13, speed: () => 1.6 },
+  { name: 'walk', every: 0.13, speed: () => GAIT_SPEED.walk },
   { name: 'run', every: 0.08, speed: running },
-  { name: 'sprint', every: 0.07, speed: () => 7 },
+  { name: 'sprint', every: 0.07, speed: () => GAIT_SPEED.sprint },
   { name: 'start', every: 0.05, speed: (time) => (time > 0 ? RUN : 0) },
   { name: 'stop', every: 0.05, speed: (time) => (time > 0 ? 0 : RUN) },
   {
@@ -38,7 +39,7 @@ export const SCENES: readonly Scene[] = [
   { name: 'run-cast', every: 0.14, speed: running, act: ['cast', 0] },
   { name: 'sight', every: 0.3, speed: still, act: ['sight', 0] },
   { name: 'heal', every: 0.13, speed: still, act: ['heal', 0] },
-  { name: 'walk-heal', every: 0.13, speed: () => 1.6, act: ['heal', 0] },
+  { name: 'walk-heal', every: 0.13, speed: () => GAIT_SPEED.walk, act: ['heal', 0] },
   { name: 'hit', every: 0.1, speed: still, act: ['hit', 0] },
-  { name: 'death', every: 0.11, speed: still, act: ['death', 0], behind: 0.7 },
+  { name: 'death', every: 0.2, speed: still, act: ['death', 0], behind: 0.7 },
 ];
