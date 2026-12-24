@@ -21,7 +21,8 @@ export const SPELLS: Readonly<Record<Spell, SpellRow>> = {
     damage: 10,
     mana: 12,
     ticks: 27,
-    flight: { speed: 28, reach: 30, cone: null },
+    flight: { speed: 28, reach: 30 },
+    cone: null,
   },
   force: {
     element: 'push',
