@@ -22,6 +22,7 @@
     "strips": "node tools/strips.ts"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "preact": "11.3.0",
     "three": "0.188.0"
   },

@@ -6,8 +6,8 @@ export default defineConfig({
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   build: {
     target: 'es2023',
-    // Three.js alone is larger than Vite's default warning.
-    chunkSizeWarningLimit: 900,
+    // Rapier carries its WebAssembly as text, 4.3 MB of it, and Three.js is large too.
+    chunkSizeWarningLimit: 5500,
   },
   test: { include: ['**/*.test.ts'], exclude: ['node_modules', 'dist'] },
 });
