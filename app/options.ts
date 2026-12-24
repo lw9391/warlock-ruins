@@ -4,6 +4,8 @@ import type { HeroName } from '../render/heroes/load.ts';
 export interface Options {
   /** Shows the measurements and draws at exactly 1920 by 1080, whatever the window's size. */
   readonly perf: boolean;
+  /** Instead of the game, runs the speed test: what each effect costs and each saving gains. */
+  readonly compare: boolean;
   /** Lets tests and tools drive the game. */
   readonly test: boolean;
   readonly zone: ZoneName;
@@ -28,6 +30,7 @@ export function readOptions(search: string): Options {
   const scale = Number(query.get('scale') ?? 1);
   return {
     perf: query.has('perf'),
+    compare: query.get('perf') === 'compare',
     test: query.has('test'),
     zone: isZone(zone) ? zone : 'plaza',
     scale: Number.isFinite(scale) ? Math.min(1, Math.max(0.7, scale)) : 1,

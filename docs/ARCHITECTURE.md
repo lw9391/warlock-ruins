@@ -59,6 +59,7 @@ Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `to
 | Option | What it does |
 |---|---|
 | `?perf` | Shows frame time, draw calls, triangles and texture memory, and always draws at 1920 × 1080, fitted into the window, so that numbers from different screens can be compared |
+| `?perf=compare` | Runs the speed test instead of the game, for two to three minutes: the same moment of the stress scene again and again, at 1920 × 1080, each time with one effect off or one saving on (`render/settings.ts`, `app/compare/cases.ts`). Then it stops drawing and shows one table of what each costs, and how far off that may be by chance (`app/compare/effects.ts`). `?scale` has no effect on it; with `?test` it is a short run at a small size. Needs Chrome or Edge for the time of the graphics card |
 | `?zone=plaza`, `jungle`, `cenote`, `pyramid` | Light and fog of that zone in the stress scene |
 | `?scale=0.7` to `1` | Resolution scale |
 | `?hero=own`, `makehuman`, `quaternius` | One of the three bodies being compared instead of the present warlock (tools/assets/heroes/README.md). `npm run strips -- own` saves strips of its movements to `shots/` |

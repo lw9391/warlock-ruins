@@ -1,6 +1,9 @@
 import { createState } from '../game/game.ts';
+import { ATMOSPHERES } from '../render/atmosphere.ts';
 import { NoWebGlError, View } from '../render/view.ts';
 import { showMessage, showPerf } from '../ui/overlay.tsx';
+import { casesFor, zoneLight } from './compare/cases.ts';
+import { compare, showCase } from './compare/compare.ts';
 import { FrameTimes } from './frame-times.ts';
 import { Input, listen } from './input.ts';
 import { Loop } from './loop.ts';
@@ -34,6 +37,10 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
   const initial = createState();
   await view.warmUp(initial);
   showMessage(ui, null);
+  if (options.compare) {
+    await compare(view, ui, initial, { zone: options.zone, short: options.test });
+    return;
+  }
 
   const input = new Input();
   listen(input, window, canvas);
@@ -53,6 +60,7 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
   });
 
   if (options.test) {
+    const cases = casesFor(zoneLight(ATMOSPHERES[options.zone]));
     window.warlockTest = {
       state: () => loop.current,
       stats: () => view.stats,
@@ -71,6 +79,14 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
         view.holdAt(PHOTO_MOMENT);
         view.setCamera(camera);
         view.draw(loop.previous, loop.current, loop.blend, 0);
+      },
+      cases: () => cases.map(({ name }) => name),
+      showCase: async (name) => {
+        const wanted = cases.find((one) => one.name === name);
+        if (!wanted) throw new Error(`There is no case "${name}"`);
+        loop.paused = true;
+        await showCase(view, loop.current, wanted, [innerWidth, innerHeight]);
+        view.draw(loop.current, loop.current, 0, 0);
       },
       clips: () => view.warlock.clipNames,
       poseWarlock: (clip, seconds) => {

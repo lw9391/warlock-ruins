@@ -57,3 +57,90 @@ body {
   max-width: 24em;
   text-align: right;
 }
+
+.progress {
+  max-width: 32em;
+}
+
+.progress p {
+  margin: 6px 0 0;
+}
+
+/* The result of the speed test. It has to fit into one screenshot of a 1366 by 768 window, of which
+   the browser itself takes about 150 lines. */
+.comparison {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  padding: 10px 16px;
+  overflow: auto;
+  background: #141826;
+  color: #e8dcc0;
+  font-size: 13px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  /* Unlike the rest of the UI, this is read, selected and clicked. */
+  pointer-events: auto;
+}
+
+.comparison table {
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.comparison th,
+.comparison td {
+  padding: 2px 10px;
+  text-align: right;
+}
+
+.comparison th:first-child,
+.comparison td:first-child {
+  text-align: left;
+}
+
+.comparison .new-group td {
+  border-top: 1px solid #6b6a78;
+}
+
+.comparison .faint {
+  color: #a49c8c;
+}
+
+.comparison section {
+  flex: 1;
+  min-width: 16em;
+  max-width: 34em;
+}
+
+.comparison h1 {
+  margin: 2px 0 8px;
+  font-size: 18px;
+}
+
+.comparison dl {
+  margin: 0;
+}
+
+.comparison dl div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.comparison dt {
+  white-space: nowrap;
+}
+
+.comparison dd {
+  margin: 0;
+  text-align: right;
+}
+
+.comparison button {
+  margin-top: 6px;
+  padding: 6px 14px;
+  font: inherit;
+}
