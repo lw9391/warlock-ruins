@@ -1,6 +1,6 @@
 import type { Intent } from './intent.ts';
 import { MONSTERS } from './monsters.ts';
-import type { Moved, Physics } from './physics.ts';
+import type { Physics } from './physics.ts';
 import { along, distance, forwards, yawTo, type Point, type Standing } from './shapes.ts';
 import type { MonsterState, Player } from './state.ts';
 import {
@@ -21,6 +21,7 @@ import {
   TICKS_PER_SECOND,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
+import type { Moved } from './walker.ts';
 
 /** Rested, and standing still. */
 export function startPlayer(at: Standing): Player {

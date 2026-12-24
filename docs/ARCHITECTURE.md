@@ -8,7 +8,7 @@ How the game is built and why. What the game is: [DESIGN.md](DESIGN.md). Order o
 |---|---|---|
 | Language | TypeScript 6.0.x, strict; Node 22 runs the tools' `.ts` files directly | `typescript-eslint` 8.77 accepts versions below 6.1 only, so 7.x waits |
 | Rendering | Three.js (WebGL 2) | Small, well documented, full control of a stylized look; no editor needed, so everything is code and can be reviewed |
-| Physics | Rapier (`@dimforge/rapier3d-compat`) | Ray and shape casts, sliding along walls; the same build runs in the browser and in Node, so rules are tested without a browser. It answers questions and simulates nothing (section 3) |
+| Physics | Rapier (`@dimforge/rapier3d-compat`) | Ray and ball casts; the same build runs in the browser and in Node, so rules are tested without a browser. It answers questions and simulates nothing (section 3), and bodies are moved without it (below) |
 | HUD and menus | Preact over the canvas | Text, focus, scaling and accessibility come from HTML; nothing is drawn by hand |
 | Sound | Web Audio through Three's positional audio | No extra library |
 | Build | Vite | |
@@ -23,13 +23,16 @@ A throwaway scene with Three 0.188.0, Rapier 0.21.0 and Vite 8.4.6 showed:
 
 - WebGL 2 with shadows renders in the cloud session's headless Chromium, so agents can check their work from screenshots. That browser draws in software: its frame times say nothing about a real machine.
 - Rapier runs in Node unchanged.
-- **Stairs:** the character controller climbs steps of 0.2 to 0.38 m only if the downward speed is small while the character stands on the ground.
 
-Task 1.1 measured the controller more closely and uses it only for sliding along walls:
+**Bodies are moved by our own code, `game/walker.ts`.** Task 1.1 first used Rapier's character controller, and the review of M1 found that it does not hold:
 
-- Its own climbing and its following of the ground stop for a tick now and then, even on flat floor, and take off at the top of stairs at sprinting speed. `game/physics.ts` does both by itself: when the way is blocked it tries again one step higher, and after every move it looks for the floor below. There is no gravity on the ground. Stairs and ramps are now taken at full speed over the ground, up and down.
-- A capsule climbs 0.45 m when 0.38 m is allowed, because its round underside slides over the edge. The body is a **cylinder**, which climbs 0.38 m and is blocked by 0.40 m. The price: on a ramp it rests on its uphill edge, 0.11 m above the ramp at 20°. So the state has `feetY`, the floor under its middle, to draw the feet at.
-- The body is lifted a whole step before it goes on, so above a step there must be 2.2 m of room.
+- Its climbing stops for a tick now and then and takes off at the top of stairs. Along walls it lets the gap wear away and ends up to 0.11 m inside, from where a body climbs what is too high and crosses pits.
+- Its shape casts are better but up to 5 mm off, and miss something once in a while. A slide built on them still climbed steps of 0.385 m.
+- The solids of a level are upright boxes and ramps, and the body is an upright cylinder. Between those everything has an exact answer, which takes less code than the workarounds did and is the same on every machine. **So the solids of a kit must stay upright boxes and ramps.** Turning them by other angles than 90° can be added; leaning ones cannot.
+- When the way is blocked, the walker tries again one step higher, and after every move it looks for the floor below. There is no gravity on the ground. A body never ends inside of something: when there is no better answer it stays where it was.
+- The body is a **cylinder**, which climbs 0.38 m and nothing higher; a capsule slides over the edges of higher steps. The price: on a ramp it rests on its uphill edge, 0.11 m above the ramp at 20°. So the state has `feetY`, the floor under its middle, to draw the feet at.
+
+Rapier answers what is left: rays for the reticle, spells and floors, and balls for the camera.
 
 Not checked yet: frame rate on a real laptop (PLAN, task 0.8).
 
@@ -94,7 +97,7 @@ input -> Intent -> game.step(intent) at a fixed 60 Hz -> GameState + GameEvent[]
 
 - `game/state.ts` holds everything that can change, as plain data that can be sent as JSON. `game/events.ts` lists what can happen in a tick, for effects, sounds and the HUD. `render/`, `audio/` and `ui/` may load types only, so whatever they need to know, such as the greatest health or the reach of a cone, is in the state, in an event or in the level.
 - Whatever takes time has `tick`, 1 in the state of the tick that began it, and `length`, in ticks, or 0 when it lasts until something happens. What ends in `Ticks` counts down to 0.
-- **A physics world does not fit states that are never changed, so it holds nothing that matters.** `Physics` builds what never changes once, from the level. Vines, blocks, water, hidden things and monsters have colliders too, but they are put where a state says before that state is asked about (`arrange`). The world never moves anything by itself; everything that moves is moved by the rules and lives in the state. A test plays from the middle of a game in a used world and in a new one and compares every state.
+- **A physics world does not fit states that are never changed, so it holds nothing that matters.** `Physics` builds a world of what never changes once, from the level, and never touches it again. Vines, blocks, water, hidden things and monsters are kept apart from it, are put where a state says before that state is asked about (`arrange`), and are asked one by one: a world in which something has moved answers a little differently from a new one. Everything that moves is moved by the rules and lives in the state. A test plays from the middle of a game in a used world and in a new one and compares every state.
 - Order within a tick: time passes for everything that lasts, presses are used, the player moves, the world moves (the ring of Sight, projectiles, monsters, and last what can turn solid), the camera looks at the result.
 - Two states are blended in `render/blend.ts`. Whatever covers more than 1 m in a tick was put there and does not fly.
 - `Game.create(level)` loads Rapier, so it is asynchronous. `Game.step(state, intent)` is not, and takes about 0.05 ms.
@@ -138,7 +141,7 @@ State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `st
 | Kind | What it proves |
 |---|---|
 | Rules, in Node | Roll invulnerability by tick, damage, mana, reactions, signals, monster states, saving |
-| Movement, in Node with Rapier | Stairs, ramps, ledges, no falling through floors, rolling into walls |
+| Movement, in Node | Stairs, ramps, ledges, no falling through floors, rolling into walls, 1,500 random runs through the grey room |
 | Secret scripts, in Node | For every secret, a script of goals (go to this waypoint, beat this group of monsters, aim at that object, cast) opens it from the nearest shrine. Goals survive changes of layout and tuning; recorded key presses would not |
 | Bypass attempts, in Node | For every secret, the same script without the needed spell, plus sprinting, rolling, taking the hit and the wrong spells, does not open it. This catches known tricks; it cannot prove there are no others |
 | Browser | Fed with `Intent` through a test hook and waiting for ticks, not seconds, since the test browser draws slowly: the built game starts without errors, moves, casts, opens a secret, dies, comes back, and resumes after a reload |

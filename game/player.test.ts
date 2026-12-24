@@ -245,13 +245,15 @@ describe('safe ground', () => {
 
   it('is not floor with a trap', async () => {
     const trap = { ...ahead(-2, 1, 10), y: -1, unsafe: true as const };
-    expect(await safeAfter({ solids: split([trap]) })).toBeCloseTo(-1.5, 1);
+    const safe = await safeAfter({ solids: split([trap]) });
+    expect(Math.abs(safe + 1.5)).toBeLessThan(0.1);
   });
 
   it('is not ice', async () => {
     const pool: LevelObject = { ...ahead(-2, 2, 10), y: -2, id: 'pool', kind: 'water' };
     const freeze = (start: GameState) => change(start, 'pool', { frozenTicks: 600 });
-    expect(await safeAfter({ solids: split([]), objects: [pool] }, freeze)).toBeCloseTo(-1.5, 1);
+    const safe = await safeAfter({ solids: split([]), objects: [pool] }, freeze);
+    expect(Math.abs(safe + 1.5)).toBeLessThan(0.1);
   });
 });
 

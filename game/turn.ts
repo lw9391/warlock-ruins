@@ -1,7 +1,8 @@
 import type { NewEvent } from './events.ts';
 import type { Level } from './level.ts';
-import type { Physics, Walker } from './physics.ts';
+import type { Physics } from './physics.ts';
 import type { MonsterKind } from './state.ts';
+import type { Walker } from './walker.ts';
 
 /** What every rule needs while one tick is played. */
 export interface Turn {

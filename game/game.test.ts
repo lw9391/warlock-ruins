@@ -77,6 +77,28 @@ describe('a step', () => {
     }
   });
 
+  it('does so with a jaguar on the hunt and a block on its way, too', async () => {
+    const region = { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
+    const lively: Level = {
+      ...LEVEL,
+      objects: [
+        { ...ahead(3, 1, 1, 1), id: 'block', kind: 'block', groove: { axis: 'x', from: 0, to: 4 } },
+      ],
+      monsters: [{ id: 'jaguar', kind: 'jaguar', x: 5, y: 0, z: -6, yaw: 0, region }],
+    };
+    const used = await Game.create(lively);
+    const player = { ...used.start.player, health: 1e6 };
+    const objects = used.start.objects.map((object) => ({ ...object, slidesTo: 1 }));
+    const first = play(used, { ...used.start, player, objects }, BUSY);
+    expect(new Set(first.states.map(({ monsters: [one] }) => one?.x)).size).toBeGreaterThan(200);
+    expect(first.state.objects[0]?.x).toBe(1);
+    for (const middle of [5, 300, 600]) {
+      const from = first.states[middle] ?? used.start;
+      const again = play(await Game.create(lively), from, BUSY.slice(middle));
+      expect(again.states).toEqual(first.states.slice(middle));
+    }
+  });
+
   it('looks at the world of the state it is given, not at that of the last one', () => {
     const inTheWay: GameState = {
       ...game.start,
