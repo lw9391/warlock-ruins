@@ -77,6 +77,19 @@ export const HEAL_SPEED = 2;
  */
 export const PUSH_OUT_SPEED = 9;
 
+/** How monsters find their way. Angles are in radians. */
+export const STEERING = {
+  /** What it tries, one after the other, when something is in the way. */
+  detours: [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2],
+  /** How far it looks ahead, as the time until it is there. */
+  seconds: 0.25,
+  /** How much a circle bends in or out at most when it is too wide or too narrow. */
+  lean: 0.8,
+  /** The part of its speed that is left in the sharpest turn. */
+  slowest: 0.2,
+  /** Near enough to its place at home, in metres. */
+  arrived: 0.3,
+} as const;
 /** More monsters than this never attack at the same moment. The others circle. */
 export const MOST_ATTACKERS = 2;
 /** How far outside its region a monster still cares about the player, in metres. */

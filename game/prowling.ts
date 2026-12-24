@@ -24,6 +24,7 @@ import {
   PLAYER_HEIGHT,
   REGION_MARGIN,
   SHOVE_TICKS,
+  STEERING,
   STEP_HEIGHT,
   STILL_SPEED,
   TICKS_PER_SECOND,
@@ -130,7 +131,8 @@ export function passMonsters(turn: Turn, state: GameState): GameState {
       shove: shove && shove.tick < shove.length ? { ...shove, tick: shove.tick + 1 } : null,
     };
     const { phase, tick, length, pace } = monster;
-    if (length === 0 || tick < length) return { ...monster, tick: tick + pace };
+    if (length === 0 || tick < length)
+      return { ...monster, tick: Math.min(length || Infinity, tick + pace) };
     // The dead stay where they are.
     const after = AFTER[phase];
     if (!after) return monster;
@@ -214,7 +216,7 @@ function goHome(turn: Turn, state: GameState, monster: MonsterState): MonsterSta
   const spawn = turn.level.monsters.find(({ id }) => id === monster.id);
   if (!spawn) return monster;
   const far = distance(monster, spawn);
-  if (far < 0.3) return head(turn, monster, spawn.yaw, 0);
+  if (far < STEERING.arrived) return head(turn, monster, spawn.yaw, 0);
   return steer(turn, state, monster, yawTo(monster, spawn), MONSTERS[monster.kind].walking);
 }
 
@@ -237,10 +239,11 @@ function prowl(turn: Turn, state: GameState, monster: MonsterState): MonsterStat
     if (lane.length < far) return startCircling(turn, faces, player);
     return { ...enter(turn, faces, 'windup'), lane };
   }
-  if (far > circle.radius * 1.5) return steer(turn, state, monster, there, speed);
+  if (far > circle.chases) return steer(turn, state, monster, there, speed);
 
   // Straight round at the right distance, and leaning in or out at any other.
-  const lean = Math.max(-0.8, Math.min(0.8, (far - circle.radius) / (circle.radius / 2)));
+  const most = STEERING.lean;
+  const lean = Math.max(-most, Math.min(most, (far - circle.radius) / (circle.radius / 2)));
   const round = (side: 1 | -1): number => there + side * (Math.PI / 2 - lean);
   const other = monster.side === 1 ? -1 : 1;
   const isBlocked = !isFree(turn, state, monster, round(monster.side));
@@ -248,9 +251,6 @@ function prowl(turn: Turn, state: GameState, monster: MonsterState): MonsterStat
   const circleTicks = Math.max(0, monster.circleTicks - monster.pace);
   return steer(turn, state, { ...monster, side, circleTicks }, round(side), circling);
 }
-
-/** How far to turn away from where it wants to go when something is in the way, in radians. */
-const DETOURS = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2];
 
 /** Goes somewhere, around whatever is in the way. */
 function steer(
@@ -260,7 +260,9 @@ function steer(
   yaw: number,
   speed: number,
 ): MonsterState {
-  const detour = DETOURS.find((by) => isFree(turn, state, monster, yaw + by * monster.side));
+  const detour = STEERING.detours.find((by) =>
+    isFree(turn, state, monster, yaw + by * monster.side),
+  );
   if (detour === undefined) return head(turn, monster, yaw, 0);
   return head(turn, monster, yaw + detour * monster.side, speed);
 }
@@ -269,7 +271,7 @@ function steer(
 function isFree(turn: Turn, state: GameState, monster: MonsterState, yaw: number): boolean {
   const { radius } = MONSTERS[monster.kind];
   const ahead = forwards(yaw);
-  const way = radius + monster.speed / 4;
+  const way = radius + monster.speed * STEERING.seconds;
   const from = raised(monster, STEP_HEIGHT + radius);
   if (turn.physics.castBall(from, ahead, radius * 0.9, way) < way) return false;
   const there = along(monster, ahead, way);
@@ -290,7 +292,7 @@ function head(turn: Turn, monster: MonsterState, yaw: number, wanted: number): M
   const most = (turning * pace) / TICKS_PER_SECOND;
   const turned = monster.yaw + Math.max(-most, Math.min(most, left));
   // Slower round a sharp corner.
-  const goal = wanted * pace * Math.max(0.2, Math.cos(left));
+  const goal = wanted * pace * Math.max(STEERING.slowest, Math.cos(left));
   const speed =
     monster.speed < goal
       ? Math.min(goal, monster.speed + acceleration / TICKS_PER_SECOND)
@@ -299,15 +301,17 @@ function head(turn: Turn, monster: MonsterState, yaw: number, wanted: number): M
   return go(turn, { ...monster, yaw: turned }, turned, speed / TICKS_PER_SECOND);
 }
 
+/** How finely the ground under a strip is looked at, in metres. */
+const LANE_STEP = 0.25;
+
 /** As much of an attack's strip as there is ground for, without walls, pits or strangers' ground. */
 function laneFor(turn: Turn, monster: MonsterState, yaw: number): Lane {
   const { lane, radius } = MONSTERS[monster.kind];
   const { x, y, z } = monster;
   const ahead = forwards(yaw);
-  const step = 0.25;
   let [at, covered]: [Point, number] = [monster, 0];
   while (covered < lane.length - radius) {
-    const by = Math.min(step, lane.length - radius - covered);
+    const by = Math.min(LANE_STEP, lane.length - radius - covered);
     const moved = turn.walkers[monster.kind].walk(at, ahead.x * by, ahead.z * by);
     if (distance(at, moved) < by * 0.99) break;
     if (!moved.onGround || !isGround(turn, monster, moved)) break;

@@ -28,7 +28,7 @@ A throwaway scene with Three 0.188.0, Rapier 0.21.0 and Vite 8.4.6 showed:
 
 - Its climbing stops for a tick now and then and takes off at the top of stairs. Along walls it lets the gap wear away and ends up to 0.11 m inside, from where a body climbs what is too high and crosses pits.
 - Its shape casts are better but up to 5 mm off, and miss something once in a while. A slide built on them still climbed steps of 0.385 m.
-- The solids of a level are upright boxes and ramps, and the body is an upright cylinder. Between those everything has an exact answer, which takes less code than the workarounds did and is the same on every machine. **So the solids of a kit must stay upright boxes and ramps.** Turning them by other angles than 90° can be added; leaning ones cannot.
+- The solids of a level are upright boxes and ramps, and the body is an upright cylinder. Between those everything has an exact answer, which takes less code than the workarounds did and is the same on every machine. What this asks of a level is in section 5.
 - When the way is blocked, the walker tries again one step higher, and after every move it looks for the floor below. There is no gravity on the ground. A body never ends inside of something: when there is no better answer it stays where it was.
 - The body is a **cylinder**, which climbs 0.38 m and nothing higher; a capsule slides over the edges of higher steps. The price: on a ramp it rests on its uphill edge, 0.11 m above the ramp at 20°. So the state has `feetY`, the floor under its middle, to draw the feet at.
 
@@ -128,9 +128,11 @@ Milestone 1 has a smaller form, `game/level.ts`: solid boxes, ramps and a list e
 - Budgets for triangles and draw calls are checked in the browser test, from the review cameras, because the meshes are built in `render/`.
 - It also saves a top-down map picture of the level, so that layout can be reviewed without playing.
 
+**Solids are upright boxes and ramps, turned by quarter turns only.** That is what bodies are moved against exactly (section 1). The walls that lean in ART_DIRECTION, section 2, lean in the picture only. If a level needs them, two more shapes are cheap in `game/walker.ts`: a round pillar is a corner with a larger radius, and a box at 45° is a box when the question is turned instead. A ramp at 45°, and anything that leans or hangs over, is not.
+
 ## 6. Monsters
 
-State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `stagger`, `dead`) with timings as data (`game/monsters.ts`). What the attack hits is a `lane` in the monster's state from the start of the wind-up on, and the red shape on the ground is drawn from it. A trap's lane is in the level. They move by steering between hand-placed waypoints inside their own region. A navigation mesh (`recast-navigation`) is added only if that proves not to be enough.
+State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `stagger`, `dead`) with timings as data (`game/monsters.ts`). What the attack hits is a `lane` in the monster's state from the start of the wind-up on, and the red shape on the ground is drawn from it. A trap's lane is in the level. They steer around what is in the way inside their own region, looking a short way ahead (`game/prowling.ts`); hand-placed waypoints are added when a room needs them. A navigation mesh (`recast-navigation`) is added only if that proves not to be enough.
 
 ## 7. Saving
 
