@@ -17,10 +17,11 @@ import {
   type Texture,
 } from 'three';
 import { Jaguar } from '../characters/jaguar.ts';
-import { grainTexture } from '../grain.ts';
-import { worldMaterial, type SharedUniforms } from '../material.ts';
+import { grainTexture, singleChannel } from '../grain.ts';
+import { WorldMaterial, type SharedUniforms } from '../material.ts';
 import { PALETTE } from '../palette.ts';
 import { seededRandom, spread } from '../random.ts';
+import type { RenderSettings } from '../settings.ts';
 import { backdropPyramid, createPieces, type PieceName } from './pieces.ts';
 
 /** Repeated pieces are grouped by squares of this many metres, so that unseen ones are skipped. */
@@ -54,8 +55,13 @@ interface Runner {
 export class StressScene {
   /** Places that hold fire, for the point lights. */
   readonly fires: readonly Vector3[];
-  readonly textures: readonly Texture[];
   readonly characterMaterial: Material;
+  /** Four grains: ground, walls, props, bodies. */
+  readonly #grains: readonly Texture[];
+  /** The same with one channel, only while the settings ask for them. */
+  #greyGrains: readonly Texture[] = [];
+  /** Every material of the world, with the number of its grain. */
+  readonly #materials: readonly (readonly [material: WorldMaterial, grain: number])[];
   readonly #runners: readonly Runner[];
   readonly #blobs: InstancedMesh;
   readonly #dust: Points;
@@ -63,30 +69,41 @@ export class StressScene {
   constructor(
     scene: Scene,
     shared: SharedUniforms,
-    options: { readonly realShadows: boolean; readonly landmark: boolean },
+    options: {
+      readonly realShadows: boolean;
+      readonly landmark: boolean;
+      readonly settings: RenderSettings;
+    },
   ) {
+    const { settings } = options;
     const grains = [11, 22, 33, 44].map((seed) => grainTexture(GRAIN_SIZE, seed));
     const [ground, walls, props, bodies] = grains;
     if (!ground || !walls || !props || !bodies) throw new Error('Four grains expected');
-    this.textures = grains;
+    this.#grains = grains;
 
-    const materials: Readonly<Record<PieceName, Material>> = {
-      floor: worldMaterial({ shared, grain: ground, grainSize: 4 }),
-      stairs: worldMaterial({ shared, grain: ground, grainSize: 4 }),
-      wall: worldMaterial({ shared, grain: walls }),
-      cornice: worldMaterial({ shared, grain: walls }),
-      column: worldMaterial({ shared, grain: props, grainSize: 2 }),
-      brazier: worldMaterial({ shared, grain: props, grainSize: 2 }),
-      rubble: worldMaterial({ shared, grain: props, grainSize: 2 }),
-      plant: worldMaterial({ shared, grain: props, grainSize: 2, doubleSided: true }),
+    const materials: Readonly<Record<PieceName, WorldMaterial>> = {
+      floor: new WorldMaterial({ shared, settings, grain: ground, grainSize: 4 }),
+      stairs: new WorldMaterial({ shared, settings, grain: ground, grainSize: 4 }),
+      wall: new WorldMaterial({ shared, settings, grain: walls }),
+      cornice: new WorldMaterial({ shared, settings, grain: walls }),
+      column: new WorldMaterial({ shared, settings, grain: props, grainSize: 2 }),
+      brazier: new WorldMaterial({ shared, settings, grain: props, grainSize: 2 }),
+      rubble: new WorldMaterial({ shared, settings, grain: props, grainSize: 2 }),
+      plant: new WorldMaterial({ shared, settings, grain: props, grainSize: 2, doubleSided: true }),
     };
-    this.characterMaterial = worldMaterial({
+    const characterMaterial = new WorldMaterial({
       shared,
+      settings,
       grain: bodies,
       grainSize: 1.5,
       doubleSided: true,
       character: true,
     });
+    this.characterMaterial = characterMaterial;
+    this.#materials = [...Object.values(materials), characterMaterial].map((material) => [
+      material,
+      grains.indexOf(material.grain),
+    ]);
 
     const placements = layOut();
     this.fires = placements
@@ -107,6 +124,24 @@ export class StressScene {
     this.#blobs.visible = !options.realShadows;
     this.#dust = createDust();
     scene.add(this.#blobs, this.#dust);
+  }
+
+  /** The textures in use. */
+  get textures(): readonly Texture[] {
+    return this.#greyGrains.length > 0 ? this.#greyGrains : this.#grains;
+  }
+
+  /** Slow: shaders are compiled again, and new textures sent, before the next picture. */
+  configure(settings: RenderSettings): void {
+    const grey = settings.grainChannels === 1;
+    if (grey !== this.#greyGrains.length > 0) {
+      for (const texture of this.textures) texture.dispose();
+      this.#greyGrains = grey ? this.#grains.map(singleChannel) : [];
+    }
+    for (const [material, grain] of this.#materials) {
+      const texture = this.textures[grain];
+      if (texture) material.configure(settings, texture);
+    }
   }
 
   update(player: Vector3, seconds: number): void {

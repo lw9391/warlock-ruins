@@ -5,6 +5,7 @@ import {
   Fog,
   HemisphereLight,
   Mesh,
+  MeshDepthMaterial,
   PointLight,
   ShaderMaterial,
   SphereGeometry,
@@ -14,6 +15,7 @@ import {
 import { lightPatternTexture } from './grain.ts';
 import type { SharedUniforms } from './material.ts';
 import { PALETTE } from './palette.ts';
+import type { RenderSettings } from './settings.ts';
 
 /** The light of a zone: ART_DIRECTION, section 3. */
 interface Atmosphere {
@@ -109,6 +111,8 @@ const SHADOW_MAP = 2048;
 const SHADOW_SPAN = 40;
 const SUN_DISTANCE = 60;
 const POINT_LIGHTS = 4;
+/** Before everything else. */
+const SKY_FIRST = -1;
 /** How far a brazier reaches, in metres. */
 const FIRE_REACH = 8;
 
@@ -119,10 +123,14 @@ export class Lighting {
   readonly #towardsSun = new Vector3();
   readonly #points: readonly PointLight[];
   readonly #sky: Mesh;
+  readonly #scene: Scene;
+  /** Draws the shadow map in place of Three's own material. */
+  #shadowMaterial: MeshDepthMaterial | undefined;
 
   constructor(scene: Scene, zone: ZoneName, shared: SharedUniforms) {
     const atmosphere: Atmosphere = ATMOSPHERES[zone];
     this.#atmosphere = atmosphere;
+    this.#scene = scene;
     const { sun, sky, fog, pattern } = atmosphere;
 
     scene.fog = new Fog(fog.colour, fog.near, fog.far);
@@ -165,6 +173,29 @@ export class Lighting {
 
     this.#sky = skyDome(sky.top, sky.horizon);
     scene.add(this.#sky);
+  }
+
+  /** Slow: shaders are compiled again before the next picture. */
+  configure(settings: RenderSettings): void {
+    this.#sun.castShadow = this.#atmosphere.sun !== null && settings.sunShadows;
+    if (!this.#sun.castShadow) {
+      this.#sun.shadow.dispose();
+      this.#sun.shadow.map = null;
+    }
+    for (const light of this.#points) light.visible = settings.pointLights;
+    this.#sky.renderOrder = settings.drawOrder === 'near-first' ? 1 : SKY_FIRST;
+
+    // Three's own material always fills the unused colours. It also keeps a shader for every number
+    // of lights there has been and cannot be reached to free them, so with fewer lights an equal
+    // one stands in for it.
+    this.#shadowMaterial?.dispose();
+    this.#shadowMaterial =
+      settings.shadowMapColour && settings.pointLights
+        ? undefined
+        : new MeshDepthMaterial({ colorWrite: settings.shadowMapColour });
+    this.#scene.traverse((item) => {
+      if (item.castShadow && item instanceof Mesh) item.customDepthMaterial = this.#shadowMaterial;
+    });
   }
 
   /** Indoors, characters stand on a soft blob instead of a real shadow. */
@@ -228,7 +259,7 @@ function skyDome(top: string, horizon: string): Mesh {
       }`,
   });
   const dome = new Mesh(new SphereGeometry(200, 16, 12), material);
-  dome.renderOrder = -1;
+  dome.renderOrder = SKY_FIRST;
   dome.frustumCulled = false;
   return dome;
 }

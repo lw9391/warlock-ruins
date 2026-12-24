@@ -54,6 +54,17 @@ export function grainTexture(size: number, seed: number): Texture {
   return finish(new DataTexture(data, size, size, RGBAFormat), 4);
 }
 
+/** The same grain with one channel instead of four equal ones. */
+export function singleChannel(grain: Texture): Texture {
+  const { width, height, data } = grain.image as {
+    width: number;
+    height: number;
+    data: Uint8Array;
+  };
+  const grey = Uint8Array.from({ length: width * height }, (_, i) => data[i * 4] ?? 0);
+  return finish(new DataTexture(grey, width, height, RedFormat), grain.anisotropy);
+}
+
 /**
  * What the sun shines through: gaps between leaves, or the bright web that moving water throws.
  * The shader lays two copies over each other and moves them.
