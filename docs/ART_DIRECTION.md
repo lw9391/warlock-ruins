@@ -1,0 +1,115 @@
+# Art direction
+
+Sun-bleached stone at golden hour above; cold dark water and firelight below. The ruins feel abandoned but still switched on. **Magic is the only saturated thing in the world, so every glow means something.**
+
+All numbers are starting values. Nothing here has been seen on screen yet; task 2.8 in the [plan](PLAN.md) proves it on one finished corner before the rest is built.
+
+## 1. Palette
+
+| Use | Colour | Reserved for |
+|---|---|---|
+| Limestone light, mid, dark | `#C9B690` `#9A8869` `#5F5546` | Anything to walk on or climb |
+| Basalt | `#33323C` | Monsters, things that cannot be broken |
+| Foliage deep, lit | `#2E4F35` `#7C9A4A` | Dull on purpose, so jade stands out |
+| Sky top, horizon | `#4F86A8` `#F4C58A` | |
+| Fog: plaza, jungle, indoors | `#E0BC8C` `#3E5C4C` `#141826` | |
+| Shadow tint | `#2A2542` | Shadows are purple-blue, never black |
+| Ember, triangle | `#FF8A1F` | |
+| Spirit Sight, eye | `#A66BFF` | |
+| Force, broken ring | `#F5EFDC` | Plus a ripple in the air |
+| Frost, hexagon | `#7FD4FF` | |
+| **Danger** | `#FF2338` | Only "this hurts within a second". No red plants, cloth or decoration |
+| **Secret and reward** | `#2EE6A8` | Only secrets, shrines, shards, progress |
+
+Spells, danger and rewards always have a shape or movement as well as a colour.
+
+## 2. Shapes
+
+- **World:** stepped, heavy, horizontal, walls leaning in 5 to 8°. Stepped frets and square spirals. No arches or domes.
+- **Monsters:** sharp triangles.
+- **Secrets:** a complete **carved circle**. No other carving is a complete circle, so one in the stone is always a clue. Force's mark is a ring clearly broken by a wide gap. The rule is about carvings: bowls are square or stepped where possible, and round objects are never framed like a carving.
+- Carvings are invented geometric forms, never real glyphs.
+
+## 3. Light and fog
+
+| Zone | Light | Fog |
+|---|---|---|
+| Approach, Jungle Court | Sun at 60%, moving leaf shadows | 12 to 60 m, green. The distant pyramid is a separate backdrop without fog |
+| Plaza | Sun 25° high, `#FFD9A0`; sky fill `#8FB4D0`, ground `#6B5A3E` | 35 to 140 m, gold |
+| Cenote | One cold shaft from above, moving water light | 8 to 40 m |
+| Pyramid | Almost no ambient light; braziers with 8 m reach | 6 to 30 m, dark blue |
+
+- Only the sun or the Cenote's shaft casts real shadows: one 2048 map covering 40 m around the player. Indoors, characters have a soft blob underneath.
+- A fixed pool of 4 point lights, spells included, given to the nearest sources; other lit braziers only glow. The number of lights never changes while playing, because that rebuilds the shaders and stutters.
+- After-effects: half-resolution bloom on glowing things, filmic tone mapping, then one pass for vignette, colour and edge smoothing. No screen-space ambient occlusion, depth of field or motion blur: too costly on integrated graphics.
+
+## 4. Keeping it from looking like grey boxes
+
+In order of value:
+
+1. Darkened corners and bases, bleached tops, baked into vertex colours.
+2. Every edge chamfered, corners moved by 1 to 3 cm, walls leaning.
+3. Variation per piece: colour by ±6%, quarter turns, a missing or shifted block.
+4. Broken outlines: stepped tops, collapsed corners, rubble, leaning columns.
+5. Warm light against cool shadow, with fog, so each view has three clear bands of brightness.
+6. Moss, roots, grass, pebbles and leaves where surfaces meet.
+7. Carved bands along cornices and door frames.
+8. One shared stone grain texture over everything.
+9. Dust, light shafts, drifting leaves, heat above braziers.
+10. One landmark per zone that is visible from most of it.
+
+**No zone is finished without 1, 5 and 10.**
+
+## 5. Characters
+
+| Who | Outline | Made from |
+|---|---|---|
+| Warlock | Tall pointed hood, short uneven cape, staff with a floating orb. Robe `#2B2F5A`, trim `#E8DCC0`, against warm stone | A CC0 rigged character, recoloured, with a code-built hood and staff |
+| Jaguar Husk | Low, long, oversized mask | A CC0 rigged animal, or rigid parts |
+| Obsidian Sentinel | 2.4 m slab with a block shield; pale cracked core on its back | Rigid parts, moved by code |
+| Mask Wraith | Floating mask over a tapering cloth | Rigid parts, moved by code |
+| Guardian | Giant stone head, two floating hands | Rigid parts, moved by code |
+
+- Each character is one merged mesh, with moving parts driven by bones, so it costs one draw call and one more for its shadow.
+- The orb and the robe's hem glow in the selected spell's colour, so the player can see the choice without looking at the HUD.
+- Pack characters lose their own textures and use the world's material and palette, with a light rim and slightly larger heads and hands.
+- **If no pack fits (task 0.6):** the warlock and jaguar are built from rigid parts too. The robe hides the legs, which makes this workable.
+- Only assets with a clear free licence, listed with source and licence in `public/assets/CREDITS.md`.
+
+## 6. Effects
+
+| Spell | Cast and travel | What the world does |
+|---|---|---|
+| Ember | Orb flares for 0.15 s; a glowing shard with a trail | Scorch mark; braziers light, and stay lit unless a puzzle puts them out; vines blacken and curl for 1 s |
+| Spirit Sight | A violet sphere grows to 14 m in 0.6 s | Hidden things show as violet lines that turn solid; false walls ripple and clear |
+| Force | A push of the palm; a pale widening ring | Dust; blocks grind along one cell |
+| Frost | A short spray of flakes | Rime spreads; water becomes a pale sheet that cracks for its last 3 s |
+
+### Hits and danger
+
+- **Danger on the ground:** a red shape of the exact area, filling from the middle; the hit lands when it is full. Each wind-up has its own sound from the same moment.
+- **Roll:** the warlock becomes a flat glowing outline with two afterimages for exactly the invulnerable time. Rolling through an attack makes a soft whoosh.
+- **Player hit:** 5 ticks of hit-stop, white flash, dark edges of the screen for 0.3 s (not red, which is for what is about to hurt), short shake, then blinking while invulnerable.
+- **Monster hit:** 2 ticks of hit-stop, flash, sparks in the spell's colour, a small health bar for 3 s.
+
+Shake and flashes follow the sliders in settings.
+
+## 7. Text and icons
+
+One inscription-like typeface with an open licence for titles, a plain sans-serif for the rest, at least 16 px. Icons are 2 px line drawings.
+
+## 8. Budgets
+
+| | Limit |
+|---|---|
+| Kit piece / prop / plant cluster | 300 / 500 / 100 triangles |
+| Warlock / monster / guardian | 5,000 / 4,000 / 10,000 triangles |
+| In view, from every review camera | 350,000 triangles, 150 draw calls, shadows included |
+| Texture memory | 128 MB |
+| First download | 15 MB compressed |
+
+Pixel ratio is capped at 1 by default, with resolution scaling between 0.7 and 1.
+
+## 9. How the look is reviewed
+
+`npm run shots` saves a fixed set of camera views per zone. A reviewer who did not build the zone checks them against sections 1 to 4: can you tell at a glance where to walk, what is dangerous and what is a clue? The owner signs off each zone.

@@ -1,0 +1,108 @@
+# Plan: the MVP
+
+Order: prove the risky parts, make it feel good in grey boxes, build the whole area in grey, then make it beautiful. Art for the full area comes after its layout is fun, because layouts change.
+
+Owner tasks marked as a gate come after that milestone's review and merge, because merging to `main` is what publishes the build to play. Tick tasks here. **(owner)** marks what only the owner can do. A **gate** must pass before the next milestone starts.
+
+## M0 Foundations and risk checks
+
+| Done | Task | Accepted when |
+|---|---|---|
+| [ ] | 0.1 Project set-up: folders, strict TypeScript, lint with folder boundaries, formatting, Vitest, Vite, `npm run check`, GitHub Actions running it on every push | A forbidden import fails lint, proven by a test; the pipeline is green |
+| [ ] | 0.2 Loop: fixed ticks, `Intent`, state and events, blending between ticks | The same intents give the same state at any frame rate (test) |
+| [ ] | 0.3 Browser test and `npm run shots` | The built page starts without errors; a screenshot is saved |
+| [ ] | 0.4 (owner) Turn on GitHub Pages: Settings, Pages, source: GitHub Actions | Can be done at any time before 0.5 |
+| [ ] | 0.5 Stress scene at the limits of ART_DIRECTION, section 8, with all the light, shadow, fog and after-effects of section 3 and a `?perf` overlay; publishing to GitHub Pages from `main` under `/warlock-ruins/` | The build works when served from that path locally, and shows frame time, draw calls and triangles. It goes live with the merge after 0.7 |
+| [ ] | 0.6 Asset check: find a rigged mage and a rigged big cat with free licences; look inside the files for idle, run, roll, cast, hit, death | A written decision per character: pack, or rigid parts. Licence recorded. One of them moves in the scene |
+| [ ] | 0.7 Milestone review | Must-fix list empty. Focus: the loop, key presses never lost or doubled, folder boundaries |
+| [ ] | 0.8 (owner) Open the stress scene on your computer and report the numbers | **Gate:** 60 fps at 1080p, or the budgets are lowered |
+
+## M1 Feel, in one grey room
+
+| Done | Task | Accepted when |
+|---|---|---|
+| [ ] | 1.1 Moving on flat ground, stairs, ramps and ledges, falling and safe ground | Movement tests pass, including steps of 0.2 to 0.38 m and a taller step that blocks |
+| [ ] | 1.2 Camera with collision; aiming with the reticle; click to start, mouse capture, pause, sensitivity | Losing the mouse pauses and a click resumes; the camera never shows the inside of a wall along a scripted path |
+| [ ] | 1.3 Roll | A hit on ticks 3 to 20 misses; a hit on tick 2 or 21 lands |
+| [ ] | 1.4 Reactions; Ember, Force, Frost, Spirit Sight; mana | Each spell affects a test object and a test enemy through data only |
+| [ ] | 1.5 Health, hits, hit-stop, healing, death, shrine; a plain display of health, mana and spell | Death returns to the shrine within 2 s with progress kept |
+| [ ] | 1.6 Jaguar Husk and dart wall with their warnings | The hit area equals the red shape (test) |
+| [ ] | 1.7 First pass of hit effects and sounds | Hits, dodges and warnings can be told apart in screenshots; each has its own sound, judged in 1.9 |
+| [ ] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
+| [ ] | 1.9 (owner) Play the room for 15 minutes | **Gate:** moving, rolling, casting and the sounds feel good. If not, stay in M1 |
+
+## M2 Systems, and proof of the look
+
+| Done | Task | Accepted when |
+|---|---|---|
+| [ ] | 2.1 Level format, first kit pieces, colliders and meshes from one definition | A small room built only from data can be walked |
+| [ ] | 2.2 Signals, including beaten monsters, with `all`, `sequence`, `pattern` and reset; hidden objects; ground that does not last; blocks, braziers, vines, water, false walls, hidden steps | Each works in a test room and in a Node test |
+| [ ] | 2.3 Secrets: clues, hum, discovery, shards, upgrades | Secrets 1 and 3 work from clue to reward |
+| [ ] | 2.4 `npm run level:check` and the level map picture | Each kind of broken level in ARCHITECTURE, section 5, fails it |
+| [ ] | 2.5 Sentinel, wraith, spike floor, collapsing floor, seals that open when monsters are beaten | Each has tests for its warning, its hit and its weakness; an opened seal stays open after death and reload |
+| [ ] | 2.6 Saving | Survives a reload; damaged or missing storage does not stop the game |
+| [ ] | 2.7 HUD, journal, pause | Usable by keyboard; readable at 150% text |
+| [ ] | 2.8 **Look test:** one corner of the Plaza, finished, with the warlock in it | Screenshots meet ART_DIRECTION, sections 1 to 4, and the budgets |
+| [ ] | 2.9 Milestone review | Must-fix list empty. Focus: saving, signals, level checks that can be fooled |
+| [ ] | 2.10 (owner) Look at the corner | **Gate:** this is the look you want |
+
+## M3 The whole area in grey
+
+| Done | Task | Accepted when |
+|---|---|---|
+| [ ] | 3.1 Approach and Plaza. For the playtest only, Force and Frost can be picked up in the Plaza and the clue for secret 4 is carved there | Both zones play through; all four secrets have scripts; reviewed and merged |
+| [ ] | 3.2 (owner) Play these two zones | **Gate:** hunting for secrets is fun and the balance with fighting is right |
+| [ ] | 3.3 Jungle Court; the temporary pick-ups and carving are removed | As above; its exit needs Force |
+| [ ] | 3.4 Cenote | As above; its exit needs Frost |
+| [ ] | 3.5 Pyramid and the Guardian | As above; the Guardian can be beaten by a script without being hit |
+| [ ] | 3.6 Sun Door, ending, Listen; the carvings that give clues for secrets 4 and 10 | All ten scripts pass and all bypass attempts fail; the door stays shut with nine |
+| [ ] | 3.7 Milestone review | Must-fix list empty. Focus: ways to get stuck, ways around a secret, going back |
+| [ ] | 3.8 (owner) Play it all without reading the list of secrets again; note time, deaths, secrets missed | **Gate:** fun, guardian in about 25 minutes, all ten in 30 to 45, no secret that feels unfair |
+
+## M4 Look and sound
+
+| Done | Task | Accepted when |
+|---|---|---|
+| [ ] | 4.1 Full kit and stone material | Every piece within budget |
+| [ ] | 4.2 Characters and their movement | All five are recognisable as black outlines |
+| [ ] | 4.3 The five zones, one at a time | Each passes the screenshot review in ART_DIRECTION, section 9 |
+| [ ] | 4.4 Spell, danger and discovery effects; the ten mural pieces | Danger reads clearly in the busiest fight |
+| [ ] | 4.5 Sound: steps, spells, warnings, hums, ambience per zone | Every gameplay sound has a caption |
+| [ ] | 4.6 Milestone review | Must-fix list empty. Focus: budgets, memory that is never freed, colours used against the rules |
+| [ ] | 4.7 (owner) Sign off the zones | **Gate** |
+
+## M5 Finish and release
+
+| Done | Task | Accepted when |
+|---|---|---|
+| [ ] | 5.1 Title, settings, changeable keys, area complete | Every item in DESIGN, section 10, is there |
+| [ ] | 5.2 Tuning from the playtests | Changes and reasons recorded |
+| [ ] | 5.3 Full review of the code, security review, dependency check, licences | Must-fix list empty |
+| [ ] | 5.4 (owner) Someone who has not seen the game plays the first five minutes | They reach the Plaza without help |
+| [ ] | 5.5 (owner) Performance in the busiest view of each zone | **Gate:** 60 fps at 1080p |
+| [ ] | 5.6 (owner) Release 0.1.0 | Published on GitHub Pages |
+
+## Biggest risks
+
+| Risk | Answer |
+|---|---|
+| It feels floaty, which screenshots cannot show | The M1 gate: nothing is built until the owner likes the grey room |
+| It looks like grey boxes | The look test in M2, before the area is built; the checklist in ART_DIRECTION, section 4 |
+| Secrets are invisible or obvious | Three clues for each, scripts that prove they can be solved, playtests in 3.2 and 3.8 |
+| No fitting free characters | Decided in 0.6; three of the five are rigid parts already |
+| Too slow on ordinary laptops | Measured in 0.8, before any content exists |
+
+## Open questions for the owner
+
+Each has a default, so none of them blocks M0.
+
+| Question | Default |
+|---|---|
+| How should finished work reach `main`? | One pull request per milestone, reviewed, then merged by the owner. The merge publishes it, the owner plays it, and the gate decides whether the next milestone starts. M3 has two, one before 3.2. The planning documents went straight to `main`, as asked |
+| Which licence should the code have? The repository is public, and without one nobody may reuse it | None for now |
+| Is *Warlock Ruins* the final name? | Working title |
+| How dark or bloody? | Eerie, no blood |
+
+## Follow-ups from reviews
+
+None yet.
