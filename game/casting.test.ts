@@ -12,7 +12,14 @@ import type { GameState, MonsterState, ObjectState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
 import { hold, play, press, still, withPlayer } from './test-play.ts';
 import { TRAPS } from './traps.ts';
-import { CAST_HEIGHT, MANA_WAIT_TICKS, SIGHT_REACH, SIGHT_WAIT_TICKS } from './tuning.ts';
+import {
+  BEND,
+  CAST_HEIGHT,
+  MANA_WAIT_TICKS,
+  SHOVE_TICKS,
+  SIGHT_REACH,
+  SIGHT_WAIT_TICKS,
+} from './tuning.ts';
 
 /** All that lies ahead of the player, who is outside, so the monsters mind their own business. */
 const AHEAD = { minX: -20, maxX: 20, minZ: -20, maxZ: -1.1 };
@@ -183,6 +190,50 @@ describe('Ember Bolt', () => {
       const solids = [FLOOR, { ...ahead(-5, 3, 1, 2) }];
       expect(await hits(3.7, { solids })).toBe(false);
     });
+
+    /** A bolt that flies north, 3 degrees beside a monster 10 m away. */
+    const aside = (from: GameState): GameState => {
+      const height = MONSTERS.jaguar.height / 2;
+      const bolt = { id: 1, spell: 'ember' as const, x: 0, y: height, z: 0, reach: 30 };
+      const flying = { ...bolt, velocity: { x: 0, y: 0, z: -24 }, bend: BEND.most };
+      return { ...from, projectiles: [flying] };
+    };
+    const BESIDE = [jaguar(10 * Math.tan((3 * Math.PI) / 180), -10)];
+    const turnedBy = ({ projectiles: [bolt] }: GameState): number =>
+      bolt ? Math.atan2(bolt.velocity.x, -bolt.velocity.z) : NaN;
+
+    it('a little in each tick, and never in all by more than it may', async () => {
+      const hunt = await start({ monsters: BESIDE });
+      const spawn = monsterOf(hunt.start);
+      expect(turnedBy(play(hunt, aside(hunt.start), [{}]).state)).toBeCloseTo(BEND.perTick, 5);
+      // One that always stays a little further to the side is not followed for ever.
+      let state = aside(hunt.start);
+      let most = 0;
+      for (let i = 0; i < 30; i++) {
+        const [bolt] = state.projectiles;
+        if (!bolt) break;
+        const ahead = turnedBy(state) + 0.5 * BEND.perTick;
+        const x = bolt.x + 5 * Math.sin(ahead);
+        const runs = { ...spawn, x, z: bolt.z - 5 * Math.cos(ahead) };
+        state = play(hunt, { ...state, monsters: [runs] }, [{}]).state;
+        most = Math.max(most, turnedBy(state));
+      }
+      expect(most).toBeGreaterThan(BEND.most / 2);
+      expect(most).toBeLessThanOrEqual(BEND.most + 1e-9);
+    });
+
+    it('neither towards the dead nor towards one behind a wall', async () => {
+      const hunt = await start({ monsters: BESIDE });
+      const dead = { ...monsterOf(hunt.start), phase: 'dead' as const, tick: 60, length: 60 };
+      const after = play(hunt, { ...aside(hunt.start), monsters: [dead] }, [{}]).state;
+      expect(turnedBy(after)).toBeCloseTo(0);
+      // Nor towards one that it does not come to.
+      const short = aside(hunt.start);
+      const projectiles = short.projectiles.map((bolt) => ({ ...bolt, reach: 5 }));
+      expect(turnedBy(play(hunt, { ...short, projectiles }, [{}]).state)).toBeCloseTo(0);
+      const walled = await start({ monsters: BESIDE, solids: [FLOOR, ahead(-5, 3, 1)] });
+      expect(turnedBy(play(walled, aside(walled.start), [{}]).state)).toBeCloseTo(0);
+    });
   });
 
   it('flies straight at a thing that is aimed at, whoever stands beside it', async () => {
@@ -192,6 +243,9 @@ describe('Ember Bolt', () => {
       ...still(20),
     ]);
     expect(landed(events)).toMatchObject([{ on: 'brazier' }]);
+    // Even one that runs in just now does not draw it away.
+    const intent = { ...press('cast'), aimYaw: Math.atan2(0.75, 7.5) };
+    expect(play(both, both.start, [intent]).state.projectiles[0]?.bend).toBe(0);
   });
 });
 
@@ -200,8 +254,19 @@ describe('Force', () => {
 
   it('hurts, breaks off and pushes away what is in its cone', async () => {
     const game = await start({ monsters: [jaguar(0, -4)] });
-    const { state, events } = play(game, game.start, [force, ...still(40)]);
-    expect(monsterOf(state)).toMatchObject({ health: 35, phase: 'stagger' });
+    const { state, states, events } = play(game, game.start, [force, ...still(40)]);
+    expect(monsterOf(state)).toMatchObject({ health: 35, phase: 'stagger', shove: null });
+    // Quickly at first, over 0.4 s, and not as if it walked.
+    const places = states.map((one) => monsterOf(one).z);
+    expect(new Set(places).size).toBe(SHOVE_TICKS + 1);
+    expect(places[10]).toBeLessThan(-4.9);
+    expect(state.monsters[0]?.z).toBeCloseTo(-6, 2);
+    expect(states.every((one) => monsterOf(one).speed === 0)).toBe(true);
+    // The dead lie where they fell.
+    const shove = { yaw: 0, metres: 2, tick: 1, length: SHOVE_TICKS };
+    const dead = { ...monsterOf(state), shove, phase: 'dead' as const, tick: 60, length: 60 };
+    const lies = play(game, { ...state, monsters: [dead] }, still(20)).state;
+    expect(monsterOf(lies).z).toBe(dead.z);
     expect(monsterOf(state).z).toBeLessThan(-5.5);
     expect(events.map((event) => event.type)).toEqual([
       ...[
@@ -214,6 +279,18 @@ describe('Force', () => {
         'reacted',
       ],
     ]);
+  });
+
+  it('touches the one under the reticle once, and the dead not at all', async () => {
+    const game = await start({ monsters: [{ ...jaguar(0, -4), y: 0.6 }] });
+    expect(game.start.aim.on).toBe(null);
+    const { state, events } = play(game, game.start, [force]);
+    expect(state.aim.on).toBe('jaguar');
+    expect(landed(events)).toHaveLength(1);
+    expect(monsterOf(state).health).toBe(35);
+    const dead = { ...monsterOf(game.start), phase: 'dead' as const, tick: 60, length: 60 };
+    const again = play(game, { ...game.start, monsters: [dead] }, [force]);
+    expect(landed(again.events).filter(({ on }) => on !== null)).toEqual([]);
   });
 
   it('covers 8 m and 60 degrees, not what is behind a wall', async () => {
@@ -286,6 +363,31 @@ describe('Force', () => {
     const later = play(game, { ...game.start, objects }, [force, ...still(30)]).state;
     expect(objectOf(later, 'block').z).toBe(-4);
     expect(objectOf(later, 'other').z).toBe(-5);
+    // One that is just leaving is still there, too.
+    const leaves = game.start.objects.map((object) =>
+      object.id === 'other' ? { ...object, z: -5, slidesTo: -6 } : object,
+    );
+    const soon = play(game, { ...game.start, objects: leaves }, [force, ...still(30)]).state;
+    expect(objectOf(soon, 'block').z).toBe(-4);
+  });
+
+  it('slides a block over the place of what has burnt', async () => {
+    const vines = { ...BLOCK, id: 'vines', kind: 'vines' as const, z: -5.2, groove: undefined };
+    delete vines.groove;
+    const game = await start({ objects: [BLOCK, vines] });
+    expect(objectOf(play(game, game.start, [force, ...still(30)]).state, 'block').z).toBe(-4);
+    const objects = game.start.objects.map((object) =>
+      object.id === 'vines' ? { ...object, burnt: true, solid: false } : object,
+    );
+    const { state } = play(game, { ...game.start, objects }, [force, ...still(30)]);
+    expect(objectOf(state, 'block').z).toBe(-5);
+  });
+
+  it('does not push a block that is on its way', async () => {
+    const game = await start({ objects: [BLOCK] });
+    const objects = game.start.objects.map((object) => ({ ...object, z: -4.4, slidesTo: -5 }));
+    const { state } = play(game, { ...game.start, objects }, [force, ...still(40)]);
+    expect(objectOf(state, 'block').z).toBe(-5);
   });
 });
 
@@ -334,7 +436,15 @@ describe('water', () => {
 
   it('drops who stands on it when it thaws, back to safe ground', async () => {
     const game = await start(POOL);
-    const { events, state } = play(game, game.start, [frost, ...across(40), ...still(760)]);
+    const { events, state, states } = play(game, game.start, [
+      ...[frost, ...across(40)],
+      ...still(760),
+    ]);
+    // It carries for exactly as long as it says.
+    for (const one of states) {
+      const { solid, frozenTicks } = objectOf(one, 'pool');
+      expect(solid).toBe(frozenTicks > 0);
+    }
     expect(events.slice(-3)).toMatchObject([
       { type: 'wore-off', who: 'pool', tick: 721 },
       { type: 'fell' },
@@ -371,6 +481,17 @@ describe('nothing turns solid on top of the player', () => {
     expect(away.player.y).toBeCloseTo(0);
   });
 
+  it('nor where the player would stand after a fall', async () => {
+    const game = await start({ objects: [STEP] });
+    const away = withPlayer(game.start, { x: 5 });
+    const frozen = { ...away, player: { ...away.player, onGround: false, y: 2 } };
+    const { states } = play(game, frozen, [press('sight'), ...still(30)]);
+    const floats = states.filter(({ player }) => !player.onGround && player.safe.x === 0);
+    expect(floats.some(({ objects: [step] }) => step?.hidden === false)).toBe(true);
+    for (const one of floats) expect(objectOf(one, 'step').solid).toBe(false);
+    expect(objectOf(states.at(-1) ?? away, 'step').solid).toBe(true);
+  });
+
   it('a block waits for whoever stands in its way, and then goes on', async () => {
     const game = await start({ objects: [{ ...BLOCK, groove: { axis: 'z', from: -6, to: -1 } }] });
     const objects = game.start.objects.map((object) => ({ ...object, slidesTo: -3 }));
@@ -383,6 +504,16 @@ describe('nothing turns solid on top of the player', () => {
     const { state } = play(game, waits, hold(60, { moveForward: -1 }));
     expect(state.player.z).toBeGreaterThan(1);
     expect(objectOf(state, 'block')).toMatchObject({ z: -3, slidesTo: null });
+  });
+
+  it('a block does not wait for the dead', async () => {
+    const game = await start({ objects: [BLOCK], monsters: [jaguar(0, -5)] });
+    const objects = game.start.objects.map((object) => ({ ...object, slidesTo: -5 }));
+    const lies = { ...monsterOf(game.start), phase: 'dead' as const, tick: 60, length: 60 };
+    const alive = play(game, { ...game.start, objects }, still(40)).state;
+    expect(objectOf(alive, 'block').z).toBeGreaterThan(-4.5);
+    const { state } = play(game, { ...game.start, objects, monsters: [lies] }, still(40));
+    expect(objectOf(state, 'block').z).toBe(-5);
   });
 });
 
@@ -552,6 +683,13 @@ describe('Spirit Sight', () => {
     expect(objectOf(state, 'block')).toMatchObject({ z: -5, hidden: false });
     const left = play(game, game.start, [...seen, ...still(400)]).state;
     expect(objectOf(left, 'block').hidden).toBe(true);
+  });
+
+  it('does nothing to what can be seen anyway', async () => {
+    const game = await start({ objects: [BLOCK] });
+    const { state, types } = play(game, game.start, [press('sight'), ...still(400)]);
+    expect(types).toEqual(['sight-pulse']);
+    expect(objectOf(state, 'block')).toMatchObject({ hidden: false, shownTicks: 0 });
   });
 });
 

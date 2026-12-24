@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { look } from './camera.ts';
+import { follow, look } from './camera.ts';
 import type { Level } from './level.ts';
 import { startMonster } from './monsters.ts';
 import { startObject } from './objects.ts';
@@ -46,6 +46,19 @@ describe('the camera', () => {
     expect(look(open, FEET, 0, 1.5).camera.pitch).toBe(CAMERA.highestPitch);
     expect(look(open, FEET, 0, -1.5).camera.pitch).toBe(CAMERA.lowestPitch);
     expect(look(open, FEET, 0, -0.5).camera.pitch).toBe(-0.5);
+  });
+
+  it('follows the height of the feet softly, never too far behind', () => {
+    expect(follow(0, 0.38)).toBeCloseTo(0.38 * CAMERA.following);
+    expect(follow(5, 0)).toBe(CAMERA.mostBehind);
+    expect(follow(0, 5)).toBe(5 - CAMERA.mostBehind);
+    expect(look(open, FEET, 0, 0, 0.3).camera.y).toBeCloseTo(CAMERA.pivotHeight + 0.3);
+  });
+
+  it('stays below a ceiling, however far it is behind the feet', async () => {
+    const roof = { ...FLOOR, y: 1.95 };
+    const physics = await build({ solids: [FLOOR, roof] });
+    expect(look(physics, FEET, 0, 0, 0.45).camera.y).toBeLessThanOrEqual(1.95 - CAMERA.radius);
   });
 
   it('stays above the floor when it looks up', () => {

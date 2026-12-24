@@ -14,6 +14,7 @@ import {
   PLAYER_RADIUS,
   ROLL_TICKS,
   ROLL_WAIT_TICKS,
+  RUN_SPEED,
   SIGHT_CANCEL_TICK,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
@@ -120,6 +121,12 @@ describe('a roll', () => {
     expect(state.player).toMatchObject({ y: expect.closeTo(0, 1) as number, onGround: true });
   });
 
+  it('needs ground under the feet', () => {
+    const falling = withPlayer(game.start, { y: 2, onGround: false });
+    const { types } = play(game, falling, [press('roll'), ...still(5)]);
+    expect(types).toEqual([]);
+  });
+
   it('passes through a monster', async () => {
     const guarded = await Game.create(testLevel({ monsters: [jaguar(0, -2)] }));
     const roll = { ...press('roll'), moveForward: 1 };
@@ -154,6 +161,27 @@ describe('a cast', () => {
     expect(firstRoll(2)).toBe(SPELLS.ember.cancelTick);
   });
 
+  it('that was asked for twice too early comes once', () => {
+    const { events } = play(game, game.start, [
+      ...[press('cast'), ...still(17), press('cast'), press('cast')],
+      ...still(60),
+    ]);
+    expect(events.map(({ type, tick }) => [type, tick])).toEqual(
+      [1, 28].map((tick) => ['spell-cast', tick]),
+    );
+    // And the second press is not refused, either.
+    const twice = [press('cast'), press('sight'), press('sight'), ...still(30)];
+    expect(play(game, game.start, twice).types).toEqual(['spell-cast', 'sight-pulse']);
+  });
+
+  it('of Sight is broken off by a roll at its end, too, but not at its start', () => {
+    const { events } = play(game, game.start, [press('sight'), press('roll'), ...still(30)]);
+    expect(events).toMatchObject([
+      { type: 'sight-pulse', tick: 1 },
+      { type: 'rolled', tick: SIGHT_CANCEL_TICK },
+    ]);
+  });
+
   it('can always be broken off by a roll that was pressed at its start', () => {
     for (const { cancelTick, ticks } of Object.values(SPELLS)) {
       expect(cancelTick - 1).toBeLessThanOrEqual(PATIENCE_TICKS);
@@ -166,6 +194,14 @@ describe('a cast', () => {
     const { state } = play(game, game.start, [press('cast'), ...still(12), press('roll')]);
     expect(state.player.waitLengths).toEqual({ cast: 27, roll: 48, sight: 0, mana: 48 });
     expect(state.player.waits).toEqual({ cast: 14, roll: 48, sight: 0, mana: 35 });
+  });
+
+  it('allows running, but no sprint', () => {
+    const { state } = play(game, game.start, [
+      { ...press('cast'), moveForward: 1, sprint: true },
+      ...hold(10, { moveForward: 1, sprint: true }),
+    ]);
+    expect(state.player.speed).toBeCloseTo(RUN_SPEED);
   });
 
   it('turns the player to where it goes', () => {

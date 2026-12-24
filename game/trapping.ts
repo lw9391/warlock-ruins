@@ -92,9 +92,9 @@ function shoot(turn: Turn, state: GameState, spec: LevelTrap, trap: TrapState): 
 
   let next = state;
   const met = [...trap.met];
-  for (const { id, kind, phase, x, y, z } of state.monsters) {
+  for (const { id, kind, x, y, z } of state.monsters) {
     const { height } = MONSTERS[kind];
-    if (phase === 'dead' || !isHit(id, { x, y, z }, height)) continue;
+    if (!isHit(id, { x, y, z }, height)) continue;
     const at = { x, y: y + height / 2, z };
     next = hurtMonster(turn, next, id, { by: trap.id, damage: damageToMonsters, spell: null, at });
     met.push(id);
