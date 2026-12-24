@@ -13,7 +13,7 @@ interface Act {
   readonly out: number;
   /** Seconds that it lasts, when not as long as its clip. */
   readonly seconds?: number;
-  /** Keeps its last moment until something else replaces it, or `stop`. */
+  /** Keeps its last moment until `stop`. */
   readonly stays?: boolean;
   /** Spells and rolls pressed while it lasts do not show. */
   readonly alone?: boolean;

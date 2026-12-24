@@ -28,7 +28,7 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 | [x] | T.3 `own`: body, face and robe sculpted by code | Meets the shared rules; looked at in the scene |
 | [x] | T.4 `makehuman`: MakeHuman's body, our robe | As above |
 | [x] | T.5 `quaternius`: ready-made body and clothes. Needs the packs from the owner | As above, and the licence read from the files |
-| [ ] | T.6 Review of the whole trial | Must-fix list empty |
+| [x] | T.6 Review of the whole trial | Must-fix list empty |
 | [ ] | T.7 (owner) Play all three | **Gate:** one is chosen, the others are deleted, and ART_DIRECTION is changed to match |
 
 ## M1 Feel, in one grey room
@@ -129,6 +129,6 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | 0.7 | After the page lost the focus, walking goes on if its key is still held, but sprinting needs a new press | 1.2 |
 | 0.7 | If the `check` job is made a required status, confirm that a failing push run blocks the merge: its copy for pull requests from this repository is skipped, which GitHub counts as passed | 1.8 |
 | 0.7, T.6 | Lights, stress scene and the robe (`render/heroes/robe.ts`, about 30 KB) make small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |
-| T.6 | After a roll, and most of all after one backwards, the front of the skirt stands out flat like a table until 0.7 s. The skirt of `makehuman` has a slit at the back left that shows its dark inside | T.7, for the body that is chosen |
+| T.6 | After a roll, and most of all after one backwards, the front of the skirt stands out flat like a table until 0.7 s. The skirt of `makehuman` has a slit at the back left that shows its dark inside, and at walking speed a leg shows through its front now and then | T.7, for the body that is chosen |
 | T.6 | There is no clip for a backward roll: the forward one is played backwards | 1.9 |
 | T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |
