@@ -30,7 +30,7 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterRow>> = {
     reactions: [
       { on: 'burn', do: 'hurt' },
       { on: 'push', do: 'hurt' },
-      { on: 'push', do: 'stagger' },
+      { on: 'push', do: 'stagger', metres: 2 },
       { on: 'freeze', do: 'slow', ticks: 240, factor: 0.5 },
     ],
   },
@@ -53,5 +53,7 @@ export function startMonster({ id, kind, x, y, z, yaw }: MonsterSpawn): MonsterS
     health,
     maxHealth: health,
     slowTicks: 0,
+    pace: 1,
+    pushed: null,
   };
 }

@@ -95,7 +95,7 @@ input -> Intent -> game.step(intent) at a fixed 60 Hz -> GameState + GameEvent[]
 - `game/state.ts` holds everything that can change, as plain data that can be sent as JSON. `game/events.ts` lists what can happen in a tick, for effects, sounds and the HUD. `render/`, `audio/` and `ui/` may load types only, so whatever they need to know, such as the greatest health or the reach of a cone, is in the state, in an event or in the level.
 - Whatever takes time has `tick`, 1 in the state of the tick that began it, and `length`, in ticks, or 0 when it lasts until something happens. What ends in `Ticks` counts down to 0.
 - **A physics world does not fit states that are never changed, so it holds nothing that matters.** `Physics` builds what never changes once, from the level. Vines, blocks, water, hidden things and monsters have colliders too, but they are put where a state says before that state is asked about (`arrange`). The world never moves anything by itself; everything that moves is moved by the rules and lives in the state. A test plays from the middle of a game in a used world and in a new one and compares every state.
-- Order within a tick: what is being done goes on, presses are used, the player moves, the world moves, the camera looks at the result.
+- Order within a tick: time passes for everything that lasts, presses are used, the player moves, the world moves (the ring of Sight, projectiles, monsters, and last what can turn solid), the camera looks at the result.
 - Two states are blended in `render/blend.ts`. Whatever covers more than 1 m in a tick was put there and does not fly.
 - `Game.create(level)` loads Rapier, so it is asynchronous. `Game.step(state, intent)` is not, and takes about 0.05 ms.
 
@@ -105,7 +105,7 @@ This is the central mechanism: one system serves both puzzles and combat.
 
 - A spell hit applies an **element** (`burn`, `reveal`, `push`, `freeze`) with a strength and direction to whatever it touches.
 - Everything in the world, monsters and traps included, lists **reactions** as data: `{ on: 'burn', do: 'light', ... }`.
-- The rows are in `game/objects.ts`, `game/monsters.ts` and `game/traps.ts`, their type in `game/reactions.ts`. A row of an object also says when it is solid. Until task 1.4 nothing applies them.
+- The rows are in `game/objects.ts`, `game/monsters.ts` and `game/traps.ts`, their type in `game/reactions.ts`. A row of an object also says when it is solid. `game/touching.ts` is the only place that reads them, and a test refuses the name of a spell, a thing or a monster in the code of the rules.
 - An object can be `hidden`: until revealed it reacts only to `reveal` and cannot be targeted.
 - No code checks for a particular pair such as "Ember Bolt on this vine". A new object or spell is a new row of data.
 - Objects are linked by **signals**: a lit brazier, a block in its place, a pressed plate or a beaten group of monsters turns a signal on, and a door or secret listens for one or several of them. Signals can also be combined as data: `all`, `sequence` (a wrong step resets it) and `pattern` (each block in a given cell). Each puzzle has a reset, used on resting, death and reload until it is solved.

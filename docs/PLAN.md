@@ -38,7 +38,7 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 | [x] | 1.1 Moving on flat ground, stairs, ramps and ledges, falling and safe ground | Movement tests pass, including steps of 0.2 to 0.38 m and a taller step that blocks |
 | [ ] | 1.2 Camera with collision; aiming with the reticle; click to start, mouse capture, pause, sensitivity | Losing the mouse pauses and a click resumes; the camera never shows the inside of a wall along a scripted path |
 | [x] | 1.3 Roll | A hit on ticks 3 to 20 misses; a hit on tick 2 or 21 lands |
-| [ ] | 1.4 Reactions; Ember, Force, Frost, Spirit Sight; mana | Each spell affects a test object and a test enemy through data only |
+| [x] | 1.4 Reactions; Ember, Force, Frost, Spirit Sight; mana | Each spell affects a test object and a test enemy through data only |
 | [ ] | 1.5 Health, hits, hit-stop, healing, death, shrine; a plain display of health, mana and spell | Death returns to the shrine within 2 s with progress kept |
 | [ ] | 1.6 Jaguar Husk and dart wall with their warnings | The hit area equals the red shape (test) |
 | [ ] | 1.7 First pass of hit effects and sounds | Hits, dodges and warnings can be told apart in screenshots; each has its own sound, judged in 1.9 |

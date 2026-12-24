@@ -71,6 +71,7 @@ Ice, revealed steps, false walls and cracked tiles all end or give way, so:
 
 - The warlock starts with Ember Bolt and Spirit Sight. Force and Frost are found, each in a room whose only exit needs the new spell. The way in closes behind the player and opens again only after they leave by using the spell, die, or reload, so nobody is locked out.
 - Spirit Sight has its own button so the player never gives up the attack spell in a fight to see. It is a pulse, not a mode, so the game is not played through a purple filter.
+- A cone affects every monster in it, but of the things that stand still only the one under the reticle, so nobody changes a puzzle by accident in a fight.
 - Aiming is free, with a centre reticle. Projectiles bend by up to 4°* towards an enemy near the reticle. No lock-on with a mouse.
 
 ### Teaching without text

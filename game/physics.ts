@@ -1,7 +1,6 @@
 import RAPIER, { type Collider, type Shape, type World } from '@dimforge/rapier3d-compat';
 import type { Level, Solid } from './level.ts';
 import { MONSTERS } from './monsters.ts';
-import { isSolid } from './objects.ts';
 import type { Box, Point } from './shapes.ts';
 import type { GameState } from './state.ts';
 import { STEEPEST_SLOPE, STEP_HEIGHT } from './tuning.ts';
@@ -91,9 +90,9 @@ export class Physics {
     if (this.#arranged?.objects === objects && this.#arranged.monsters === monsters) return;
     this.#arranged = { objects, monsters };
     let moved = false;
-    for (const [i, { id, kind, height }] of this.#level.objects.entries()) {
+    for (const [i, { id, height }] of this.#level.objects.entries()) {
       const state = named(objects, i, id);
-      const solid = isSolid(kind, state) ? SOLID : 0;
+      const solid = state.solid ? SOLID : 0;
       const target = state.hidden || state.burnt ? 0 : TARGET;
       moved = this.#put(id, state, height, solid | target) || moved;
     }
@@ -129,6 +128,13 @@ export class Physics {
     if (!hit) return null;
     const { x, y, z } = ray.pointAt(hit.timeOfImpact);
     return { x, y, z, id: this.#aimedAt(hit.collider), distance: hit.timeOfImpact };
+  }
+
+  /** Whether no stone lies between two places. */
+  isClear(from: Point, to: Point): boolean {
+    const by = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    const ray = new RAPIER.Ray(from, by);
+    return this.#world.castRay(ray, 1, true, undefined, looksFor(SOLID)) === null;
   }
 
   /** The floor straight under a point. It is safe when it never changes and holds no trap. */

@@ -22,6 +22,8 @@ export interface GameState {
   readonly camera: Camera;
   readonly aim: Aim;
   readonly projectiles: readonly Projectile[];
+  /** The ring of Spirit Sight while it grows, or null. */
+  readonly pulse: Pulse | null;
   /** As many as in the level, and in the same order. So are objects and traps. */
   readonly monsters: readonly MonsterState[];
   readonly objects: readonly ObjectState[];
@@ -105,6 +107,13 @@ export interface Projectile extends Point {
   readonly velocity: Point;
   /** Metres left before it goes out. */
   readonly reach: number;
+  /** How far it may still turn towards a monster, in radians. */
+  readonly bend: number;
+}
+
+/** The ring round its middle is `reach * tick / length` metres wide. */
+export interface Pulse extends Point, Timed {
+  readonly reach: number;
 }
 
 export type MonsterKind = 'jaguar';
@@ -123,6 +132,10 @@ export interface MonsterState extends Standing, Timed {
   readonly health: number;
   readonly maxHealth: number;
   readonly slowTicks: number;
+  /** How fast time goes for it: 1, or less while it is slow. Its `tick` grows by this much. */
+  readonly pace: number;
+  /** The way it is pushed while it staggers, and how far in all, in metres. */
+  readonly pushed: { readonly yaw: number; readonly metres: number } | null;
 }
 
 /** One shape for every kind. What a kind does not use stays as it was at the start. */
@@ -136,6 +149,10 @@ export interface ObjectState extends Point {
   /** Gone for good. */
   readonly burnt: boolean;
   readonly frozenTicks: number;
+  /** Where along its groove it is sliding to, or null when it stands still. */
+  readonly slidesTo: number | null;
+  /** Nothing passes through it now. */
+  readonly solid: boolean;
 }
 
 export type TrapKind = 'darts';

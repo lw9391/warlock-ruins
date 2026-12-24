@@ -8,10 +8,12 @@ import {
   CAST_START_TICKS,
   HEAL_AMOUNT,
   HEAL_TICKS,
+  MANA_PER_SECOND,
   PATIENCE_TICKS,
   ROLL_SAFE,
   ROLL_TICKS,
   ROLL_WAIT_TICKS,
+  TICKS_PER_SECOND,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
 
@@ -35,6 +37,7 @@ export function goOn(turn: Turn, before: Player): Player {
       sight: countDown(waits.sight),
       mana: countDown(waits.mana),
     },
+    mana: waits.mana > 1 ? before.mana : Math.min(before.maxMana, refilled(before.mana)),
     hitInvulnerableTicks: countDown(before.hitInvulnerableTicks),
   };
   if (!doing) return player;
@@ -43,6 +46,10 @@ export function goOn(turn: Turn, before: Player): Player {
 }
 
 const countDown = (ticks: number): number => Math.max(0, ticks - 1);
+
+/** In whole parts of a tick's worth, or 25 would sometimes be a hair less than it costs. */
+const refilled = (mana: number): number =>
+  Math.round((mana + MANA_PER_SECOND / TICKS_PER_SECOND) * TICKS_PER_SECOND) / TICKS_PER_SECOND;
 
 function healed(turn: Turn, player: Player): Player {
   turn.tell({ type: 'healed' });

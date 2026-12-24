@@ -39,6 +39,22 @@ export const CAST_START_TICKS = 9;
  */
 export const PATIENCE_TICKS = 12;
 
+/** Mana that comes back in a second, and how long after a cast that begins. */
+export const MANA_PER_SECOND = 20;
+export const MANA_WAIT_TICKS = 48;
+
+/** How far a projectile turns towards a monster in all and in one tick, in radians. */
+export const BEND = { most: (4 * Math.PI) / 180, perTick: (0.4 * Math.PI) / 180 } as const;
+
+/** How long a block slides to the next cell, and how long a cell is, in metres. */
+export const SLIDE_TICKS = 18;
+export const CELL = 1;
+/**
+ * A push at an angle still moves a block, but not when it goes more across the groove than along
+ * it: the cosine of the widest angle.
+ */
+export const SLIDE_ALONG = 0.5;
+
 export const ROLL_TICKS = 36;
 /** The first and the last tick of a roll in which attacks pass through. */
 export const ROLL_SAFE = { first: 3, last: 20 } as const;
@@ -48,6 +64,7 @@ export const ROLL_WAIT_TICKS = 12;
 export const ROLL_SPEED = { first: 9, last: 6 } as const;
 export const SIGHT_TICKS = 36;
 export const SIGHT_REACH = 14;
+export const SIGHT_WAIT_TICKS = 360;
 export const HEAL_TICKS = 48;
 export const HEAL_AMOUNT = 2;
 /** Walking while drinking. */

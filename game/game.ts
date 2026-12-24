@@ -1,5 +1,6 @@
 import { goOn, isLast, press } from './acting.ts';
 import { look } from './camera.ts';
+import { fly, grow, reveal } from './casting.ts';
 import type { GameEvent, NewEvent } from './events.ts';
 import { breakOffDrink, loseHealth } from './hurt.ts';
 import type { Intent } from './intent.ts';
@@ -7,9 +8,12 @@ import type { Level } from './level.ts';
 import { MONSTERS, startMonster } from './monsters.ts';
 import { startObject } from './objects.ts';
 import { Physics } from './physics.ts';
+import { moveMonsters, passMonsters } from './prowling.ts';
 import { movePlayer, standAt, startPlayer } from './player.ts';
 import type { Point } from './shapes.ts';
 import type { GameState, Player } from './state.ts';
+import { passObjects, settleObjects } from './things.ts';
+import { passTraps } from './trapping.ts';
 import { startTrap } from './traps.ts';
 import {
   FALL_DAMAGE,
@@ -50,8 +54,8 @@ export class Game {
   /**
    * Advances the rules by one fixed tick. The same state and intent always give the same result.
    *
-   * The order within a tick: what is being done goes on, presses are used, the player moves, the
-   * world moves, and last the camera looks at what all of that led to.
+   * The order within a tick: time passes for everything that lasts, presses are used, the player
+   * moves, the world moves, and last the camera looks at what all of that led to.
    */
   step(state: GameState, intent: Intent): StepResult {
     if (state.hitStop > 0) {
@@ -76,8 +80,11 @@ export class Game {
     };
     this.#physics.arrange(state);
     const turn: Turn = {
-      ...{ tick, tell },
-      ...{ level: this.#level, physics: this.#physics, walkers: this.#walkers },
+      tick,
+      tell,
+      level: this.#level,
+      physics: this.#physics,
+      walkers: this.#walkers,
     };
 
     if (state.player.doing?.kind === 'die' && isLast(state.player.doing)) {
@@ -85,17 +92,20 @@ export class Game {
       return { state: this.#look(this.#begin(tick, state.shrine), intent), events };
     }
 
-    let next: GameState = { ...state, tick, waiting: [], player: goOn(turn, state.player) };
+    let next: GameState = {
+      ...state,
+      tick,
+      waiting: [],
+      player: goOn(turn, state.player),
+      pulse: grow(state.pulse),
+    };
+    for (const rule of [passMonsters, passTraps, passObjects]) next = rule(turn, next);
     for (const action of [...state.waiting, ...intent.pressed]) {
       next = action === 'use' ? this.#rest(next, tell) : press(turn, next, action, intent);
     }
     next = { ...next, player: this.#move(turn, next, intent) };
-    next = {
-      ...next,
-      // Tasks 1.4 and 1.6 let these do something. Until then they only grow older.
-      monsters: next.monsters.map((monster) => ({ ...monster, tick: monster.tick + 1 })),
-      traps: next.traps.map((trap) => ({ ...trap, tick: trap.tick + 1 })),
-    };
+    // Last what can turn solid, when everybody is where they will be.
+    for (const rule of [reveal, fly, moveMonsters, settleObjects]) next = rule(turn, next);
     return { state: this.#look(next, intent), events };
   }
 
@@ -110,6 +120,7 @@ export class Game {
         waiting: [],
         player: startPlayer(stand),
         projectiles: [],
+        pulse: null,
         monsters: monsters.map(startMonster),
         objects: objects.map(startObject),
         traps: traps.map(startTrap),

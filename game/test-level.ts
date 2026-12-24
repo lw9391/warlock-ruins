@@ -33,3 +33,10 @@ export const stairs = (z: number, rise: number, run: number, count: number): rea
   Array.from({ length: count }, (_, i) =>
     ahead(z - i * run, (i + 1) * rise, (count - i) * run + 6),
   );
+
+type Range = readonly [from: number, to: number];
+
+export const box = ([x0, x1]: Range, [y0, y1]: Range, [z0, z1]: Range): Box => ({
+  ...{ x: (x0 + x1) / 2, y: y0, z: (z0 + z1) / 2 },
+  ...{ width: x1 - x0, height: y1 - y0, depth: z1 - z0 },
+});

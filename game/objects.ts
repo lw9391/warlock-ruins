@@ -11,12 +11,19 @@ interface ObjectRow {
 export const OBJECTS: Readonly<Record<ObjectKind, ObjectRow>> = {
   brazier: { solid: 'always', reactions: [{ on: 'burn', do: 'light' }] },
   vines: { solid: 'intact', reactions: [{ on: 'burn', do: 'burn-away' }] },
-  block: { solid: 'always', reactions: [{ on: 'push', do: 'slide' }] },
+  block: {
+    solid: 'always',
+    reactions: [
+      { on: 'push', do: 'slide' },
+      { on: 'reveal', do: 'show', ticks: 300 },
+    ],
+  },
   water: { solid: 'frozen', reactions: [{ on: 'freeze', do: 'freeze', ticks: 720 }] },
   step: { solid: 'shown', reactions: [{ on: 'reveal', do: 'show', ticks: 300 }] },
 };
 
-export function isSolid(kind: ObjectKind, state: ObjectState): boolean {
+/** Whether nothing should pass through it. It only turns solid once nobody is in its place. */
+export function wantsSolid(kind: ObjectKind, state: Omit<ObjectState, 'solid'>): boolean {
   switch (OBJECTS[kind].solid) {
     case 'always':
       return true;
@@ -29,8 +36,8 @@ export function isSolid(kind: ObjectKind, state: ObjectState): boolean {
   }
 }
 
-export function startObject({ id, x, y, z, hidden }: LevelObject): ObjectState {
-  return {
+export function startObject({ id, kind, x, y, z, hidden }: LevelObject): ObjectState {
+  const state = {
     id,
     x,
     y,
@@ -40,5 +47,8 @@ export function startObject({ id, x, y, z, hidden }: LevelObject): ObjectState {
     lit: false,
     burnt: false,
     frozenTicks: 0,
+    slidesTo: null,
+    solid: false,
   };
+  return { ...state, solid: wantsSolid(kind, state) };
 }
