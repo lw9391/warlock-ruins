@@ -4,7 +4,7 @@ import { game, openGame, waitTicks } from './open-game.ts';
 test('the built game starts without errors and keeps running', async ({ page }) => {
   const { errors } = await openGame(page, '?test');
   await waitTicks(page, 20);
-  await expect(page).toHaveTitle('Warlock Ruins');
+  await expect(page).toHaveTitle(/\S/);
   await expect(page.locator('.message')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

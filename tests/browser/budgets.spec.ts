@@ -1,8 +1,11 @@
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { game, openGame } from './open-game.ts';
 
 /** ART_DIRECTION, section 8. Shadows and after-effects are included. */
-const LIMIT = { drawCalls: 150, triangles: 350_000, textureMegabytes: 128 };
+const LIMIT = { drawCalls: 150, triangles: 350_000, textureMegabytes: 128, downloadMegabytes: 15 };
 
 const VIEWS = [
   ['plaza', ['play', 'start', 'overview', 'warlock', 'jaguar']],
@@ -33,4 +36,16 @@ test('the stress scene is as heavy as the budgets allow', async ({ page }) => {
   expect(stats.drawCalls).toBeGreaterThan(LIMIT.drawCalls * 0.9);
   expect(stats.triangles).toBeGreaterThan(LIMIT.triangles * 0.9);
   expect(stats.textureMegabytes).toBeGreaterThan(LIMIT.textureMegabytes * 0.9);
+});
+
+test('the first download is small enough', async () => {
+  const files = await readdir('dist', { recursive: true, withFileTypes: true });
+  const sizes = await Promise.all(
+    files
+      .filter((file) => file.isFile())
+      .map(async (file) => gzipSync(await readFile(path.join(file.parentPath, file.name))).length),
+  );
+  const megabytes = sizes.reduce((sum, size) => sum + size, 0) / 2 ** 20;
+  expect(megabytes).toBeGreaterThan(0.1);
+  expect(megabytes).toBeLessThanOrEqual(LIMIT.downloadMegabytes);
 });

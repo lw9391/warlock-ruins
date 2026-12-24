@@ -10,6 +10,7 @@ export interface PerfNumbers {
   readonly drawCalls: number;
   readonly triangles: number;
   readonly textureMegabytes: number;
+  readonly bufferMegabytes: number;
   readonly width: number;
   readonly height: number;
   readonly zone: string;
@@ -37,6 +38,7 @@ function PerfOverlay({ numbers }: { readonly numbers: PerfNumbers }) {
     ['Draw calls', whole.format(numbers.drawCalls)],
     ['Triangles', whole.format(numbers.triangles)],
     ['Textures', `${whole.format(numbers.textureMegabytes)} MB`],
+    ['Screen buffers', `${whole.format(numbers.bufferMegabytes)} MB`],
     ['Picture', `${numbers.width} × ${numbers.height}`],
     ['Zone light', numbers.zone],
     ['Graphics card', numbers.gpuName],

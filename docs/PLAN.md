@@ -103,4 +103,7 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 
 ## Follow-ups from reviews
 
-None yet.
+| From | Follow-up | For task |
+|---|---|---|
+| 0.7 | Presses made while paused are kept and all used on resuming. Decide what a click on the pause screen may do | 1.2 |
+| 0.7 | Lights and stress scene make a few small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |

@@ -80,6 +80,29 @@ export class Post {
     if (texel instanceof Vector2) texel.set(1 / width, 1 / height);
   }
 
+  /**
+   * Compiles the scene's shaders for this chain. Three makes different ones for drawing straight
+   * to the page.
+   */
+  async compile(renderer: WebGLRenderer, scene: Scene, camera: Camera): Promise<void> {
+    renderer.setRenderTarget(this.#composer.renderTarget1);
+    const compiled = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await compiled;
+  }
+
+  /** Memory of the screen-sized buffers, in bytes. */
+  get bytes(): number {
+    const { width, height } = this.#composer.renderTarget1;
+    // Two full-size buffers with 8 bytes for colour and 4 for depth in each pixel.
+    let total = width * height * 2 * (8 + 4);
+    // Bloom: one bright buffer and five pairs, each half the size of the last.
+    let half = (width / 2) * (height / 2) * 8;
+    total += half;
+    for (let i = 0; i < 5; i++, half /= 4) total += half * 2;
+    return total;
+  }
+
   render(seconds: number): void {
     this.#composer.render(seconds);
   }

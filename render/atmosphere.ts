@@ -31,6 +31,8 @@ interface Atmosphere {
   };
   readonly fog: { readonly colour: string; readonly near: number; readonly far: number };
   readonly pattern: 'leaves' | 'water' | null;
+  /** Radius in metres of the round hole that the light falls through, if there is one. */
+  readonly shaftRadius?: number;
   readonly fire: number;
   /** Whether the pyramid can be seen in the distance. */
   readonly landmark: boolean;
@@ -80,6 +82,7 @@ export const ATMOSPHERES = {
     },
     fog: { colour: '#1C2C3A', near: 8, far: 40 },
     pattern: 'water',
+    shaftRadius: 9,
     fire: 9,
     landmark: false,
   },
@@ -133,6 +136,7 @@ export class Lighting {
       .setY(Math.sin(elevation));
     const { x, y, z } = this.#towardsSun;
     shared.sunSlant.value.set(-x / y, -z / y);
+    shared.shaftRadius.value = atmosphere.shaftRadius ?? 0;
     if (sun) {
       this.#sun.color.set(sun.colour);
       this.#sun.intensity = sun.intensity;
@@ -174,7 +178,8 @@ export class Lighting {
 
   /** Memory of the shadow map, in bytes. */
   get shadowBytes(): number {
-    return this.hasShadows ? SHADOW_MAP * SHADOW_MAP * 4 : 0;
+    // Three keeps a colour and a depth texture, with 4 bytes per pixel each.
+    return this.hasShadows ? SHADOW_MAP * SHADOW_MAP * 8 : 0;
   }
 
   /** Moves the shadows with the player and gives the point lights to the nearest fires. */

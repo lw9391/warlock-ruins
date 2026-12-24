@@ -27,7 +27,7 @@ import { backdropPyramid, createPieces, type PieceName } from './pieces.ts';
 const REGION = 64 / 3;
 /** Half the side of the square that is built, in metres. */
 const EXTENT = 32;
-/** One grain texture with its smaller copies takes 21 MB; five and the shadow map are near 128. */
+/** One grain texture with its smaller copies takes 21 MB; four and the shadow map take 117. */
 const GRAIN_SIZE = 2048;
 
 const FLAMES_HEIGHT = 1.5;
@@ -65,9 +65,9 @@ export class StressScene {
     shared: SharedUniforms,
     options: { readonly realShadows: boolean; readonly landmark: boolean },
   ) {
-    const grains = [11, 22, 33, 44, 55].map((seed) => grainTexture(GRAIN_SIZE, seed));
-    const [ground, walls, columns, props, bodies] = grains;
-    if (!ground || !walls || !columns || !props || !bodies) throw new Error('Five grains expected');
+    const grains = [11, 22, 33, 44].map((seed) => grainTexture(GRAIN_SIZE, seed));
+    const [ground, walls, props, bodies] = grains;
+    if (!ground || !walls || !props || !bodies) throw new Error('Four grains expected');
     this.textures = grains;
 
     const materials: Readonly<Record<PieceName, Material>> = {
@@ -75,7 +75,7 @@ export class StressScene {
       stairs: worldMaterial({ shared, grain: ground, grainSize: 4 }),
       wall: worldMaterial({ shared, grain: walls }),
       cornice: worldMaterial({ shared, grain: walls }),
-      column: worldMaterial({ shared, grain: columns, grainSize: 2 }),
+      column: worldMaterial({ shared, grain: props, grainSize: 2 }),
       brazier: worldMaterial({ shared, grain: props, grainSize: 2 }),
       rubble: worldMaterial({ shared, grain: props, grainSize: 2 }),
       plant: worldMaterial({ shared, grain: props, grainSize: 2, doubleSided: true }),

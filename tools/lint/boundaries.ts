@@ -24,7 +24,7 @@ export const BOUNDARIES: Readonly<Record<string, Allowed>> = {
   },
 };
 
-const isTest = (file: string): boolean => /\.test\.tsx?$/.test(file);
+const isTest = (file: string): boolean => /\.test\.ts$/.test(file);
 
 const packageName = (source: string): string =>
   source
@@ -43,14 +43,9 @@ function readImport(node: Rule.Node): ImportLike {
     source?: { value?: unknown } | null;
     importKind?: string;
     exportKind?: string;
-    specifiers?: readonly { importKind?: string; exportKind?: string }[];
   };
-  const specifiers = raw.specifiers ?? [];
-  const typeOnly =
-    raw.importKind === 'type' ||
-    raw.exportKind === 'type' ||
-    (specifiers.length > 0 &&
-      specifiers.every((item) => item.importKind === 'type' || item.exportKind === 'type'));
+  // `import { type A }` does not count: it still loads the file while running.
+  const typeOnly = raw.importKind === 'type' || raw.exportKind === 'type';
   return { source: raw.source?.value, typeOnly };
 }
 

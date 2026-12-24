@@ -17,6 +17,8 @@ export interface SharedUniforms {
   readonly lightPatternAmount: IUniform<number>;
   /** Metres the sunlight moves sideways for each metre it falls. */
   readonly sunSlant: IUniform<Vector2>;
+  /** Radius of the one shaft of light around the middle of the scene, or 0 for open sky. */
+  readonly shaftRadius: IUniform<number>;
   /** Colour of everything that glows on a character, chosen by the selected spell. */
   readonly spellColour: IUniform<Color>;
 }
@@ -27,6 +29,7 @@ export function createSharedUniforms(): SharedUniforms {
     lightPattern: { value: null },
     lightPatternAmount: { value: 0 },
     sunSlant: { value: new Vector2() },
+    shaftRadius: { value: 0 },
     spellColour: { value: new Color('#FF8A1F') },
   };
 }
@@ -59,6 +62,7 @@ export function worldMaterial(options: WorldMaterialOptions): MeshLambertMateria
       lightPattern: shared.lightPattern,
       lightPatternAmount: shared.lightPatternAmount,
       sunSlant: shared.sunSlant,
+      shaftRadius: shared.shaftRadius,
       spellColour: shared.spellColour,
       grain: { value: grain },
       grainScale: { value: 1 / grainSize },
@@ -102,6 +106,7 @@ export function worldMaterial(options: WorldMaterialOptions): MeshLambertMateria
         uniform sampler2D lightPattern;
         uniform float lightPatternAmount;
         uniform vec2 sunSlant;
+        uniform float shaftRadius;
         uniform vec3 spellColour;
         varying float vGlow;
         varying vec3 vPlace;
@@ -118,10 +123,14 @@ export function worldMaterial(options: WorldMaterialOptions): MeshLambertMateria
 
         float sunPattern() {
           // Slide down the slanted light, so that the pattern falls along the sun's rays.
-          vec2 spot = (vPlace.xz + vPlace.y * sunSlant) * 0.07;
+          vec2 ground = vPlace.xz + vPlace.y * sunSlant;
+          float shaft = shaftRadius > 0.0
+            ? 1.0 - smoothstep(shaftRadius * 0.75, shaftRadius, length(ground - vec2(0.0, -4.0)))
+            : 1.0;
+          vec2 spot = ground * 0.07;
           float moving = texture2D(lightPattern, spot + vec2(time * 0.012, sin(time * 0.5) * 0.02)).r;
           float slower = texture2D(lightPattern, spot * 0.61 - vec2(time * 0.007, time * 0.004)).r;
-          return mix(1.0, moving * 0.6 + slower * 0.6, lightPatternAmount);
+          return shaft * mix(1.0, moving * 0.6 + slower * 0.6, lightPatternAmount);
         }`,
       )
       .replace(

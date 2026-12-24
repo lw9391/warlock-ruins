@@ -18,7 +18,10 @@ async function problems(filePath: string, code: string): Promise<string[]> {
   if (fatal) throw new Error(fatal.message);
   return result.messages
     .map((message) => message.ruleId ?? 'none')
-    .filter((id) => id === 'local/boundaries' || id.startsWith('no-restricted'));
+    .filter(
+      (id) =>
+        id === 'local/boundaries' || id.startsWith('no-restricted') || id.includes('triple-slash'),
+    );
 }
 
 describe('folder boundaries', () => {
@@ -39,6 +42,7 @@ describe('folder boundaries', () => {
     ['levels', `import { step } from '../game/game.ts'; console.log(step);`],
     ['render', `import { step } from '../game/game.ts'; console.log(step);`],
     ['render', `import { type A, step } from '../game/game.ts'; export type B = A; step();`],
+    ['render', `import { type A } from '../game/a.ts'; export type B = A;`],
     ['render', `import '../ui/overlay.tsx';`],
     ['render', `import { render } from 'preact'; console.log(render);`],
     ['ui', `import * as T from 'three'; console.log(T);`],
@@ -52,7 +56,8 @@ describe('folder boundaries', () => {
     ['game', `import R from '@dimforge/rapier3d-compat'; console.log(R);`],
     ['game', `import { a } from './a.ts'; console.log(a);`],
     ['levels', `import type { A } from '../game/a.ts'; export type B = A;`],
-    ['render', `import { type A } from '../game/a.ts'; export type B = A;`],
+    ['render', `import type { A } from '../game/a.ts'; export type B = A;`],
+    ['render', `export type { A } from '../game/a.ts';`],
     ['render', `import * as T from 'three/addons/x.js'; console.log(T);`],
     ['app', `import { a } from '../game/a.ts'; console.log(a);`],
   ])('allows in %s/: %s', async (folder, code) => {
@@ -67,6 +72,36 @@ describe('folder boundaries', () => {
 
   it('refuses a relative import without its extension', async () => {
     expect(await problems('app/probe.ts', `import '../game/a';`)).toEqual(['local/boundaries']);
+  });
+});
+
+describe('ways around the rules', () => {
+  it.each(['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'])(
+    'cover .%s files',
+    async (end) => {
+      const code = `import 'three'; Math.random(); Date.now();`;
+      const found = await problems(`game/probe.${end}`, code);
+      expect(found.sort()).toEqual([
+        'local/boundaries',
+        'no-restricted-globals',
+        'no-restricted-properties',
+      ]);
+    },
+  );
+
+  it.each(['lib="dom"', 'types="three"', 'path="../render/view.ts"'])(
+    'refuse /// <reference %s />',
+    async (what) => {
+      const code = `/// <reference ${what} />\nexport const a = 1;`;
+      expect(await problems('game/probe.ts', code)).toEqual([
+        '@typescript-eslint/triple-slash-reference',
+      ]);
+    },
+  );
+
+  it('cannot be switched off by a comment in game/', async () => {
+    const code = `/* eslint-disable */\nimport 'three';`;
+    expect(await problems('game/probe.ts', code)).toContain('local/boundaries');
   });
 });
 

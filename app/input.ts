@@ -17,12 +17,17 @@ export class Input {
     this.#bindings = bindings;
   }
 
-  /** Returns whether the key means anything to the game. */
-  down(code: string): boolean {
+  /**
+   * Returns whether the key means anything to the game. `repeat` is true when the browser says so
+   * again about a key that is held.
+   */
+  down(code: string, repeat = false): boolean {
     const command = this.#bindings.get(code);
     if (command === undefined) return false;
-    // The browser repeats a key that is held. Only the first one is a press.
     if (this.#down.has(code)) return true;
+    // A repeat is never a press, even if this key was forgotten in between by `releaseAll`. It
+    // does show that a direction is still held, so walking goes on after the page lost the focus.
+    if (repeat && !isHeld(command)) return true;
     this.#down.add(code);
     if (isHeld(command)) this.#tapped.add(code);
     else this.#pressed.push(command);
@@ -70,14 +75,22 @@ export class Input {
 
 /** Connects the input to a page. */
 export function listen(input: Input, page: Window, surface: HTMLElement): void {
+  // Windows may leave out one `keyup` when both Shift keys were down.
+  const checkShift = (event: KeyboardEvent): void => {
+    if (event.shiftKey) return;
+    input.up('ShiftLeft');
+    input.up('ShiftRight');
+  };
   page.addEventListener('keydown', (event) => {
+    checkShift(event);
     // Leave the browser's own shortcuts alone, such as Ctrl+R.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     // Space scrolls and Tab moves the focus, unless the game says it uses them.
-    if (input.down(event.code)) event.preventDefault();
+    if (input.down(event.code, event.repeat)) event.preventDefault();
   });
   page.addEventListener('keyup', (event) => {
     input.up(event.code);
+    checkShift(event);
     // macOS sends no `keyup` for keys that were held together with Cmd.
     if (event.key === 'Meta') input.releaseAll();
   });

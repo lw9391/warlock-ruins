@@ -43,7 +43,10 @@ export interface ViewOptions {
 export interface ViewStats {
   readonly drawCalls: number;
   readonly triangles: number;
+  /** Textures and the shadow map: what the budget limits. */
   readonly textureMegabytes: number;
+  /** Buffers of the after-effects, which depend only on the size of the picture. */
+  readonly bufferMegabytes: number;
   readonly width: number;
   readonly height: number;
   readonly gpuMilliseconds: number | undefined;
@@ -171,6 +174,7 @@ export class View {
       drawCalls: render.calls,
       triangles: Math.round(render.triangles),
       textureMegabytes: textures / 2 ** 20,
+      bufferMegabytes: this.#post.bytes / 2 ** 20,
       width,
       height,
       gpuMilliseconds: this.#timer.milliseconds,
@@ -178,10 +182,10 @@ export class View {
     };
   }
 
-  /** Compiles every shader and uploads every texture, so that the first frames do not stutter. */
-  async warmUp(): Promise<void> {
-    for (const texture of this.#stress.textures) this.#renderer.initTexture(texture);
-    await this.#renderer.compileAsync(this.#scene, this.#camera);
+  /** Does the slow work of the first frame early: shaders, textures and one hidden picture. */
+  async warmUp(state: GameState): Promise<void> {
+    await this.#post.compile(this.#renderer, this.#scene, this.#camera);
+    this.draw(state, state, 0, 0);
   }
 
   #placeCamera(feet: Vector3): void {

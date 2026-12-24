@@ -37,11 +37,10 @@ function wall(): BufferGeometry {
   const builder = new MeshBuilder(seededRandom(2));
   for (const [row, widths] of [
     [2.2, 1.8],
-    [1.2, 1.6, 1.2],
+    [1.4, 2.6],
     [2, 2],
   ].entries()) {
     let x = -2;
-    // One block is missing from the top row's corner, now and then replaced by the cornice.
     for (const width of widths) {
       builder.block({
         size: [width - 0.03, 0.97, 0.9 - row * 0.05],

@@ -110,12 +110,14 @@ One inscription-like typeface with an open licence for titles, a plain sans-seri
 | Kit piece / prop / plant cluster | 300 / 500 / 100 triangles |
 | Warlock / monster / guardian | 5,000 / 4,000 / 10,000 triangles |
 | In view, from every review camera | 350,000 triangles, 150 draw calls, shadows included |
-| Texture memory | 128 MB |
+| Texture memory: textures and the shadow map | 128 MB |
 | First download | 15 MB compressed |
 
 Pixel ratio is capped at 1 by default, with resolution scaling between 0.7 and 1.
 
-The browser test checks triangles, draw calls and texture memory in view against these limits. The stress scene fills more than 90% of draw calls, triangles and texture memory in the view behind the player.
+The buffers of the after-effects depend only on the size of the picture and come on top: about 62 MB at 1920 × 1080. `?perf` shows them on their own line.
+
+The browser test checks triangles, draw calls, texture memory and download size against these limits. The stress scene fills more than 90% of draw calls, triangles and texture memory in the view behind the player.
 
 ## 9. How the look is reviewed
 

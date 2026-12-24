@@ -40,7 +40,7 @@ const BONE_NAMES = Object.keys(BONES) as BoneName[];
 let shape: BufferGeometry | undefined;
 
 /** A long basalt body under an oversized bone-white mask. About 1,900 triangles. */
-function jaguarGeometry(): BufferGeometry {
+export function jaguarGeometry(): BufferGeometry {
   if (shape) return shape;
   const builder = new MeshBuilder(seededRandom(41));
   const stone = PALETTE.basalt;

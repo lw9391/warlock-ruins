@@ -32,14 +32,15 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
   canvas.classList.toggle('fixed-size', options.perf);
   addEventListener('resize', fit);
   fit();
-  await view.warmUp();
+  const initial = createState();
+  await view.warmUp(initial);
   showMessage(ui, null);
 
   const input = new Input();
   listen(input, window, canvas);
   const script = new Script();
   const loop = new Loop({
-    initial: createState(),
+    initial,
     nextIntent: () => script.take() ?? input.take(),
     onEvents: (events) => {
       view.handle(events);

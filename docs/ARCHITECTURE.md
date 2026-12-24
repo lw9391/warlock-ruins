@@ -52,7 +52,7 @@ Other tests sit next to the file they test, as `name.test.ts`.
 | `app/` | everything above |
 | `tools/` | `game/`, `levels/`; types from `app/` |
 
-Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `tools/` and `tests/` run in Node, never reach the player and are not restricted. The type checker hides the DOM and timers from `game/` and `levels/`, and lint refuses `Date` and `Math.random` there.
+Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `tools/` and `tests/` run in Node, never reach the player and are not restricted. The type checker hides the DOM and timers from `game/` and `levels/`, and lint refuses `Date`, `Math.random`, `/// <reference>` and `eslint-disable` there. Types come in with `import type`, never `import { type A }`, which still loads the file.
 
 ### Options in the address
 
@@ -126,4 +126,4 @@ Every tunable number lives in `game/tuning.ts` or in data, not inline. Automated
 
 ## 9. Performance
 
-Target: 60 frames per second at 1920 × 1080 on an ordinary laptop with integrated graphics. Budgets that can be checked anywhere (triangles, draw calls, shadow-casting lights, texture memory, download size) are in [ART_DIRECTION.md](ART_DIRECTION.md) and enforced by tests. The frame rate itself is measured on the owner's machine with a built-in overlay (`?perf`), and the resolution scale can be lowered in settings.
+Target: 60 frames per second at 1920 × 1080 on an ordinary laptop with integrated graphics. Budgets that can be checked anywhere (triangles, draw calls, texture memory, download size) are in [ART_DIRECTION.md](ART_DIRECTION.md) and enforced by tests. The frame rate itself is measured on the owner's machine with a built-in overlay (`?perf`), and the resolution scale can be lowered in settings.
