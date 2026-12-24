@@ -19,7 +19,8 @@
     "test:browser": "playwright test --trace off",
     "check": "npm run format:check && npm run lint && npm run types && npm run test && npm run build && npm run test:browser",
     "shots": "npm run build && node tools/shots.ts",
-    "strips": "node tools/strips.ts"
+    "strips": "node tools/strips.ts",
+    "strips:beast": "node tools/beast-strips.ts"
   },
   "dependencies": {
     "preact": "11.3.0",
