@@ -17,8 +17,13 @@ export interface Moment {
 
 const mix = (a: number, b: number, amount: number): number => a + (b - a) * amount;
 
+/** Whether something did not move from one place to the other but was put there. */
+export function isJump(from: Point, to: Point): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) > JUMP;
+}
+
 export function blendPoint(from: Point, to: Point, amount: number): Point {
-  if (Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) > JUMP) amount = 1;
+  if (isJump(from, to)) amount = 1;
   return {
     x: mix(from.x, to.x, amount),
     y: mix(from.y, to.y, amount),

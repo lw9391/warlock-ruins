@@ -12,9 +12,10 @@ import {
 import type { GameEvent } from '../game/events.ts';
 import type { Action } from '../game/intent.ts';
 import type { Level } from '../game/level.ts';
-import type { Camera, GameState, Player } from '../game/state.ts';
+import type { GameState, Player } from '../game/state.ts';
 import { Lighting, type ZoneName } from './atmosphere.ts';
-import { blendCamera, blendPlayer, type Moment } from './blend.ts';
+import { blendCamera, blendPlayer, isJump, type Moment } from './blend.ts';
+import { CameraRig, StepSmoother } from './camera-rig.ts';
 import type { Character } from './characters/character.ts';
 import { Warlock } from './characters/warlock.ts';
 import { GpuTimer, type GpuTime } from './gpu-timer.ts';
@@ -119,6 +120,9 @@ export class View {
   readonly #shared: SharedUniforms;
   readonly #timer: GpuTimer;
   readonly #gpuName: string;
+  readonly #rig = new CameraRig();
+  readonly #cameraSteps = new StepSmoother();
+  readonly #figureSteps = new StepSmoother();
   #cameraName: CameraName = 'play';
   #seconds = 0;
   #pictures = 0;
@@ -237,8 +241,10 @@ export class View {
   draw(previous: GameState, current: GameState, blend: number, seconds: number): number {
     this.#seconds += seconds;
     const player = blendPlayer(previous.player, current.player, blend);
+    if (this.#shown && isJump(this.#shown, player)) this.#rig.reset();
     this.#shown = player;
     const feet = new Vector3(player.x, player.feetY, player.z);
+    feet.y += this.#figureSteps.update(player.feetY, seconds, player.onGround);
 
     const { root } = this.warlock;
     root.position.copy(feet);
@@ -247,7 +253,7 @@ export class View {
     this.warlock.update(seconds, player.speed);
 
     this.#shared.time.value = this.#seconds;
-    this.#placeCamera(feet, blendCamera(previous.camera, current.camera, blend));
+    this.#placeCamera(feet, { previous, current, blend }, seconds);
     this.#world.update(feet, this.#seconds, { previous, current, blend });
     this.#lighting.update(feet, this.#camera.position, this.#world.fires, this.#seconds);
 
@@ -311,7 +317,10 @@ export class View {
     this.draw(state, state, 0, 0);
   }
 
-  #placeCamera(feet: Vector3, { x, y, z, yaw, pitch }: Camera): void {
+  #placeCamera(feet: Vector3, { previous, current, blend }: Moment, seconds: number): void {
+    const { player, camera, aim } = current;
+    const height = blendPlayer(previous.player, player, blend).y;
+    const lift = this.#cameraSteps.update(height, seconds, player.onGround);
     const fixed = CAMERAS[this.#cameraName];
     if (fixed) {
       this.#camera.position.set(...fixed.from);
@@ -319,12 +328,13 @@ export class View {
       return;
     }
     if (this.#sceneName === 'room') {
-      this.#camera.position.set(x, y, z);
-      this.#camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      const reach = Math.hypot(aim.x - camera.x, aim.y - camera.y, aim.z - camera.z);
+      const seen = blendCamera(previous.camera, camera, blend);
+      this.#rig.place(this.#camera, seen, reach, seconds, { lift, roll: 0 });
       return;
     }
-    const { height, behind, right } = STRESS_CAMERA;
-    this.#camera.position.set(feet.x + right, feet.y + height + 0.5, feet.z + behind);
-    this.#camera.lookAt(feet.x + right, feet.y + height, feet.z);
+    const { height: above, behind, right } = STRESS_CAMERA;
+    this.#camera.position.set(feet.x + right, feet.y + above + 0.5, feet.z + behind);
+    this.#camera.lookAt(feet.x + right, feet.y + above, feet.z);
   }
 }

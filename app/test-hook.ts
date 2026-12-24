@@ -27,6 +27,8 @@ export interface TestHook {
    * many seconds had passed since the last picture. For looking at what the rules do seldom.
    */
   show(state: GameState, events: readonly GameEvent[], seconds: number): void;
+  /** The same state with the camera and the aim of someone who looks this way. */
+  look(state: GameState, yaw: number, pitch: number): GameState;
   /** The names of the cases of the speed test. */
   cases(): readonly string[];
   /** Holds the game still and draws one picture of a case, as the speed test does. */

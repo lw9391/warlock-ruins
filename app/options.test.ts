@@ -7,6 +7,7 @@ describe('options in the address', () => {
       perf: false,
       compare: false,
       test: false,
+      front: true,
       scene: 'room',
       zone: 'plaza',
       scale: 1,
@@ -18,6 +19,7 @@ describe('options in the address', () => {
       perf: true,
       compare: false,
       test: false,
+      front: false,
       scene: 'stress',
       zone: 'cenote',
       scale: 0.8,
@@ -32,6 +34,15 @@ describe('options in the address', () => {
     });
     expect(readOptions('?perf=something')).toMatchObject({ perf: true, compare: false });
     expect(readOptions('?zone=compare').compare).toBe(false);
+  });
+
+  it('waits for a click only where the game is played', () => {
+    for (const query of ['', '?scene=room&hero=own', '?scene=room&perf', '?test=start']) {
+      expect(readOptions(query).front, query).toBe(true);
+    }
+    for (const query of ['?test', '?test&scene=room', '?perf', '?zone=plaza', '?perf=compare']) {
+      expect(readOptions(query).front, query).toBe(false);
+    }
   });
 
   it('shows the room, and the stress scene for measuring and comparing', () => {

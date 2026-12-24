@@ -10,6 +10,11 @@ export interface Options {
   /** Lets tests and tools drive the game. */
   readonly test: boolean;
   /**
+   * Waits for a click, holds the mouse and pauses without it. Not for the stress scene, which is
+   * only measured, nor for tests, unless they ask for it with `?test=start`.
+   */
+  readonly front: boolean;
+  /**
    * What is shown. The room is the game; the stress scene is for measuring. Without `?scene=`, the
    * options that belong to measuring and comparing open the stress scene.
    */
@@ -37,13 +42,15 @@ export function readOptions(search: string): Options {
   const query = new URLSearchParams(search);
   const zone = query.get('zone') ?? '';
   const scale = Number(query.get('scale') ?? 1);
+  const scene =
+    SCENES.find((name) => name === query.get('scene')) ??
+    (MEASURING.some((name) => query.has(name)) ? 'stress' : 'room');
   return {
     perf: query.has('perf'),
     compare: query.get('perf') === 'compare',
     test: query.has('test'),
-    scene:
-      SCENES.find((name) => name === query.get('scene')) ??
-      (MEASURING.some((name) => query.has(name)) ? 'stress' : 'room'),
+    front: scene === 'room' && (!query.has('test') || query.get('test') === 'start'),
+    scene,
     zone: isZone(zone) ? zone : 'plaza',
     scale: Number.isFinite(scale) ? Math.min(1, Math.max(0.7, scale)) : 1,
     hero: HEROES.find((name) => name === query.get('hero')),
