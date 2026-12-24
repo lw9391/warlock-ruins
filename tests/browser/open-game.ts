@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import type { TestHook } from '../../app/test-hook.ts';
 
-/** Opens the built game and collects everything that goes wrong on the page. */
-export async function openGame(page: Page, query: string): Promise<{ readonly errors: string[] }> {
+/** Collects everything that goes wrong on the page from now on. */
+export function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
@@ -11,6 +11,12 @@ export async function openGame(page: Page, query: string): Promise<{ readonly er
   page.on('response', (response) => {
     if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
   });
+  return errors;
+}
+
+/** Opens the built game and collects everything that goes wrong on the page. */
+export async function openGame(page: Page, query: string): Promise<{ readonly errors: string[] }> {
+  const errors = collectErrors(page);
   await page.goto(`./${query}`);
   await page.waitForFunction(() => window.warlockTest !== undefined);
   return { errors };

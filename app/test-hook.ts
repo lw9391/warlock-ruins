@@ -21,6 +21,10 @@ export interface TestHook {
   };
   /** Holds the game still and draws one picture from a fixed camera. */
   photograph(camera: CameraName): void;
+  /** The names of the cases of the speed test. */
+  cases(): readonly string[];
+  /** Holds the game still and draws one picture of a case, as the speed test does. */
+  showCase(name: string): Promise<void>;
   /** The names of the warlock's movements. */
   clips(): readonly string[];
   /** Holds the game still, with the warlock this many seconds into a movement. */

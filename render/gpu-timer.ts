@@ -4,6 +4,16 @@ interface TimerExtension {
   readonly GPU_DISJOINT_EXT: number;
 }
 
+export interface GpuTime {
+  /** The number the picture was given when it was drawn. */
+  readonly picture: number;
+  /** Undefined when the measurement was disturbed and means nothing. */
+  readonly milliseconds: number | undefined;
+}
+
+/** If results stop coming, stop asking at this many. */
+const MOST_WAITING = 8;
+
 /**
  * Measures how long the graphics card works on a frame. Chrome and Edge allow it on most machines;
  * elsewhere `milliseconds` stays undefined.
@@ -11,9 +21,11 @@ interface TimerExtension {
 export class GpuTimer {
   /** The last frame whose result has arrived, a few frames late. */
   milliseconds: number | undefined;
+  /** Called for every result, in the order of the pictures. */
+  onTime: ((time: GpuTime) => void) | undefined;
   readonly #gl: WebGL2RenderingContext;
   readonly #extension: TimerExtension | null;
-  readonly #waiting: WebGLQuery[] = [];
+  readonly #waiting: { readonly query: WebGLQuery; readonly picture: number }[] = [];
   #running = false;
 
   constructor(gl: WebGL2RenderingContext) {
@@ -21,14 +33,17 @@ export class GpuTimer {
     this.#extension = gl.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExtension | null;
   }
 
-  begin(): void {
+  get available(): boolean {
+    return this.#extension !== null;
+  }
+
+  begin(picture: number): void {
     if (!this.#extension) return;
     this.#collect(this.#extension);
-    // If results stop coming, stop asking.
-    if (this.#waiting.length > 8) return;
+    if (this.#waiting.length > MOST_WAITING) return;
     const query = this.#gl.createQuery();
     this.#gl.beginQuery(this.#extension.TIME_ELAPSED_EXT, query);
-    this.#waiting.push(query);
+    this.#waiting.push({ query, picture });
     this.#running = true;
   }
 
@@ -40,15 +55,26 @@ export class GpuTimer {
 
   #collect(extension: TimerExtension): void {
     const gl = this.#gl;
-    for (;;) {
-      const [query] = this.#waiting;
-      if (!query || gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE) !== true) return;
-      this.#waiting.shift();
-      const nanoseconds: unknown = gl.getQueryParameter(query, gl.QUERY_RESULT);
-      // The card changed its clock speed in between, so the number means nothing.
-      const broken = gl.getParameter(extension.GPU_DISJOINT_EXT) === true;
-      if (!broken && typeof nanoseconds === 'number') this.milliseconds = nanoseconds / 1e6;
+    const pending = this.#waiting.findIndex(
+      ({ query }) => gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE) !== true,
+    );
+    let arrived = pending < 0 ? this.#waiting.length : pending;
+    if (arrived === 0) return;
+    const times = this.#waiting.map(({ query }, i): unknown =>
+      i < arrived ? gl.getQueryParameter(query, gl.QUERY_RESULT) : undefined,
+    );
+    // The card changed its clock speed in between, so the numbers mean nothing. Asking also clears
+    // the mark, so the frames that are still on their way have to go now too.
+    const broken = gl.getParameter(extension.GPU_DISJOINT_EXT) === true;
+    if (broken) arrived = this.#waiting.length;
+
+    this.#waiting.splice(0, arrived).forEach(({ query, picture }, i) => {
+      const nanoseconds = times[i];
+      const milliseconds =
+        !broken && typeof nanoseconds === 'number' ? nanoseconds / 1e6 : undefined;
       gl.deleteQuery(query);
-    }
+      this.milliseconds = milliseconds ?? this.milliseconds;
+      this.onTime?.({ picture, milliseconds });
+    });
   }
 }

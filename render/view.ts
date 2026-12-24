@@ -1,7 +1,9 @@
 import {
   ACESFilmicToneMapping,
+  Material,
   PCFShadowMap,
   PerspectiveCamera,
+  RedFormat,
   Scene,
   Vector3,
   WebGLRenderer,
@@ -10,9 +12,10 @@ import type { GameEvent, GameState, Player } from '../game/game.ts';
 import { Lighting, type ZoneName } from './atmosphere.ts';
 import { blendPlayer } from './blend.ts';
 import { Warlock } from './characters/warlock.ts';
-import { GpuTimer } from './gpu-timer.ts';
+import { GpuTimer, type GpuTime } from './gpu-timer.ts';
 import { createSharedUniforms, type SharedUniforms } from './material.ts';
 import { Post } from './post.ts';
+import { CURRENT_SETTINGS, type RenderSettings } from './settings.ts';
 import { StressScene } from './stress/scene.ts';
 
 /** Fixed views for screenshots and for checking the budgets. `play` follows the player. */
@@ -51,6 +54,12 @@ export interface ViewStats {
   readonly height: number;
   readonly gpuMilliseconds: number | undefined;
   readonly gpuName: string;
+  /** What exists on the graphics card, to notice anything that is never freed. */
+  readonly existing: {
+    readonly programs: number;
+    readonly textures: number;
+    readonly geometries: number;
+  };
 }
 
 /** The browser cannot draw in 3D: no WebGL 2, or it is switched off. */
@@ -62,7 +71,7 @@ export class View {
   readonly #renderer: WebGLRenderer;
   readonly #scene: Scene;
   readonly #camera = new PerspectiveCamera(FOLLOW.fieldOfView, 1, 0.1, 400);
-  readonly #post: Post;
+  #post: Post;
   readonly #lighting: Lighting;
   readonly #stress: StressScene;
   readonly #shared: SharedUniforms;
@@ -70,6 +79,7 @@ export class View {
   readonly #gpuName: string;
   #cameraName: CameraName = 'play';
   #seconds = 0;
+  #pictures = 0;
   #shown: Player | undefined;
 
   static async create(options: ViewOptions): Promise<View> {
@@ -90,6 +100,7 @@ export class View {
     const stress = new StressScene(scene, shared, {
       realShadows: lighting.hasShadows,
       landmark: lighting.hasLandmark,
+      settings: CURRENT_SETTINGS,
     });
     const warlock = await Warlock.load(
       `${options.assets}characters/warlock.glb`,
@@ -118,7 +129,7 @@ export class View {
     renderer.shadowMap.type = PCFShadowMap;
     // A frame is many draws: shadows, scene and after-effects. Count them together.
     renderer.info.autoReset = false;
-    this.#post = new Post(renderer, scene, this.#camera);
+    this.#post = new Post(renderer, scene, this.#camera, CURRENT_SETTINGS);
 
     const gl = renderer.getContext() as WebGL2RenderingContext;
     this.#timer = new GpuTimer(gl);
@@ -135,6 +146,27 @@ export class View {
     this.#camera.updateProjectionMatrix();
   }
 
+  /**
+   * Changes how the picture is made, and frees what only the old way needed. Slow: call `warmUp`
+   * before the next picture.
+   */
+  configure(settings: RenderSettings): void {
+    this.#post.dispose();
+    // Three compiles even unlit materials again for another number of lights, and keeps the old
+    // shaders until the material is thrown away. It can be used again right after.
+    this.#scene.traverse((item) => {
+      if (!('material' in item)) return;
+      for (const material of [item.material].flat()) {
+        if (material instanceof Material) material.dispose();
+      }
+    });
+    this.#lighting.configure(settings);
+    this.#stress.configure(settings);
+    this.#post = new Post(this.#renderer, this.#scene, this.#camera, settings);
+    const { width, height } = this.#renderer.domElement;
+    this.#post.setSize(width, height);
+  }
+
   setCamera(name: CameraName): void {
     this.#cameraName = name;
   }
@@ -143,8 +175,11 @@ export class View {
     for (const event of events) this.warlock.act(event.action);
   }
 
-  /** Draws the game between two ticks, `seconds` after the last picture. */
-  draw(previous: GameState, current: GameState, blend: number, seconds: number): void {
+  /**
+   * Draws the game between two ticks, `seconds` after the last picture. Returns the number of the
+   * picture, under which its GPU time arrives later.
+   */
+  draw(previous: GameState, current: GameState, blend: number, seconds: number): number {
     this.#seconds += seconds;
     const player = blendPlayer(previous.player, current.player, blend);
     this.#shown = player;
@@ -162,9 +197,20 @@ export class View {
     this.#lighting.update(feet, this.#camera.position, this.#stress.fires, this.#seconds);
 
     this.#renderer.info.reset();
-    this.#timer.begin();
+    this.#timer.begin(++this.#pictures);
     this.#post.render(seconds);
     this.#timer.end();
+    return this.#pictures;
+  }
+
+  /** Whether the browser can tell how long the graphics card works. */
+  get hasGpuTimer(): boolean {
+    return this.#timer.available;
+  }
+
+  /** Calls back with the GPU time of every picture, a few frames after it was drawn. */
+  onGpuTime(listener: ((time: GpuTime) => void) | undefined): void {
+    this.#timer.onTime = listener;
   }
 
   /** Puts everything that moves by itself at a fixed moment, so that pictures can be compared. */
@@ -178,12 +224,13 @@ export class View {
   }
 
   get stats(): ViewStats {
-    const { render } = this.#renderer.info;
+    const { render, memory, programs } = this.#renderer.info;
     const { width, height } = this.#renderer.domElement;
     const textures = this.#stress.textures.reduce((sum, texture) => {
       const { width: w, height: h } = texture.image as { width: number; height: number };
-      // Four bytes for each pixel, and a third more for the smaller copies.
-      return sum + (w * h * 4 * 4) / 3;
+      const bytes = texture.format === RedFormat ? 1 : 4;
+      // A third more for the smaller copies.
+      return sum + (w * h * bytes * 4) / 3;
     }, this.#lighting.shadowBytes);
     return {
       drawCalls: render.calls,
@@ -194,12 +241,17 @@ export class View {
       height,
       gpuMilliseconds: this.#timer.milliseconds,
       gpuName: this.#gpuName,
+      existing: {
+        programs: programs?.length ?? 0,
+        textures: memory.textures,
+        geometries: memory.geometries,
+      },
     };
   }
 
   /** Does the slow work of the first frame early: shaders, textures and one hidden picture. */
   async warmUp(state: GameState): Promise<void> {
-    await this.#post.compile(this.#renderer, this.#scene, this.#camera);
+    await this.#post.compile(this.#scene, this.#camera);
     this.draw(state, state, 0, 0);
   }
 
