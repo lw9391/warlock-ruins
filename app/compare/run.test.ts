@@ -7,6 +7,7 @@ const TIMING: Timing = {
   settleMilliseconds: 40,
   measureMilliseconds: 200,
   results: 8,
+  leastResults: 5,
   longestMilliseconds: 1000,
 };
 const FRAME = 20;
@@ -72,9 +73,6 @@ describe('measuring', () => {
       expect(gpu.length).toBeGreaterThanOrEqual(TIMING.results);
       expect(new Set(work)).toEqual(new Set([index + 1]));
     }
-    expect(measured.map(({ at }) => at)).toEqual(
-      measured.map(({ at }) => at).toSorted((a, b) => a - b),
-    );
     expect(repeats).toBe(0);
     expect(progress).toEqual(['0 measuring', '1 measuring', '2 measuring', '3 measuring']);
   });
@@ -98,11 +96,48 @@ describe('measuring', () => {
     expect(measured[0]?.gpu.length).toBe(TIMING.results);
   });
 
-  it('gives up on a timer that never answers', async () => {
-    const { made } = stage({ late: Infinity });
-    const { measured } = await run([0], TIMING, made);
-    expect(measured[0]?.gpu).toEqual([]);
-    expect(measured[0]?.frames.length).toBe(TIMING.longestMilliseconds / FRAME);
+  it('waits for the chip to find its pace, however fast the frames come', async () => {
+    const slowFor = { ...TIMING, settleFrames: 1, settleMilliseconds: 10 * FRAME };
+    const { made } = stage({ gpu: (_, first) => (first <= 10 ? 99 : 10) });
+    const { measured } = await run([0], slowFor, made);
+    expect(measured[0]?.gpu).not.toContain(99);
+  });
+
+  it('measures a case again when too few results came', async () => {
+    let attempts = 0;
+    // The first attempt at case 1 ends without a single good result.
+    const { made } = stage({
+      gpu: (index, first) => {
+        if (index !== 1) return 10;
+        attempts = Math.max(attempts, first);
+        return first < 60 ? undefined : 11;
+      },
+    });
+    const { measured, repeats } = await run([0, 1, 0], TIMING, made);
+    expect(repeats).toBe(1);
+    expect(attempts).toBeGreaterThan(60);
+    expect(new Set(measured[1]?.gpu)).toEqual(new Set([11]));
+  });
+
+  it('does not count a handful of results as a measurement', async () => {
+    const { made } = stage({
+      gpu: (index, first) => (index === 1 && first % 20 > 0 ? undefined : 10),
+    });
+    const { measured, repeats } = await run([0, 1, 0], TIMING, made);
+    expect(repeats).toBe(2);
+    expect(measured.map(({ gpu }) => gpu.length > 0)).toEqual([true, false, true]);
+    // The frame times are still good.
+    expect(measured[1]?.frames.length).toBeGreaterThan(0);
+  });
+
+  it('stops waiting for a timer that never answers', async () => {
+    const { made, frames } = stage({ late: Infinity });
+    const order = Array.from({ length: 20 }, () => 0);
+    const { measured } = await run(order, TIMING, made);
+    expect(measured.every(({ gpu }) => gpu.length === 0)).toBe(true);
+    const [long, usual] = [TIMING.longestMilliseconds / FRAME, TIMING.measureMilliseconds / FRAME];
+    // Eight or nine long attempts at most, then as if there was no timer.
+    expect(frames()).toBeLessThan(9 * (long + 10) + 20 * (usual + 10));
   });
 
   it('measures frame times when there is no timer', async () => {

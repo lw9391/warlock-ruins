@@ -27,7 +27,11 @@ export interface RenderSettings {
   /** Reads the light pattern also in zones that have none. */
   readonly unusedLightPattern: boolean;
   readonly shadowSamples: 5 | 1;
-  /** Three also fills a colour texture next to the depths of the shadow map. Nothing reads it. */
+  /**
+   * Three also fills a colour texture next to the depths of the shadow map. Nothing reads it. Off
+   * only stops the drawing: Three cannot do without the texture and still clears it every frame, so
+   * a shadow map really without colours could save a little more.
+   */
   readonly shadowMapColour: boolean;
   /** The bloom's largest buffer is the picture's size divided by this. */
   readonly bloomDivisor: 2 | 4;

@@ -5,43 +5,9 @@ import type { View } from '../../render/view.ts';
 import { showComparison, showProgress } from '../../ui/compare.tsx';
 import { browserName } from './browser-name.ts';
 import { casesFor, measuringOrder, zoneLight, type CompareCase } from './cases.ts';
+import { FULL, SHORT } from './plan.ts';
 import { makeReport } from './report.ts';
-import { run, type Timing } from './run.ts';
-
-interface Plan {
-  readonly width: number;
-  readonly height: number;
-  /** Measures every case a second time, which also shows how far to trust the first. */
-  readonly twice: boolean;
-  readonly timing: Timing;
-}
-
-const FULL: Plan = {
-  width: 1920,
-  height: 1080,
-  twice: true,
-  timing: {
-    settleFrames: 10,
-    settleMilliseconds: 500,
-    measureMilliseconds: 2000,
-    results: 40,
-    longestMilliseconds: 8000,
-  },
-};
-
-/** For the browser tests, which draw in software: shows that the test runs, not how fast. */
-const SHORT: Plan = {
-  width: 320,
-  height: 180,
-  twice: false,
-  timing: {
-    settleFrames: 0,
-    settleMilliseconds: 0,
-    measureMilliseconds: 0,
-    results: 1,
-    longestMilliseconds: 0,
-  },
-};
+import { run } from './run.ts';
 
 /** The moment of the scene, in seconds, that every case shows. */
 const MOMENT = 4;
@@ -69,9 +35,10 @@ export async function compare(
   state: GameState,
   options: { readonly zone: ZoneName; readonly short: boolean },
 ): Promise<void> {
-  const { width, height, twice, timing } = options.short ? SHORT : FULL;
+  const plan = options.short ? SHORT : FULL;
+  const { width, height, timing } = plan;
   const cases = casesFor(zoneLight(ATMOSPHERES[options.zone]));
-  const order = measuringOrder(cases.length, twice);
+  const order = measuringOrder(cases, plan.order);
 
   let times: GpuTime[] = [];
   view.onGpuTime((time) => times.push(time));
@@ -129,9 +96,10 @@ export async function compare(
   const { rows, ...report } = makeReport(measured);
   showComparison(ui, {
     ...report,
-    rows: rows.flatMap((row, i) => {
-      const { name, group } = cases[i] ?? {};
-      return name === undefined || group === undefined ? [] : [{ ...row, name, group }];
+    hasTimer: view.hasGpuTimer,
+    rows: rows.map((row, i) => {
+      const { name, group, changesLook } = cases[i] ?? cases[0];
+      return { ...row, name, group, changesLook };
     }),
     gpuName: view.stats.gpuName,
     browser: browserName(navigator.userAgent),

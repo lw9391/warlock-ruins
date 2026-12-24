@@ -71,8 +71,8 @@ function ComparisonTable({ comparison }: { readonly comparison: Comparison }) {
             const newGroup = row.group !== rows[i - 1]?.group;
             return (
               <tr key={row.name} class={newGroup ? 'new-group' : undefined}>
-                {cells(row).map((text, column) => (
-                  <td key={COLUMNS[column]} class={text === 'within noise' ? 'faint' : undefined}>
+                {cells(row).map(({ text, faint }, column) => (
+                  <td key={COLUMNS[column]} class={faint ? 'faint' : undefined}>
                     {text}
                   </td>
                 ))}
