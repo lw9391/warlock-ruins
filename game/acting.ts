@@ -1,0 +1,144 @@
+import { cast, pulse } from './casting.ts';
+import { breakOffDrink } from './hurt.ts';
+import type { Action, Intent } from './intent.ts';
+import { wishedWay } from './player.ts';
+import type { Spell } from './spells.ts';
+import type { GameState, Player, Timed } from './state.ts';
+import {
+  CAST_START_TICKS,
+  HEAL_AMOUNT,
+  HEAL_TICKS,
+  PATIENCE_TICKS,
+  ROLL_SAFE,
+  ROLL_TICKS,
+  ROLL_WAIT_TICKS,
+} from './tuning.ts';
+import type { Turn } from './turn.ts';
+
+const SPELL_OF: Partial<Record<Action, Spell>> = {
+  'spell-1': 'ember',
+  'spell-2': 'force',
+  'spell-3': 'frost',
+};
+
+/** Whether this is the last tick that has it. */
+export const isLast = ({ tick, length }: Timed): boolean => tick >= length;
+
+/** Time passes for the player: waits get shorter, and what is being done goes on or is over. */
+export function goOn(turn: Turn, before: Player): Player {
+  const { doing, waits } = before;
+  const player: Player = {
+    ...before,
+    waits: {
+      cast: countDown(waits.cast),
+      roll: countDown(waits.roll),
+      sight: countDown(waits.sight),
+      mana: countDown(waits.mana),
+    },
+    hitInvulnerableTicks: countDown(before.hitInvulnerableTicks),
+  };
+  if (!doing) return player;
+  if (!isLast(doing)) return withRoll({ ...player, doing: { ...doing, tick: doing.tick + 1 } });
+  return doing.kind === 'heal' ? healed(turn, player) : { ...player, doing: null };
+}
+
+const countDown = (ticks: number): number => Math.max(0, ticks - 1);
+
+function healed(turn: Turn, player: Player): Player {
+  turn.tell({ type: 'healed' });
+  return {
+    ...player,
+    doing: null,
+    health: Math.min(player.maxHealth, player.health + HEAL_AMOUNT),
+    healCharges: player.healCharges - 1,
+  };
+}
+
+/** Works out whether attacks pass through in this tick. */
+function withRoll(player: Player): Player {
+  const { doing } = player;
+  const rollInvulnerable =
+    doing?.kind === 'roll' && doing.tick >= ROLL_SAFE.first && doing.tick <= ROLL_SAFE.last;
+  return { ...player, rollInvulnerable };
+}
+
+/** One press, except `use`. */
+export function press(turn: Turn, state: GameState, action: Action, intent: Intent): GameState {
+  const { player } = state;
+  const spell = action === 'spell-previous' ? player.previousSpell : SPELL_OF[action];
+  if (spell !== undefined) {
+    if (spell === player.spell) return state;
+    turn.tell({ type: 'spell-chosen', spell });
+    return { ...state, player: { ...player, spell, previousSpell: player.spell } };
+  }
+  if (action !== 'cast' && action !== 'sight' && action !== 'roll' && action !== 'heal') {
+    return state;
+  }
+
+  const wait = ticksUntil(action, player);
+  if (wait > PATIENCE_TICKS) {
+    // The wait for a cast is too short to be told about.
+    if (action === 'sight' && player.doing?.kind !== 'die') {
+      turn.tell({ type: 'spell-refused', why: 'waiting' });
+    }
+    return state;
+  }
+  if (wait > 0) {
+    // Pressed twice while waiting is still once.
+    return state.waiting.includes(action)
+      ? state
+      : { ...state, waiting: [...state.waiting, action] };
+  }
+  switch (action) {
+    case 'cast':
+      return cast(turn, state, intent);
+    case 'sight':
+      return pulse(turn, state, intent);
+    case 'roll':
+      return { ...state, player: roll(turn, player, intent) };
+    case 'heal':
+      return { ...state, player: drink(turn, player) };
+  }
+}
+
+/** How long until this may begin, as far as anyone can tell now. */
+function ticksUntil(action: 'cast' | 'sight' | 'roll' | 'heal', player: Player): number {
+  const { doing, waits } = player;
+  const rested = action === 'heal' ? 0 : waits[action];
+  if (!doing) return rested;
+  const left = doing.length - doing.tick + 1;
+  switch (doing.kind) {
+    case 'die':
+      return Infinity;
+    // The end of a cast can be broken off, but not its start.
+    case 'cast':
+    case 'sight':
+      return Math.max(rested, CAST_START_TICKS - doing.tick + 1);
+    // Only a roll breaks off a drink.
+    case 'heal':
+      return action === 'roll' ? rested : left;
+    case 'roll':
+      return Math.max(rested, left);
+  }
+}
+
+/** The way the player wants to go, or backwards when standing still. */
+function roll(turn: Turn, from: Player, intent: Intent): Player {
+  if (!from.onGround) return from;
+  const player = breakOffDrink(turn, from);
+  const way = wishedWay(intent);
+  const yaw = way ?? player.yaw + Math.PI;
+  turn.tell({ type: 'rolled', yaw, backwards: way === null });
+  return withRoll({
+    ...player,
+    yaw: way ?? player.yaw,
+    doing: { kind: 'roll', tick: 1, length: ROLL_TICKS, yaw },
+    waits: { ...player.waits, roll: ROLL_TICKS + ROLL_WAIT_TICKS },
+  });
+}
+
+function drink(turn: Turn, player: Player): Player {
+  if (player.healCharges === 0 || player.health === player.maxHealth) return player;
+  turn.tell({ type: 'heal-started' });
+  return { ...player, doing: { kind: 'heal', tick: 1, length: HEAL_TICKS, yaw: player.yaw } };
+}

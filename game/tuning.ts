@@ -31,10 +31,34 @@ export const DEATH_TICKS = 90;
 /** Spells leave the staff at this height above the feet, in metres. */
 export const CAST_HEIGHT = 1.4;
 
+/** How long a cast cannot be broken off by anything else that the player wants to do. */
+export const CAST_START_TICKS = 9;
+/**
+ * A press that comes this much too early waits until it can be used, so that a roll wished for
+ * during the start of a cast is not lost.
+ */
+export const PATIENCE_TICKS = 12;
+
 export const ROLL_TICKS = 36;
+/** The first and the last tick of a roll in which attacks pass through. */
+export const ROLL_SAFE = { first: 3, last: 20 } as const;
+/** From the end of a roll to the next one. */
+export const ROLL_WAIT_TICKS = 12;
+/** A roll starts fast and slows down. Together with its length this makes 4.5 m. */
+export const ROLL_SPEED = { first: 9, last: 6 } as const;
 export const SIGHT_TICKS = 36;
 export const SIGHT_REACH = 14;
 export const HEAL_TICKS = 48;
+export const HEAL_AMOUNT = 2;
+/** Walking while drinking. */
+export const HEAL_SPEED = 2;
+/** Standing in a monster, the player is moved out of it at this speed. */
+export const PUSH_OUT_SPEED = 9;
+
+/** How long the world stands still when the player or a monster is hurt. */
+export const HIT_STOP = { player: 5, monster: 2 } as const;
+/** How long nothing else can hurt the player after a hit. */
+export const HIT_INVULNERABLE_TICKS = 48;
 /** How near a shrine has to be to use it, in metres from its middle. */
 export const SHRINE_REACH = 2;
 

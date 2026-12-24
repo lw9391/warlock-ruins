@@ -44,7 +44,13 @@ test('a made-up state can be looked at', async ({ page }) => {
   await openGame(page, '?test');
   const state = await game(page, 'state');
   const player = { ...state.player, x: 5, z: -3 };
-  await game(page, 'show', { ...state, player }, [{ type: 'rolled', tick: 1, yaw: 0 }], 0.1);
+  await game(
+    page,
+    'show',
+    { ...state, player },
+    [{ type: 'rolled', tick: 1, yaw: 0, backwards: false }],
+    0.1,
+  );
   expect(await game(page, 'drawn')).toMatchObject({ shown: { x: 5, z: -3 }, movement: 'roll' });
 });
 

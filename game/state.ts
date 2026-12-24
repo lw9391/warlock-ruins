@@ -13,7 +13,10 @@ export interface GameState {
   readonly tick: number;
   /** Steps left during which the world stands still after a hit. */
   readonly hitStop: number;
-  /** Presses made during hit-stop, which the first tick after it uses. */
+  /**
+   * Presses that could not be used yet: made during hit-stop, or a moment before what is being done
+   * is over.
+   */
   readonly waiting: readonly Action[];
   readonly player: Player;
   readonly camera: Camera;

@@ -192,9 +192,11 @@ describe('the data of the grey room', () => {
       ...GREY_ROOM.shrines.map(({ stand }) => stand),
       ...GREY_ROOM.monsters,
     ];
+    // A monster would push the player out of its place.
+    const monsters = game.start.monsters.map((monster) => ({ ...monster, phase: 'dead' as const }));
     for (const { x, y, z, yaw } of places) {
       const player = { ...game.start.player, x, y, z, yaw, safe: { x: 99, y: 0, z: 0, yaw: 0 } };
-      const { state } = game.step({ ...game.start, player }, IDLE);
+      const { state } = game.step({ ...game.start, player, monsters }, IDLE);
       expect(near(state.player.safe, { x, y, z }), `${x}, ${z}`).toBe(true);
     }
   });

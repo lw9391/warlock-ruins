@@ -34,8 +34,9 @@ export type GameEvent = { readonly tick: number } & (
       readonly reacted: boolean;
     }
   | { readonly type: 'sight-pulse'; readonly at: Point; readonly reach: number }
-  | { readonly type: 'rolled'; readonly yaw: number }
-  /** An attack passed through the player because of a roll. Once for each attack. */
+  /** `yaw` is the way it goes. Backwards, the body keeps facing the other way. */
+  | { readonly type: 'rolled'; readonly yaw: number; readonly backwards: boolean }
+  /** An attack passed through the player because of a roll. Once for each attack, which is over. */
   | { readonly type: 'roll-dodged'; readonly by: Who }
   /** Lost health to a spell, an attack or a trap. How long the world stops is in the state. */
   | {

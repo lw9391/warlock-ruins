@@ -1,12 +1,18 @@
 import type { Intent } from './intent.ts';
-import type { Physics, Walker } from './physics.ts';
-import type { Point, Standing } from './shapes.ts';
-import type { Player } from './state.ts';
+import { MONSTERS } from './monsters.ts';
+import type { Moved, Physics } from './physics.ts';
+import { along, distance, forwards, yawTo, type Point, type Standing } from './shapes.ts';
+import type { MonsterState, Player } from './state.ts';
 import {
   GRAVITY,
+  HEAL_SPEED,
   MAX_HEAL_CHARGES,
   MAX_HEALTH,
   MAX_MANA,
+  PLAYER_HEIGHT,
+  PLAYER_RADIUS,
+  PUSH_OUT_SPEED,
+  ROLL_SPEED,
   RUN_SPEED,
   SAFE_MARGIN,
   SPRINT_SPEED,
@@ -14,6 +20,7 @@ import {
   STILL_SPEED,
   TICKS_PER_SECOND,
 } from './tuning.ts';
+import type { Turn } from './turn.ts';
 
 /** Rested, and standing still. */
 export function startPlayer(at: Standing): Player {
@@ -45,28 +52,37 @@ export function standAt({ x, y, z, yaw }: Standing): Body {
   return { ...safe, feetY: y, speed: 0, fallSpeed: 0, onGround: true, safe };
 }
 
-/** Walks, or falls. There is no gravity on the ground: the body follows the floor by itself. */
+/** Walks, rolls or falls. There is no gravity on the ground: the body follows the floor by itself. */
 export function movePlayer(
+  { physics, level, walkers }: Turn,
   player: Player,
-  intent: Pick<Intent, 'moveRight' | 'moveForward' | 'sprint' | 'aimYaw'>,
-  physics: Physics,
-  walker: Walker,
+  intent: Intent,
+  monsters: readonly MonsterState[],
 ): Player {
-  const wish = Math.hypot(intent.moveRight, intent.moveForward);
-  // Half-pressed sticks walk slower, but diagonals are not faster.
-  const wanted = (intent.sprint ? SPRINT_SPEED : RUN_SPEED) * Math.min(wish, 1);
-  const yaw =
-    wish === 0 ? player.yaw : intent.aimYaw - Math.atan2(intent.moveRight, intent.moveForward);
-  const x = (-Math.sin(yaw) * wanted) / TICKS_PER_SECOND;
-  const z = (-Math.cos(yaw) * wanted) / TICKS_PER_SECOND;
-
+  const walker = walkers.player;
+  const { x, z, yaw } = wish(player, intent);
   const fallSpeed = player.onGround ? 0 : player.fallSpeed + GRAVITY / TICKS_PER_SECOND;
-  const moved = player.onGround
-    ? walker.walk(player, x, z)
-    : walker.fall(player, x, z, fallSpeed / TICKS_PER_SECOND);
+  const go = (from: Point, dx: number, dz: number): Moved =>
+    player.onGround
+      ? walker.walk(from, dx, dz)
+      : walker.fall(from, dx, dz, fallSpeed / TICKS_PER_SECOND);
+
+  let moved = go(player, x / TICKS_PER_SECOND, z / TICKS_PER_SECOND);
+  // A roll stops at the edge of a pit. One that leads back from an edge does not.
+  const isPit = (at: Point): boolean => physics.isPit(at, level.fallBelow);
+  const rolls = player.doing?.kind === 'roll';
+  if (rolls && isPit(moved) && isPit(along(moved, forwards(player.doing.yaw), PLAYER_RADIUS))) {
+    moved = go(player, 0, 0);
+  }
+  // It passes through monsters, but nobody else does.
+  const out = rolls || !moved.onGround ? null : wayOut(moved, monsters);
+  if (out) {
+    const pushed = walker.walk(moved, out.x, out.z);
+    if (!isPit(pushed)) moved = pushed;
+  }
 
   const at = { x: moved.x, y: moved.y, z: moved.z, yaw };
-  const covered = Math.hypot(at.x - player.x, at.z - player.z) * TICKS_PER_SECOND;
+  const covered = distance(at, player) * TICKS_PER_SECOND;
   return {
     ...player,
     ...at,
@@ -76,6 +92,58 @@ export function movePlayer(
     onGround: moved.onGround,
     safe: moved.onGround && isSafe(at, physics) ? at : player.safe,
   };
+}
+
+/** Where the player wants to go, in metres per second, and the way the body faces meanwhile. */
+function wish(
+  player: Player,
+  intent: Intent,
+): { readonly x: number; readonly z: number; readonly yaw: number } {
+  const { doing, yaw } = player;
+  const run = (speed: number, way: number, facing: number) => {
+    const { x, z } = forwards(way);
+    return { x: x * speed, z: z * speed, yaw: facing };
+  };
+  if (doing?.kind === 'die') return run(0, yaw, yaw);
+  if (doing?.kind === 'roll') {
+    const done = (doing.tick - 1) / (doing.length - 1);
+    return run(ROLL_SPEED.first + (ROLL_SPEED.last - ROLL_SPEED.first) * done, doing.yaw, yaw);
+  }
+  const casts = doing?.kind === 'cast';
+  const drinks = doing?.kind === 'heal';
+  const fastest = drinks ? HEAL_SPEED : intent.sprint && !casts ? SPRINT_SPEED : RUN_SPEED;
+  const way = wishedWay(intent);
+  // Half-pressed sticks walk slower, but diagonals are not faster.
+  const speed = fastest * Math.min(Math.hypot(intent.moveRight, intent.moveForward), 1);
+  return run(speed, way ?? yaw, casts ? intent.aimYaw : (way ?? yaw));
+}
+
+/** The way the player wants to go, or null for standing still. */
+export function wishedWay({ moveRight, moveForward, aimYaw }: Intent): number | null {
+  if (moveRight === 0 && moveForward === 0) return null;
+  return aimYaw - Math.atan2(moveRight, moveForward);
+}
+
+/** The next bit of the way out of the monsters that a body stands in, or null when it is free. */
+function wayOut(
+  at: Point,
+  monsters: readonly MonsterState[],
+): { readonly x: number; readonly z: number } | null {
+  let [x, z] = [0, 0];
+  for (const monster of monsters) {
+    const { radius, height } = MONSTERS[monster.kind];
+    const apart = distance(at, monster);
+    const deep = PLAYER_RADIUS + radius - apart;
+    // One that pounces reaches the player instead of pushing them along.
+    if (monster.phase === 'dead' || monster.phase === 'strike' || deep <= 0) continue;
+    if (at.y > monster.y + height || monster.y > at.y + PLAYER_HEIGHT) continue;
+    const step = Math.min(deep, PUSH_OUT_SPEED / TICKS_PER_SECOND);
+    // Exactly in the middle there is no way that leads out: take the monster's left side.
+    const way = apart > 0 ? forwards(yawTo(monster, at)) : forwards(monster.yaw + Math.PI / 2);
+    x += way.x * step;
+    z += way.z * step;
+  }
+  return x === 0 && z === 0 ? null : { x, z };
 }
 
 /** The floor under a point, when it is within one step of the feet. */

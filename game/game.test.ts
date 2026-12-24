@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { GameEvent } from './events.ts';
 import { Game } from './game.ts';
-import { IDLE, type Action, type Intent } from './intent.ts';
+import { IDLE, type Intent } from './intent.ts';
 import type { Level } from './level.ts';
 import type { GameState } from './state.ts';
 import { ahead, FLOOR, stairs, testLevel } from './test-level.ts';
+import { play, press, still } from './test-play.ts';
 import {
   CAMERA,
   DEATH_TICKS,
@@ -36,22 +36,6 @@ let game: Game;
 beforeAll(async () => {
   game = await Game.create(LEVEL);
 });
-
-function play(on: Game, from: GameState, intents: readonly Partial<Intent>[]) {
-  const events: GameEvent[] = [];
-  const states = [from];
-  let state = from;
-  for (const intent of intents) {
-    const result = on.step(state, { ...IDLE, ...intent });
-    state = result.state;
-    states.push(state);
-    events.push(...result.events);
-  }
-  return { state, states, events };
-}
-
-const still = (ticks: number): Partial<Intent>[] => Array.from({ length: ticks }, () => ({}));
-const press = (...pressed: Action[]): Partial<Intent> => ({ pressed });
 
 /** Runs, turns, climbs, pushes into things and presses keys. */
 const BUSY = Array.from({ length: 900 }, (_, i): Partial<Intent> => ({
@@ -172,12 +156,7 @@ describe('presses', () => {
       undefined,
     ]);
     expect(states[1]?.player.doing).toMatchObject({ kind: 'roll', length: ROLL_TICKS });
-    expect(events).toEqual([{ type: 'rolled', tick: 1, yaw: 0 }]);
-  });
-
-  it('are not used while something else is being done', () => {
-    const { events } = play(game, game.start, [press('cast', 'roll'), press('heal'), ...still(60)]);
-    expect(events.map(({ type }) => type)).toEqual(['spell-cast']);
+    expect(events).toMatchObject([{ type: 'rolled', tick: 1 }]);
   });
 });
 

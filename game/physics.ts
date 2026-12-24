@@ -143,6 +143,12 @@ export class Physics {
     };
   }
 
+  /** Whether someone there, on the ground or in the air, has only a pit or deep water below. */
+  isPit(at: Point, fallBelow: number): boolean {
+    const y = at.y + STEP_HEIGHT;
+    return this.floorUnder({ ...at, y }, y - fallBelow) === null;
+  }
+
   /** A body that walks. It is not in anybody's way, and it keeps no place of its own. */
   createWalker(radius: number, height: number): Walker {
     const collider = this.#world.createCollider(

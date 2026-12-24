@@ -52,3 +52,25 @@ export function along(from: Point, direction: Point, distance: number): Point {
     z: from.z + direction.z * distance,
   };
 }
+
+/** The way from one place to another over the ground, as a yaw. */
+export const yawTo = (from: Point, to: Point): number => Math.atan2(from.x - to.x, from.z - to.z);
+
+/** How far to turn from one yaw to another, the short way round. Positive turns left. */
+export const turnTo = (from: number, to: number): number =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** Metres over the ground. */
+export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
+
+export const inArea = ({ x, z }: Point, { minX, maxX, minZ, maxZ }: Area): boolean =>
+  x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+
+/** How far along a lane a point lies, in metres, or null when it lies beside it. */
+export function alongLane(lane: Lane, point: Point): number | null {
+  const ahead = forwards(lane.yaw);
+  const [x, z] = [point.x - lane.x, point.z - lane.z];
+  const along = x * ahead.x + z * ahead.z;
+  const aside = Math.abs(x * ahead.z - z * ahead.x);
+  return along < 0 || along > lane.length || aside > lane.width / 2 ? null : along;
+}
