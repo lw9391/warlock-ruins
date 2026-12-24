@@ -26,8 +26,10 @@ test('?hero= plays, casts on the run and rolls', async ({ page }) => {
   await page.keyboard.up('KeyW');
   await shown('idle');
   // Both keys in the same tick: ahead, not backwards.
+  // Watched from the start, because the roll can be over before a slow browser ends the script.
+  const rolled = shown('roll');
   await game(page, 'play', [{ moveForward: 1, pressed: ['roll'] }, ...running]);
-  await shown('roll');
+  await rolled;
   await shown('idle');
   await game(page, 'poseWarlock', 'run+cast', 0.4);
   await game(page, 'photograph', 'warlock');
