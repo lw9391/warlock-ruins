@@ -61,6 +61,7 @@ Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `to
 | `?perf` | Shows frame time, draw calls, triangles and texture memory, and always draws at 1920 × 1080, fitted into the window, so that numbers from different screens can be compared |
 | `?zone=plaza`, `jungle`, `cenote`, `pyramid` | Light and fog of that zone in the stress scene |
 | `?scale=0.7` to `1` | Resolution scale |
+| `?hero=own`, `makehuman`, `quaternius` | One of the three bodies being compared instead of the present warlock (tools/assets/heroes/README.md). `npm run strips -- own` saves strips of its movements to `shots/` |
 | `?test` | Adds `window.warlockTest`, through which the browser tests and `npm run shots` drive the game (`app/test-hook.ts`) |
 
 ## 3. The loop

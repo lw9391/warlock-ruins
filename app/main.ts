@@ -19,6 +19,7 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
     canvas,
     assets: `${import.meta.env.BASE_URL}assets/`,
     zone: options.zone,
+    hero: options.hero,
   });
 
   const fit = (): void => {

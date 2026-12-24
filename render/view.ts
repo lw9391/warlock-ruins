@@ -9,8 +9,10 @@ import {
 import type { GameEvent, GameState, Player } from '../game/game.ts';
 import { Lighting, type ZoneName } from './atmosphere.ts';
 import { blendPlayer } from './blend.ts';
+import type { Character } from './characters/character.ts';
 import { Warlock } from './characters/warlock.ts';
 import { GpuTimer } from './gpu-timer.ts';
+import type { HeroName } from './heroes/load.ts';
 import { createSharedUniforms, type SharedUniforms } from './material.ts';
 import { Post } from './post.ts';
 import { StressScene } from './stress/scene.ts';
@@ -38,6 +40,8 @@ export interface ViewOptions {
   /** Address of public/assets, ending in a slash. */
   readonly assets: string;
   readonly zone: ZoneName;
+  /** One of the bodies being compared, instead of the present warlock. */
+  readonly hero: HeroName | undefined;
 }
 
 export interface ViewStats {
@@ -58,7 +62,7 @@ export class NoWebGlError extends Error {}
 
 /** Everything that is drawn. It reads the game's state and events and never changes them. */
 export class View {
-  readonly warlock: Warlock;
+  readonly warlock: Character;
   readonly #renderer: WebGLRenderer;
   readonly #scene: Scene;
   readonly #camera = new PerspectiveCamera(FOLLOW.fieldOfView, 1, 0.1, 400);
@@ -91,10 +95,13 @@ export class View {
       realShadows: lighting.hasShadows,
       landmark: lighting.hasLandmark,
     });
-    const warlock = await Warlock.load(
-      `${options.assets}characters/warlock.glb`,
-      stress.characterMaterial,
-    );
+    const folder = `${options.assets}characters/`;
+    const { hero } = options;
+    const warlock = hero
+      ? await import('./heroes/load.ts').then(({ loadHero }) =>
+          loadHero(`${folder}heroes/`, hero, shared),
+        )
+      : await Warlock.load(`${folder}warlock.glb`, stress.characterMaterial);
     scene.add(warlock.root);
     return new View(renderer, scene, shared, lighting, stress, warlock);
   }
@@ -105,7 +112,7 @@ export class View {
     shared: SharedUniforms,
     lighting: Lighting,
     stress: StressScene,
-    warlock: Warlock,
+    warlock: Character,
   ) {
     this.#renderer = renderer;
     this.#scene = scene;
@@ -180,7 +187,8 @@ export class View {
   get stats(): ViewStats {
     const { render } = this.#renderer.info;
     const { width, height } = this.#renderer.domElement;
-    const textures = this.#stress.textures.reduce((sum, texture) => {
+    const pictures = [...this.#stress.textures, ...this.warlock.textures];
+    const textures = pictures.reduce((sum, texture) => {
       const { width: w, height: h } = texture.image as { width: number; height: number };
       // Four bytes for each pixel, and a third more for the smaller copies.
       return sum + (w * h * 4 * 4) / 3;
