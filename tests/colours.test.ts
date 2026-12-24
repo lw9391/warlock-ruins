@@ -20,11 +20,7 @@ async function usersOf(name: keyof typeof PALETTE): Promise<string[]> {
 
 describe('colours that mean something', () => {
   it('uses red only for what is about to hurt', async () => {
-    expect(await usersOf('danger')).toEqual([
-      'effects/lanes.ts',
-      'room/monster-figure.ts',
-      'room/traps.ts',
-    ]);
+    expect(await usersOf('danger')).toEqual(['effects/lanes.ts', 'room/traps.ts']);
   });
 
   it('gives no spell a light that could be taken for danger or for a reward', () => {

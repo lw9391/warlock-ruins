@@ -45,7 +45,7 @@ render/   Turns game state and events into the picture: scene, materials, charac
 audio/    Turns game events into sound.
 ui/       HUD, menus, journal, settings (Preact).
 app/      Entry point: loop, input, wiring the parts together.
-tools/    Node scripts: level checks, screenshots, asset processing. The bodies in tools/assets/heroes are built by Python scripts for Blender, run by hand.
+tools/    Node scripts: level checks, screenshots, asset processing. The bodies in tools/assets/heroes and tools/assets/beast are built by Python scripts for Blender, run by hand.
 public/   Static files; public/assets holds models and sounds, listed in public/assets/CREDITS.md.
 tests/    Tests that belong to no single folder: folder boundaries, and the built game in a browser (tests/browser).
 docs/

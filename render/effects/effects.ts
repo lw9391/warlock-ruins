@@ -209,7 +209,7 @@ export class Effects {
         if (event.phase === 'strike') this.#puff(above(monster, 0.1), 12, 0.6);
         if (event.phase === 'stagger') {
           particles.emit({
-            at: above(monster, 1.3),
+            at: above(monster, 1),
             count: 7,
             sign: 'brokenRing',
             colour: LIGHT_OF.force,
@@ -220,7 +220,7 @@ export class Effects {
             weight: 1,
           });
         }
-        if (event.phase === 'dead') this.#puff(above(monster, 0.4), 36, 0.9);
+        if (event.phase === 'dead') this.#puff(above(monster, 0.2), 14, 0.7);
         return;
       }
       default:

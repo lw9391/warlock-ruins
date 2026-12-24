@@ -56,7 +56,7 @@ export class RoomScene {
       doubleSided: true,
       character: true,
     });
-    const monsters = await Monsters.load(scene, level.monsters, { folder, shared, material });
+    const monsters = await Monsters.load(scene, level.monsters, { folder, shared });
     return new RoomScene(scene, parts, grain, material, monsters);
   }
 
@@ -103,7 +103,7 @@ export class RoomScene {
 
   /** The textures in use. */
   get textures(): readonly Texture[] {
-    return [this.#greyGrain ?? this.#grain];
+    return [this.#greyGrain ?? this.#grain, ...this.#monsters.textures];
   }
 
   /** Slow: shaders are compiled again, and new textures sent, before the next picture. */

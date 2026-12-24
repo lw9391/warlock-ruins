@@ -1,4 +1,12 @@
-import { Color, Mesh, PlaneGeometry, ShaderMaterial, type Camera, type Scene } from 'three';
+import {
+  Color,
+  Mesh,
+  PlaneGeometry,
+  ShaderMaterial,
+  type Camera,
+  type Scene,
+  type Texture,
+} from 'three';
 import type { GameEvent } from '../../game/events.ts';
 import type { MonsterSpawn } from '../../game/level.ts';
 import type { Spell } from '../../game/spells.ts';
@@ -8,7 +16,7 @@ import { Cover, FlatMaterial, Skin } from '../effects/cover.ts';
 import type { Lanes } from '../effects/lanes.ts';
 import { LIGHT_OF } from '../effects/signs.ts';
 import { PALETTE } from '../palette.ts';
-import { loadMonster, type MonsterFigure, type MonsterParts } from './monster-figure.ts';
+import { loadMonsters, type MonsterFigure, type MonsterParts } from './monster-figure.ts';
 
 /** Seconds that a hit turns a monster bright. */
 const FLASH = 0.11;
@@ -16,7 +24,7 @@ const FLASH = 0.11;
 const BAR = 3;
 const BAR_FADE = 0.4;
 /** Metres above the feet, for the bar. */
-const BAR_HEIGHT = 1.75;
+const BAR_HEIGHT = 1.35;
 
 /** How much of a warning has passed, from 0 to 1: the hit lands when it is full. */
 export const progress = ({ seconds, length }: { seconds: number; length: number }): number =>
@@ -61,7 +69,6 @@ class Monster {
     const shown = blendMonster(from, to, blend);
     const { root } = this.figure;
     root.position.set(shown.x, shown.y, shown.z);
-    root.rotation.y = shown.yaw;
     const gone = shown.phase === 'dead' && progress(shown) === 1;
     root.visible = !gone;
     if (gone) {
@@ -87,9 +94,10 @@ class Monster {
     if (cover) cover.value = Math.min(1, this.#barFor / BAR_FADE);
   }
 
-  /** Forgets every hit, for monsters that are new again. */
+  /** Forgets everything, for monsters that are new again. */
   clear(): void {
     this.#flashFor = this.#barFor = 0;
+    this.figure.startAfresh();
   }
 }
 
@@ -102,7 +110,8 @@ export class Monsters {
     spawns: readonly MonsterSpawn[],
     parts: MonsterParts,
   ): Promise<Monsters> {
-    const figures = await Promise.all(spawns.map(({ kind }) => loadMonster(kind, parts)));
+    const kinds = spawns.map(({ kind }) => kind);
+    const figures = await loadMonsters(kinds, parts);
     return new Monsters(
       figures.map((figure, i) => new Monster(scene, spawns[i]?.id ?? '', figure)),
     );
@@ -110,6 +119,11 @@ export class Monsters {
 
   private constructor(monsters: readonly Monster[]) {
     this.#monsters = monsters;
+  }
+
+  get textures(): readonly Texture[] {
+    // Bodies of one kind share theirs.
+    return [...new Set(this.#monsters.flatMap(({ figure }) => figure.textures))];
   }
 
   handle(events: readonly GameEvent[]): void {
