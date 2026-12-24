@@ -35,4 +35,5 @@ Tasks marked **(owner)** are for the owner. Never tick them. Automated checks ca
 
 - An imperative summary naming the task: `Add roll with invulnerability (task 1.3)`. The body says why.
 - No AI model names in the repository's files.
+- Work on a branch, one pull request per milestone. The owner merges; never push game code to `main` or merge yourself. Merging publishes the game.
 - Never force-push or rewrite pushed history.

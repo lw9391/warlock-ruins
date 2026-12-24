@@ -10,6 +10,7 @@ Decided by the owner (2026-12-24): desktop browser, third person, secrets and co
 
 - **Length:** about 25 minutes to beat the guardian and 30 to 45 minutes to find all ten secrets, on a first run*.
 - **Rule for every feature:** a spell must be useful both in a fight and on a secret, or it is not in the MVP.
+- **Mood:** eerie, no blood.
 - **Setting:** an invented civilisation that borrows from Mesoamerican architecture. No real gods, sacred figures or real glyph texts.
 
 ### The loop

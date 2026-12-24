@@ -92,16 +92,14 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 | No fitting free characters | Decided in 0.6; three of the five are rigid parts already |
 | Too slow on ordinary laptops | Measured in 0.8, before any content exists |
 
-## Open questions for the owner
+## Decided by the owner (2026-12-24)
 
-Each has a default, so none of them blocks M0.
-
-| Question | Default |
+| Question | Decision |
 |---|---|
-| How should finished work reach `main`? | One pull request per milestone, reviewed, then merged by the owner. The merge publishes it, the owner plays it, and the gate decides whether the next milestone starts. M3 has two, one before 3.2. The planning documents went straight to `main`, as asked |
-| Which licence should the code have? The repository is public, and without one nobody may reuse it | None for now |
-| Is *Warlock Ruins* the final name? | Working title |
-| How dark or bloody? | Eerie, no blood |
+| How finished work reaches `main` | One pull request per milestone, reviewed, then merged by the owner. The merge publishes it, the owner plays it, and the gate decides whether the next milestone starts. M3 has two, one before 3.2. Only the planning documents went straight to `main` |
+| Licence for the code | None for now |
+| Mood | Eerie, no blood |
+| Name | *Warlock Ruins* is temporary. Keep the title shown to players in one place, so it is easy to change |
 
 ## Follow-ups from reviews
 
