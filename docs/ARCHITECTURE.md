@@ -25,7 +25,7 @@ A throwaway scene with Three 0.188.0, Rapier 0.21.0 and Vite 8.4.6 showed:
 - Rapier runs in Node unchanged.
 - **Stairs:** the character controller climbs steps of 0.2 to 0.38 m only if the downward speed is small while the character stands on the ground (0.5 m/s worked). With 6 m/s it jams at the first step and does not move. Ramps work either way, but the higher speed slows the climb. Rule: full gravity in the air only.
 
-Not checked: frame rate on a real laptop, and which animation clips the free character packs contain (PLAN, tasks 0.5 to 0.8).
+Not checked yet: frame rate on a real laptop (PLAN, task 0.8).
 
 ## 2. Folders and what may import what
 
@@ -53,6 +53,15 @@ Other tests sit next to the file they test, as `name.test.ts`.
 | `tools/` | `game/`, `levels/`; types from `app/` |
 
 Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `tools/` and `tests/` run in Node, never reach the player and are not restricted. The type checker hides the DOM and timers from `game/` and `levels/`, and lint refuses `Date` and `Math.random` there.
+
+### Options in the address
+
+| Option | What it does |
+|---|---|
+| `?perf` | Shows frame time, draw calls, triangles and texture memory, and always draws at 1920 × 1080, fitted into the window, so that numbers from different screens can be compared |
+| `?zone=plaza`, `jungle`, `cenote`, `pyramid` | Light and fog of that zone in the stress scene |
+| `?scale=0.7` to `1` | Resolution scale |
+| `?test` | Adds `window.warlockTest`, through which the browser tests and `npm run shots` drive the game (`app/test-hook.ts`) |
 
 ## 3. The loop
 
@@ -111,7 +120,7 @@ State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `st
 | Secret scripts, in Node | For every secret, a script of goals (go to this waypoint, beat this group of monsters, aim at that object, cast) opens it from the nearest shrine. Goals survive changes of layout and tuning; recorded key presses would not |
 | Bypass attempts, in Node | For every secret, the same script without the needed spell, plus sprinting, rolling, taking the hit and the wrong spells, does not open it. This catches known tricks; it cannot prove there are no others |
 | Browser | Fed with `Intent` through a test hook and waiting for ticks, not seconds, since the test browser draws slowly: the built game starts without errors, moves, casts, opens a secret, dies, comes back, and resumes after a reload |
-| Screenshots | Fixed camera positions saved for a person or reviewer to look at; not compared pixel by pixel |
+| Screenshots | `npm run shots` saves fixed camera positions to `shots/` for a person or reviewer to look at; not compared pixel by pixel |
 
 Every tunable number lives in `game/tuning.ts` or in data, not inline. Automated tests cannot tell whether the game feels good: that is the owner's playtest at the end of each milestone.
 

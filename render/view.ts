@@ -1,0 +1,201 @@
+import {
+  ACESFilmicToneMapping,
+  PCFShadowMap,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import type { GameEvent, GameState } from '../game/game.ts';
+import { Lighting, type ZoneName } from './atmosphere.ts';
+import { blendPlayer } from './blend.ts';
+import { Warlock } from './characters/warlock.ts';
+import { GpuTimer } from './gpu-timer.ts';
+import { createSharedUniforms, type SharedUniforms } from './material.ts';
+import { Post } from './post.ts';
+import { StressScene } from './stress/scene.ts';
+
+/** Fixed views for screenshots and for checking the budgets. `play` follows the player. */
+export type CameraName = 'play' | 'start' | 'overview' | 'warlock' | 'jaguar';
+
+type Place = readonly [x: number, y: number, z: number];
+
+export const CAMERAS: Readonly<
+  Record<CameraName, { readonly from: Place; readonly to: Place } | null>
+> = {
+  play: null,
+  start: { from: [0.6, 2.6, 8.5], to: [0, 1.6, -9] },
+  overview: { from: [-6, 8, 13], to: [1, 0, -7] },
+  warlock: { from: [-1.7, 1.7, -2.6], to: [0, 1.05, 0] },
+  jaguar: { from: [-0.6, 1.4, -1.6], to: [-3.3, 0.75, -3.1] },
+};
+
+/** DESIGN, section 9. Aiming, collision and settings come with task 1.2. */
+const FOLLOW = { height: 1.5, behind: 4.5, right: 0.6, fieldOfView: 60 };
+
+export interface ViewOptions {
+  readonly canvas: HTMLCanvasElement;
+  /** Address of public/assets, ending in a slash. */
+  readonly assets: string;
+  readonly zone: ZoneName;
+}
+
+export interface ViewStats {
+  readonly drawCalls: number;
+  readonly triangles: number;
+  readonly textureMegabytes: number;
+  readonly width: number;
+  readonly height: number;
+  readonly gpuMilliseconds: number | undefined;
+  readonly gpuName: string;
+}
+
+/** Everything that is drawn. It reads the game's state and events and never changes them. */
+export class View {
+  readonly warlock: Warlock;
+  readonly #renderer: WebGLRenderer;
+  readonly #scene: Scene;
+  readonly #camera = new PerspectiveCamera(FOLLOW.fieldOfView, 1, 0.1, 400);
+  readonly #post: Post;
+  readonly #lighting: Lighting;
+  readonly #stress: StressScene;
+  readonly #shared: SharedUniforms;
+  readonly #timer: GpuTimer;
+  readonly #gpuName: string;
+  #cameraName: CameraName = 'play';
+  #seconds = 0;
+
+  static async create(options: ViewOptions): Promise<View> {
+    const renderer = new WebGLRenderer({
+      canvas: options.canvas,
+      // The after-effects smooth the edges.
+      antialias: false,
+      powerPreference: 'high-performance',
+    });
+    const scene = new Scene();
+    const shared = createSharedUniforms();
+    const lighting = new Lighting(scene, options.zone, shared);
+    const stress = new StressScene(scene, shared, {
+      realShadows: lighting.hasShadows,
+      landmark: lighting.hasLandmark,
+    });
+    const warlock = await Warlock.load(
+      `${options.assets}characters/warlock.glb`,
+      stress.characterMaterial,
+    );
+    scene.add(warlock.root);
+    return new View(renderer, scene, shared, lighting, stress, warlock);
+  }
+
+  private constructor(
+    renderer: WebGLRenderer,
+    scene: Scene,
+    shared: SharedUniforms,
+    lighting: Lighting,
+    stress: StressScene,
+    warlock: Warlock,
+  ) {
+    this.#renderer = renderer;
+    this.#scene = scene;
+    this.#shared = shared;
+    this.#lighting = lighting;
+    this.#stress = stress;
+    this.warlock = warlock;
+    renderer.toneMapping = ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFShadowMap;
+    // A frame is many draws: shadows, scene and after-effects. Count them together.
+    renderer.info.autoReset = false;
+    this.#post = new Post(renderer, scene, this.#camera);
+
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    this.#timer = new GpuTimer(gl);
+    const names = gl.getExtension('WEBGL_debug_renderer_info');
+    this.#gpuName = String(gl.getParameter(names?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+  }
+
+  /** The size of the picture in real pixels. How large it is shown is up to the page. */
+  setSize(width: number, height: number): void {
+    this.#renderer.setPixelRatio(1);
+    this.#renderer.setSize(width, height, false);
+    this.#post.setSize(width, height);
+    this.#camera.aspect = width / height;
+    this.#camera.updateProjectionMatrix();
+  }
+
+  setCamera(name: CameraName): void {
+    this.#cameraName = name;
+  }
+
+  handle(events: readonly GameEvent[]): void {
+    for (const event of events) this.warlock.act(event.action);
+  }
+
+  /** Draws the game between two ticks, `seconds` after the last picture. */
+  draw(previous: GameState, current: GameState, blend: number, seconds: number): void {
+    this.#seconds += seconds;
+    const player = blendPlayer(previous.player, current.player, blend);
+    const feet = new Vector3(player.x, player.y, player.z);
+
+    const { root } = this.warlock;
+    root.position.copy(feet);
+    // The pack's characters face +Z, the game's zero direction is -Z.
+    root.rotation.y = player.yaw + Math.PI;
+    this.warlock.update(seconds, player.speed);
+
+    this.#shared.time.value = this.#seconds;
+    this.#placeCamera(feet);
+    this.#stress.update(feet, this.#seconds);
+    this.#lighting.update(feet, this.#camera.position, this.#stress.fires, this.#seconds);
+
+    this.#renderer.info.reset();
+    this.#timer.begin();
+    this.#post.render(seconds);
+    this.#timer.end();
+  }
+
+  /** Puts everything that moves by itself at a fixed moment, so that pictures can be compared. */
+  holdAt(seconds: number): void {
+    this.#seconds = seconds;
+  }
+
+  get stats(): ViewStats {
+    const { render } = this.#renderer.info;
+    const { width, height } = this.#renderer.domElement;
+    const textures = this.#stress.textures.reduce((sum, texture) => {
+      const { width: w, height: h } = texture.image as { width: number; height: number };
+      // Four bytes for each pixel, and a third more for the smaller copies.
+      return sum + (w * h * 4 * 4) / 3;
+    }, this.#lighting.shadowBytes);
+    return {
+      drawCalls: render.calls,
+      triangles: Math.round(render.triangles),
+      textureMegabytes: textures / 2 ** 20,
+      width,
+      height,
+      gpuMilliseconds: this.#timer.milliseconds,
+      gpuName: this.#gpuName,
+    };
+  }
+
+  /** Compiles every shader and uploads every texture, so that the first frames do not stutter. */
+  async warmUp(): Promise<void> {
+    for (const texture of this.#stress.textures) this.#renderer.initTexture(texture);
+    await this.#renderer.compileAsync(this.#scene, this.#camera);
+  }
+
+  #placeCamera(feet: Vector3): void {
+    const fixed = CAMERAS[this.#cameraName];
+    if (fixed) {
+      this.#camera.position.set(...fixed.from);
+      this.#camera.lookAt(...fixed.to);
+      return;
+    }
+    this.#camera.position.set(
+      feet.x + FOLLOW.right,
+      feet.y + FOLLOW.height + 0.5,
+      feet.z + FOLLOW.behind,
+    );
+    this.#camera.lookAt(feet.x + FOLLOW.right, feet.y + FOLLOW.height, feet.z);
+  }
+}

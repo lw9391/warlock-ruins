@@ -1,0 +1,155 @@
+import {
+  Color,
+  DoubleSide,
+  FrontSide,
+  MeshLambertMaterial,
+  ShaderChunk,
+  Vector2,
+  type IUniform,
+  type Texture,
+} from 'three';
+
+/** Values that every material shares, so that changing them here changes the whole picture. */
+export interface SharedUniforms {
+  readonly time: IUniform<number>;
+  readonly lightPattern: IUniform<Texture | null>;
+  /** 0 for plain sunlight, 1 for the full pattern. */
+  readonly lightPatternAmount: IUniform<number>;
+  /** Metres the sunlight moves sideways for each metre it falls. */
+  readonly sunSlant: IUniform<Vector2>;
+  /** Colour of everything that glows on a character, chosen by the selected spell. */
+  readonly spellColour: IUniform<Color>;
+}
+
+export function createSharedUniforms(): SharedUniforms {
+  return {
+    time: { value: 0 },
+    lightPattern: { value: null },
+    lightPatternAmount: { value: 0 },
+    sunSlant: { value: new Vector2() },
+    spellColour: { value: new Color('#FF8A1F') },
+  };
+}
+
+export interface WorldMaterialOptions {
+  readonly shared: SharedUniforms;
+  readonly grain: Texture;
+  /** Metres covered by one copy of the grain. */
+  readonly grainSize?: number;
+  readonly doubleSided?: boolean;
+  /** Characters get a light edge, and their glow follows the selected spell. */
+  readonly character?: boolean;
+}
+
+/**
+ * The one material of the world: colours from the vertices, one grain texture laid over everything
+ * from three sides, sunlight through leaves or water, and glow from the `_glow` attribute.
+ */
+export function worldMaterial(options: WorldMaterialOptions): MeshLambertMaterial {
+  const { shared, grain, grainSize = 3, doubleSided = false, character = false } = options;
+  const material = new MeshLambertMaterial({
+    vertexColors: true,
+    side: doubleSided ? DoubleSide : FrontSide,
+  });
+  if (character) material.defines = { ...material.defines, IS_CHARACTER: '' };
+
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      time: shared.time,
+      lightPattern: shared.lightPattern,
+      lightPatternAmount: shared.lightPatternAmount,
+      sunSlant: shared.sunSlant,
+      spellColour: shared.spellColour,
+      grain: { value: grain },
+      grainScale: { value: 1 / grainSize },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        attribute float _glow;
+        varying float vGlow;
+        varying vec3 vPlace;
+        varying vec3 vGrainPlace;
+        varying vec3 vGrainNormal;`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        /* glsl */ `#include <project_vertex>
+        vec4 place = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          place = instanceMatrix * place;
+        #endif
+        place = modelMatrix * place;
+        vPlace = place.xyz;
+        vGlow = _glow;
+        #ifdef USE_SKINNING
+          // On something that moves, the grain has to stick to the body.
+          vGrainPlace = position;
+          vGrainNormal = normal;
+        #else
+          vGrainPlace = place.xyz;
+          vGrainNormal = inverseTransformDirection(transformedNormal, viewMatrix);
+        #endif`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        uniform float time;
+        uniform sampler2D grain;
+        uniform float grainScale;
+        uniform sampler2D lightPattern;
+        uniform float lightPatternAmount;
+        uniform vec2 sunSlant;
+        uniform vec3 spellColour;
+        varying float vGlow;
+        varying vec3 vPlace;
+        varying vec3 vGrainPlace;
+        varying vec3 vGrainNormal;
+
+        float grainAt(vec3 place, vec3 normal) {
+          vec3 weight = pow(abs(normal), vec3(4.0));
+          weight /= weight.x + weight.y + weight.z;
+          return texture2D(grain, place.zy * grainScale).r * weight.x
+            + texture2D(grain, place.xz * grainScale).r * weight.y
+            + texture2D(grain, place.xy * grainScale).r * weight.z;
+        }
+
+        float sunPattern() {
+          // Slide down the slanted light, so that the pattern falls along the sun's rays.
+          vec2 spot = (vPlace.xz + vPlace.y * sunSlant) * 0.07;
+          float moving = texture2D(lightPattern, spot + vec2(time * 0.012, sin(time * 0.5) * 0.02)).r;
+          float slower = texture2D(lightPattern, spot * 0.61 - vec2(time * 0.007, time * 0.004)).r;
+          return mix(1.0, moving * 0.6 + slower * 0.6, lightPatternAmount);
+        }`,
+      )
+      .replace(
+        '#include <lights_pars_begin>',
+        // Only the sun is a directional light.
+        ShaderChunk.lights_pars_begin.replace(
+          'light.color = directionalLight.color;',
+          'light.color = directionalLight.color * sunPattern();',
+        ),
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+        diffuseColor.rgb *= 0.72 + 0.56 * grainAt(vGrainPlace, vGrainNormal);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `#include <emissivemap_fragment>
+        #ifdef IS_CHARACTER
+          totalEmissiveRadiance += spellColour * vGlow * 4.0;
+          float edge = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+          totalEmissiveRadiance += vec3(0.10, 0.11, 0.16) * edge * edge * edge;
+        #else
+          totalEmissiveRadiance += vColor.rgb * vGlow;
+        #endif`,
+      );
+  };
+  // Three reuses compiled shaders by this key; the replaced text depends on nothing else.
+  material.customProgramCacheKey = () => (character ? 'character' : 'world');
+  return material;
+}

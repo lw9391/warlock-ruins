@@ -2,7 +2,7 @@
 
 Sun-bleached stone at golden hour above; cold dark water and firelight below. The ruins feel abandoned but still switched on. **Magic is the only saturated thing in the world, so every glow means something.**
 
-All numbers are starting values. Nothing here has been seen on screen yet; task 2.8 in the [plan](PLAN.md) proves it on one finished corner before the rest is built.
+All numbers are starting values. The stress scene of milestone 0 uses the light, fog and after-effects of section 3 with stand-in shapes; task 2.8 in the [plan](PLAN.md) proves the look on one finished corner before the rest is built.
 
 ## 1. Palette
 
@@ -64,8 +64,8 @@ In order of value:
 
 | Who | Outline | Made from |
 |---|---|---|
-| Warlock | Tall pointed hood, short uneven cape, staff with a floating orb. Robe `#2B2F5A`, trim `#E8DCC0`, against warm stone | A CC0 rigged character, recoloured, with a code-built hood and staff |
-| Jaguar Husk | Low, long, oversized mask | A CC0 rigged animal, or rigid parts |
+| Warlock | Tall pointed hood, short uneven cape, staff with a floating orb. Robe `#2B2F5A`, trim `#E8DCC0`, against warm stone | The mage of KayKit's Adventurers pack (CC0), recoloured, with a code-built hood and staff |
+| Jaguar Husk | Low, long, oversized mask | Rigid parts, moved by code |
 | Obsidian Sentinel | 2.4 m slab with a block shield; pale cracked core on its back | Rigid parts, moved by code |
 | Mask Wraith | Floating mask over a tapering cloth | Rigid parts, moved by code |
 | Guardian | Giant stone head, two floating hands | Rigid parts, moved by code |
@@ -73,8 +73,13 @@ In order of value:
 - Each character is one merged mesh, with moving parts driven by bones, so it costs one draw call and one more for its shadow.
 - The orb and the robe's hem glow in the selected spell's colour, so the player can see the choice without looking at the HUD.
 - Pack characters lose their own textures and use the world's material and palette, with a light rim and slightly larger heads and hands.
-- **If no pack fits (task 0.6):** the warlock and jaguar are built from rigid parts too. The robe hides the legs, which makes this workable.
 - Only assets with a clear free licence, listed with source and licence in `public/assets/CREDITS.md`.
+
+### Where the characters come from (decided in task 0.6, 2026-12-24)
+
+- **Warlock: the pack.** `Mage.glb` has 76 clips on one skeleton. Looked at in the scene: idle, run, cast, hit and death fit as they are, and so do clips for Spirit Sight and healing. There is **no real roll**: the nearest is a 0.4 s dodge hop, stretched to the 0.6 s of the game's roll. If that does not feel right at the gate of milestone 1, the roll is moved by code. The body is short and wide, and in idle the staff points at the floor; both are for task 4.2.
+- **Jaguar Husk: rigid parts.** No rigged big cat was found with a clear free licence and an attack. Most are paid. The nearest, a free jaguar on vinish.dev, lists idle, walk, trot, run, sit and roar, without a pounce, hit or death; its licence and files could not be checked, because the site cannot be reached from the cloud session. Rigid parts also suit a stone body, and the wind-up and pounce have to match the rules' timing exactly. A first version gallops in the stress scene.
+- **Sentinel, wraith, guardian:** rigid parts, as planned.
 
 ## 6. Effects
 
@@ -109,6 +114,8 @@ One inscription-like typeface with an open licence for titles, a plain sans-seri
 | First download | 15 MB compressed |
 
 Pixel ratio is capped at 1 by default, with resolution scaling between 0.7 and 1.
+
+The browser test checks triangles, draw calls and texture memory in view against these limits. The stress scene fills more than 90% of draw calls, triangles and texture memory in the view behind the player.
 
 ## 9. How the look is reviewed
 
