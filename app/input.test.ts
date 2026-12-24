@@ -31,6 +31,14 @@ describe('held keys', () => {
     expect(input.take().sprint).toBe(false);
   });
 
+  it('counts a new press even if the last release never came', () => {
+    const input = new Input();
+    input.down('Space');
+    input.down('Space', true);
+    input.down('Space');
+    expect(input.take().pressed).toEqual(['roll', 'roll']);
+  });
+
   it('stops moving when the page loses the keyboard, but keeps the presses', () => {
     const input = new Input();
     input.down('KeyW');

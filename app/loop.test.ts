@@ -29,7 +29,7 @@ function play(frames: readonly number[], ticks: number) {
       states.push(loop.current);
       return scripted(states.length);
     },
-    onEvents: (list) => events.push(...list),
+    onTick: (_state, list) => events.push(...list),
   });
   let now = 0;
   for (let i = 0; states.length <= ticks; i++) {
@@ -124,7 +124,7 @@ describe('key presses are never lost or doubled', () => {
     const loop = new Loop({
       initial,
       nextIntent: () => input.take(),
-      onEvents: (events) => used.push(...events.map((event) => event.action)),
+      onTick: (_state, events) => used.push(...events.map((event) => event.action)),
     });
     let now = 0;
     loop.frame(now);
@@ -171,7 +171,7 @@ describe('key presses are never lost or doubled', () => {
   it('does not press again while the browser repeats a held key', () => {
     const { input, used, frame } = playing();
     for (let i = 0; i < 10; i++) {
-      input.down('KeyE');
+      input.down('KeyE', i > 0);
       frame(1.01);
     }
     expect(used).toEqual(['use']);

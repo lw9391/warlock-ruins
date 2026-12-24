@@ -24,6 +24,10 @@ describe('moving', () => {
     expect(z).toBeLessThan(0);
   });
 
+  it('is slower with a half-pressed stick', () => {
+    expect(second({ moveForward: 0.5 }).z).toBeCloseTo(-RUN_SPEED / 2);
+  });
+
   it('moves relative to the aim direction', () => {
     const left = second({ moveForward: 1, aimYaw: Math.PI / 2 });
     expect(left.x).toBeCloseTo(-RUN_SPEED);

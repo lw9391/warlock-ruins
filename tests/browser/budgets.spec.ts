@@ -9,9 +9,9 @@ const LIMIT = { drawCalls: 150, triangles: 350_000, textureMegabytes: 128, downl
 
 const VIEWS = [
   ['plaza', ['play', 'start', 'overview', 'warlock', 'jaguar']],
-  ['jungle', ['play', 'overview']],
-  ['cenote', ['play', 'overview']],
-  ['pyramid', ['play', 'overview']],
+  ['jungle', ['play', 'start', 'overview']],
+  ['cenote', ['play', 'start', 'overview']],
+  ['pyramid', ['play', 'start', 'overview']],
 ] as const;
 
 for (const [zone, cameras] of VIEWS) {

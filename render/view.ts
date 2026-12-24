@@ -6,7 +6,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { GameEvent, GameState } from '../game/game.ts';
+import type { GameEvent, GameState, Player } from '../game/game.ts';
 import { Lighting, type ZoneName } from './atmosphere.ts';
 import { blendPlayer } from './blend.ts';
 import { Warlock } from './characters/warlock.ts';
@@ -53,6 +53,9 @@ export interface ViewStats {
   readonly gpuName: string;
 }
 
+/** The browser cannot draw in 3D: no WebGL 2, or it is switched off. */
+export class NoWebGlError extends Error {}
+
 /** Everything that is drawn. It reads the game's state and events and never changes them. */
 export class View {
   readonly warlock: Warlock;
@@ -67,14 +70,20 @@ export class View {
   readonly #gpuName: string;
   #cameraName: CameraName = 'play';
   #seconds = 0;
+  #shown: Player | undefined;
 
   static async create(options: ViewOptions): Promise<View> {
-    const renderer = new WebGLRenderer({
-      canvas: options.canvas,
-      // The after-effects smooth the edges.
-      antialias: false,
-      powerPreference: 'high-performance',
-    });
+    let renderer: WebGLRenderer;
+    try {
+      renderer = new WebGLRenderer({
+        canvas: options.canvas,
+        // The after-effects smooth the edges.
+        antialias: false,
+        powerPreference: 'high-performance',
+      });
+    } catch (cause) {
+      throw new NoWebGlError('No WebGL 2 context', { cause });
+    }
     const scene = new Scene();
     const shared = createSharedUniforms();
     const lighting = new Lighting(scene, options.zone, shared);
@@ -138,6 +147,7 @@ export class View {
   draw(previous: GameState, current: GameState, blend: number, seconds: number): void {
     this.#seconds += seconds;
     const player = blendPlayer(previous.player, current.player, blend);
+    this.#shown = player;
     const feet = new Vector3(player.x, player.y, player.z);
 
     const { root } = this.warlock;
@@ -160,6 +170,11 @@ export class View {
   /** Puts everything that moves by itself at a fixed moment, so that pictures can be compared. */
   holdAt(seconds: number): void {
     this.#seconds = seconds;
+  }
+
+  /** The player as last drawn. */
+  get shown(): Player | undefined {
+    return this.#shown;
   }
 
   get stats(): ViewStats {

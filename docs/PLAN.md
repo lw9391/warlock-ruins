@@ -107,4 +107,5 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 |---|---|---|
 | 0.7 | Presses made while paused are kept and all used on resuming. Decide what a click on the pause screen may do | 1.2 |
 | 0.7 | After the page lost the focus, walking goes on if its key is still held, but sprinting needs a new press | 1.2 |
+| 0.7 | If the `check` job is made a required status, confirm that a failing push run blocks the merge: its copy for pull requests from this repository is skipped, which GitHub counts as passed | 1.8 |
 | 0.7 | Lights and stress scene make a few small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |

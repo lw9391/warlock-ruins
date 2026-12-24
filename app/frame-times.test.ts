@@ -16,6 +16,14 @@ describe('frame times', () => {
     expect(summary?.work).toBe(4);
   });
 
+  it('starts again after being cleared', () => {
+    const times = new FrameTimes();
+    times.add(30_000, 1);
+    times.clear();
+    times.add(16, 1);
+    expect(times.summary()?.average).toBe(16);
+  });
+
   it('forgets old frames', () => {
     const times = new FrameTimes(3);
     for (const length of [500, 10, 10, 10]) times.add(length, 1);

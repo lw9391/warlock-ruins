@@ -39,7 +39,7 @@ export class Warlock {
     return new Warlock(scene, animations, material);
   }
 
-  private constructor(scene: Object3D, clips: readonly AnimationClip[], material: Material) {
+  constructor(scene: Object3D, clips: readonly AnimationClip[], material: Material) {
     this.root = scene;
     scene.scale.setScalar(SCALE);
     scene.traverse((item) => {
@@ -58,13 +58,20 @@ export class Warlock {
     for (const clip of clips) this.#actions.set(clip.name, this.#mixer.clipAction(clip));
     this.#current = this.clip('idle');
     this.#current.play();
-    this.#mixer.addEventListener('finished', () => {
+    this.#mixer.addEventListener('finished', ({ action }) => {
+      // A movement that is fading out also ends. Only the one being shown leads back to idle.
+      if (action !== this.#current) return;
       this.#fadeTo(this.clip('idle'));
     });
   }
 
   get clipNames(): readonly string[] {
     return [...this.#actions.keys()];
+  }
+
+  /** The name of the movement that is playing. */
+  get playing(): string {
+    return this.#current.getClip().name;
   }
 
   clip(name: string): AnimationAction {

@@ -1,4 +1,4 @@
-import type { GameState } from '../game/game.ts';
+import type { GameState, Player } from '../game/game.ts';
 import { IDLE, type Intent } from '../game/intent.ts';
 import type { CameraName, ViewStats } from '../render/view.ts';
 
@@ -12,6 +12,13 @@ export interface TestHook {
   stats(): ViewStats;
   /** Presses and movement for the coming ticks, one intent each. Resolves when all are used. */
   play(intents: readonly Partial<Intent>[]): Promise<GameState>;
+  /** What the last picture showed, and the two ticks it lies between. */
+  drawn(): {
+    readonly previous: Player;
+    readonly current: Player;
+    readonly shown: Player;
+    readonly movement: string;
+  };
   /** Holds the game still and draws one picture from a fixed camera. */
   photograph(camera: CameraName): void;
   /** The names of the warlock's movements. */
@@ -29,11 +36,12 @@ declare global {
 /** Intents from a script instead of from the keyboard. */
 export class Script {
   readonly #queue: Intent[] = [];
-  #done: (() => void) | undefined;
+  #done: ((state: GameState) => void) | undefined;
 
-  play(intents: readonly Partial<Intent>[]): Promise<void> {
+  /** Resolves with the state right after the tick that used the last intent. */
+  play(intents: readonly Partial<Intent>[]): Promise<GameState> {
     if (this.#done) throw new Error('The last script is still playing');
-    if (intents.length === 0) return Promise.resolve();
+    if (intents.length === 0) throw new Error('A script needs at least one intent');
     this.#queue.push(...intents.map((intent) => ({ ...IDLE, ...intent })));
     return new Promise((resolve) => {
       this.#done = resolve;
@@ -42,11 +50,13 @@ export class Script {
 
   /** The intent for the next tick, or undefined when no script is playing. */
   take(): Intent | undefined {
-    const intent = this.#queue.shift();
-    if (intent && this.#queue.length === 0) {
-      this.#done?.();
-      this.#done = undefined;
-    }
-    return intent;
+    return this.#queue.shift();
+  }
+
+  /** Call after every tick. */
+  ticked(state: GameState): void {
+    if (this.#queue.length > 0) return;
+    this.#done?.(state);
+    this.#done = undefined;
   }
 }

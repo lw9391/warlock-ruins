@@ -110,6 +110,7 @@ describe('the rules stay repeatable', () => {
     [`export const a = Math.random();`, 'no-restricted-properties'],
     [`export const { random } = Math;`, 'no-restricted-properties'],
     [`export const a = Date.now();`, 'no-restricted-globals'],
+    [`export const a = new Intl.DateTimeFormat().format();`, 'no-restricted-globals'],
     [`export const a = globalThis.Date.now();`, 'no-restricted-globals'],
   ])('refuses in game/: %s', async (code, rule) => {
     expect(await problems('game/probe.ts', code)).toEqual([rule]);

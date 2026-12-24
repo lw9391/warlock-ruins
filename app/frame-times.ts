@@ -22,6 +22,11 @@ export class FrameTimes {
     if (this.#frames.length > this.#size) this.#frames.shift();
   }
 
+  /** Forgets everything, for when the frames so far say nothing about the next ones. */
+  clear(): void {
+    this.#frames.length = 0;
+  }
+
   summary(): FrameSummary | undefined {
     const count = this.#frames.length;
     if (count === 0) return undefined;

@@ -1,5 +1,5 @@
 import { createState } from '../game/game.ts';
-import { View } from '../render/view.ts';
+import { NoWebGlError, View } from '../render/view.ts';
 import { showMessage, showPerf } from '../ui/overlay.tsx';
 import { FrameTimes } from './frame-times.ts';
 import { Input, listen } from './input.ts';
@@ -22,15 +22,13 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
   });
 
   const fit = (): void => {
-    // The pixel ratio is capped at 1 (ART_DIRECTION, section 8), so CSS pixels are real pixels.
+    // The pixel ratio is capped at 1 (ART_DIRECTION, section 8). It is lower than 1 when the page
+    // is zoomed out, and drawing more pixels than the screen shows would be a waste.
+    const scale = options.scale * (options.perf ? 1 : Math.min(1, devicePixelRatio));
     const [width, height] = options.perf ? [1920, 1080] : [innerWidth, innerHeight];
-    view.setSize(
-      Math.max(1, Math.round(width * options.scale)),
-      Math.max(1, Math.round(height * options.scale)),
-    );
+    view.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
   };
   canvas.classList.toggle('fixed-size', options.perf);
-  addEventListener('resize', fit);
   fit();
   const initial = createState();
   await view.warmUp(initial);
@@ -42,20 +40,31 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
   const loop = new Loop({
     initial,
     nextIntent: () => script.take() ?? input.take(),
-    onEvents: (events) => {
+    onTick: (state, events) => {
       view.handle(events);
+      script.ticked(state);
     },
+  });
+  addEventListener('resize', () => {
+    fit();
+    // A new size empties the canvas, and nothing else draws during a pause.
+    if (loop.paused) view.draw(loop.previous, loop.current, loop.blend, 0);
   });
 
   if (options.test) {
     window.warlockTest = {
       state: () => loop.current,
       stats: () => view.stats,
-      play: async (intents) => {
-        await script.play(intents);
-        // The last intent has been taken, and its tick ends before anyone can look.
-        return loop.current;
+      play: (intents) => {
+        if (loop.paused) throw new Error('The game is held still');
+        return script.play(intents);
       },
+      drawn: () => ({
+        previous: loop.previous.player,
+        current: loop.current.player,
+        shown: view.shown ?? loop.current.player,
+        movement: view.warlock.playing,
+      }),
       photograph: (camera) => {
         loop.paused = true;
         view.holdAt(PHOTO_MOMENT);
@@ -73,6 +82,11 @@ async function start(canvas: HTMLCanvasElement, ui: HTMLElement, options: Option
   const times = new FrameTimes();
   let last: number | undefined;
   let written = 0;
+  // No frames come while the page is hidden. That gap says nothing about speed.
+  document.addEventListener('visibilitychange', () => {
+    last = undefined;
+    times.clear();
+  });
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     const passed = Math.max(0, now - (last ?? now));
@@ -107,6 +121,11 @@ if (!canvas || !ui) throw new Error('The page is missing its canvas or its #ui')
 
 showMessage(ui, 'Loading…');
 start(canvas, ui, readOptions(location.search)).catch((error: unknown) => {
-  showMessage(ui, 'The game could not start. It needs a browser with WebGL 2.');
+  showMessage(
+    ui,
+    error instanceof NoWebGlError
+      ? 'The game could not start. It needs a browser with WebGL 2.'
+      : 'The game could not be loaded. Check your connection, then reload the page.',
+  );
   throw error;
 });

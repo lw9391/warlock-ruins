@@ -43,7 +43,14 @@ export default defineConfig(
     rules: {
       'no-restricted-globals': [
         'error',
-        { globals: [{ name: 'Date', message: NO_CLOCK }], checkGlobalObject: true },
+        {
+          globals: [
+            { name: 'Date', message: NO_CLOCK },
+            // Its date formats read the clock.
+            { name: 'Intl', message: NO_CLOCK },
+          ],
+          checkGlobalObject: true,
+        },
       ],
       'no-restricted-properties': [
         'error',

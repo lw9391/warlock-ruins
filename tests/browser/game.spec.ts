@@ -13,9 +13,10 @@ test('a script moves the player by whole ticks', async ({ page }) => {
   await openGame(page, '?test');
   const script = Array.from({ length: 30 }, () => ({ moveForward: 1 }));
   const { player } = await game(page, 'play', script);
-  // Half a second at 5 m/s, forwards.
+  // Half a second at 5 m/s, forwards, seen right after the last tick.
   expect(player.z).toBeCloseTo(-2.5);
   expect(player.x).toBeCloseTo(0);
+  expect(player.speed).toBe(5);
 });
 
 test('the keyboard moves the player, and letting go stops them', async ({ page }) => {
@@ -27,6 +28,55 @@ test('the keyboard moves the player, and letting go stops them', async ({ page }
   const stopped = await game(page, 'state');
   await waitTicks(page, 10);
   expect((await game(page, 'state')).player).toEqual(stopped.player);
+});
+
+test('the picture lies between two ticks', async ({ page }) => {
+  await openGame(page, '?test');
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(() => {
+    const drawn = window.warlockTest?.drawn();
+    return drawn && drawn.previous.x < drawn.shown.x && drawn.shown.x < drawn.current.x;
+  });
+});
+
+test('pressing Space shows the roll', async ({ page }) => {
+  await openGame(page, '?test');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.warlockTest?.drawn().movement === 'roll');
+});
+
+test('the picture follows the size of the window, also while the game is held', async ({
+  page,
+}) => {
+  await openGame(page, '?test');
+  await game(page, 'photograph', 'start');
+  await page.setViewportSize({ width: 800, height: 400 });
+  await expect.poll(() => game(page, 'stats')).toMatchObject({ width: 800, height: 400 });
+  // An empty picture takes about 2 KB.
+  expect((await page.screenshot()).length).toBeGreaterThan(50_000);
+});
+
+test.describe('on a page that is zoomed out', () => {
+  test.use({ deviceScaleFactor: 0.5 });
+
+  test('no more pixels are drawn than the screen shows', async ({ page }) => {
+    await openGame(page, '?test');
+    expect(await game(page, 'stats')).toMatchObject({ width: 320, height: 180 });
+  });
+});
+
+test('a file that does not load is not blamed on the browser', async ({ page }) => {
+  await page.route('**/*.glb', (route) => route.abort());
+  await page.goto('./');
+  await expect(page.locator('.message p')).toHaveText(/reload the page/);
+});
+
+test('a browser without WebGL 2 is told so', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto('./');
+  await expect(page.locator('.message p')).toHaveText(/WebGL 2/);
 });
 
 test('?perf measures at 1920 by 1080, whatever the size of the window', async ({ page }) => {

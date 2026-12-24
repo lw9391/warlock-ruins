@@ -24,13 +24,12 @@ export class Input {
   down(code: string, repeat = false): boolean {
     const command = this.#bindings.get(code);
     if (command === undefined) return false;
-    if (this.#down.has(code)) return true;
-    // A repeat is never a press, even if this key was forgotten in between by `releaseAll`. It
-    // does show that a direction is still held, so walking goes on after the page lost the focus.
-    if (repeat && !isHeld(command)) return true;
     this.#down.add(code);
+    // Trust the browser on what is a repeat, not our own list of held keys: `releaseAll` may have
+    // forgotten a key that is still held, and a key's `up` may never have come. For a direction a
+    // repeat shows that it is still held, so walking goes on after the page lost the focus.
     if (isHeld(command)) this.#tapped.add(code);
-    else this.#pressed.push(command);
+    else if (!repeat) this.#pressed.push(command);
     return true;
   }
 

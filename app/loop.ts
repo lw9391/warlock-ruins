@@ -8,7 +8,8 @@ export interface LoopParts {
   readonly initial: GameState;
   /** Called exactly once for every tick that runs, and never otherwise. */
   readonly nextIntent: () => Intent;
-  readonly onEvents?: (events: readonly GameEvent[]) => void;
+  /** Called right after every tick, with the state it made. */
+  readonly onTick?: (state: GameState, events: readonly GameEvent[]) => void;
 }
 
 /** Turns frames of any length into fixed ticks. It is given the time and never reads a clock. */
@@ -53,6 +54,6 @@ export class Loop {
     const { state, events } = step(this.current, this.#parts.nextIntent());
     this.previous = this.current;
     this.current = state;
-    if (events.length > 0) this.#parts.onEvents?.(events);
+    this.#parts.onTick?.(state, events);
   }
 }
