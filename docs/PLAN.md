@@ -40,7 +40,7 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 | [x] | 1.3 Roll | A hit on ticks 3 to 20 misses; a hit on tick 2 or 21 lands |
 | [x] | 1.4 Reactions; Ember, Force, Frost, Spirit Sight; mana | Each spell affects a test object and a test enemy through data only |
 | [ ] | 1.5 Health, hits, hit-stop, healing, death, shrine; a plain display of health, mana and spell | Death returns to the shrine within 2 s with progress kept |
-| [ ] | 1.6 Jaguar Husk and dart wall with their warnings | The hit area equals the red shape (test) |
+| [x] | 1.6 Jaguar Husk and dart wall with their warnings | The hit area equals the red shape (test) |
 | [ ] | 1.7 First pass of hit effects and sounds | Hits, dodges and warnings can be told apart in screenshots; each has its own sound, judged in 1.9 |
 | [ ] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
 | [ ] | 1.9 (owner) Play the room for 15 minutes | **Gate:** moving, rolling, casting and the sounds feel good. If not, stay in M1 |

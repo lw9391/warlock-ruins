@@ -21,5 +21,12 @@ export const TRAPS: Readonly<Record<TrapKind, TrapRow>> = {
 };
 
 export function startTrap({ id, kind }: LevelTrap): TrapState {
-  return { id, phase: 'ready', tick: 1, length: TRAPS[kind].lasts.ready ?? 0, frozenTicks: 0 };
+  return {
+    id,
+    phase: 'ready',
+    tick: 1,
+    length: TRAPS[kind].lasts.ready ?? 0,
+    struck: [],
+    frozenTicks: 0,
+  };
 }

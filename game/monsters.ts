@@ -4,16 +4,37 @@ import type { MonsterKind, MonsterPhase, MonsterState } from './state.ts';
 
 interface MonsterRow {
   readonly health: number;
-  /** Metres per second while it approaches. */
+  /** Metres per second while it runs at the player, circles around them and walks home. */
   readonly speed: number;
+  readonly circling: number;
+  readonly walking: number;
+  /** Metres per second, gained or lost in every second. */
+  readonly acceleration: number;
+  readonly braking: number;
+  /** Radians per second. */
+  readonly turning: number;
+  /** How far away it notices the player, in metres. */
+  readonly notices: number;
+  /** How far from the player it circles, and how long before it attacks, in ticks. */
+  readonly circle: { readonly radius: number; readonly least: number; readonly most: number };
+  /** It attacks from at most this far away, and only when it nearly faces the player. */
+  readonly attack: { readonly distance: number; readonly facing: number };
   readonly damage: number;
   /** The upright cylinder that spells and the reticle find. */
   readonly radius: number;
   readonly height: number;
   /** Ticks. The phases that are not here last until something happens. */
   readonly lasts: Readonly<Partial<Record<MonsterPhase, number>>>;
-  /** The strip that the attack covers. The wind-up shows it, and the strike runs along it. */
-  readonly lane: { readonly length: number; readonly width: number };
+  /**
+   * The strip that the attack covers. The wind-up shows it, and the strike runs along it: `first`
+   * and `last` are how fast at its two ends, where 1 is the average. Together they make 2.
+   */
+  readonly lane: {
+    readonly length: number;
+    readonly width: number;
+    readonly first: number;
+    readonly last: number;
+  };
   readonly reactions: readonly Reaction[];
 }
 
@@ -22,11 +43,19 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterRow>> = {
   jaguar: {
     health: 40,
     speed: 5.5,
+    circling: 2.2,
+    walking: 1.4,
+    acceleration: 20,
+    braking: 24,
+    turning: 4,
+    notices: 10,
+    circle: { radius: 3.8, least: 50, most: 130 },
+    attack: { distance: 4.2, facing: 0.15 },
     damage: 1,
     radius: 0.5,
     height: 1.2,
     lasts: { notice: 36, windup: 30, strike: 27, recover: 42, stagger: 48, dead: 60 },
-    lane: { length: 5, width: 1.2 },
+    lane: { length: 5, width: 1.2, first: 1.7, last: 0.3 },
     reactions: [
       { on: 'burn', do: 'hurt' },
       { on: 'push', do: 'hurt' },
@@ -50,6 +79,9 @@ export function startMonster({ id, kind, x, y, z, yaw }: MonsterSpawn): MonsterS
     tick: 1,
     length: MONSTERS[kind].lasts.idle ?? 0,
     lane: null,
+    struck: [],
+    circleTicks: 0,
+    side: 1,
     health,
     maxHealth: health,
     slowTicks: 0,

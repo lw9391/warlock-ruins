@@ -76,8 +76,9 @@ export const howFar = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y 
 /** Metres over the ground. */
 export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
 
-export const inArea = ({ x, z }: Point, { minX, maxX, minZ, maxZ }: Area): boolean =>
-  x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+/** Whether a point lies in an area, or at most `margin` metres outside it. */
+export const inArea = ({ x, z }: Point, { minX, maxX, minZ, maxZ }: Area, margin = 0): boolean =>
+  x >= minX - margin && x <= maxX + margin && z >= minZ - margin && z <= maxZ + margin;
 
 /** How far along a lane a point lies, in metres, or null when it lies beside it. */
 export function alongLane(lane: Lane, point: Point): number | null {

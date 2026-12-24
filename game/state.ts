@@ -1,3 +1,4 @@
+import type { Who } from './events.ts';
 import type { Action } from './intent.ts';
 import type { Lane, Point, Standing } from './shapes.ts';
 import type { Spell } from './spells.ts';
@@ -126,9 +127,16 @@ export interface MonsterState extends Standing, Timed {
   readonly id: string;
   readonly kind: MonsterKind;
   readonly phase: MonsterPhase;
+  /** Metres per second that it really walks or pounces, always the way it faces. */
   readonly speed: number;
   /** What the attack hits, set at the start of the wind-up and kept until the strike is over. */
   readonly lane: Lane | null;
+  /** Whom this attack has reached, so that it reaches nobody twice. */
+  readonly struck: readonly Who[];
+  /** Ticks left that it circles around the player before it attacks. */
+  readonly circleTicks: number;
+  /** The way round: 1 has the player on its right. */
+  readonly side: 1 | -1;
   readonly health: number;
   readonly maxHealth: number;
   readonly slowTicks: number;
@@ -162,5 +170,7 @@ export type TrapPhase = 'ready' | 'warning' | 'strike' | 'rest';
 export interface TrapState extends Timed {
   readonly id: string;
   readonly phase: TrapPhase;
+  /** Whom these darts have hit already. */
+  readonly struck: readonly Who[];
   readonly frozenTicks: number;
 }

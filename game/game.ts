@@ -13,7 +13,7 @@ import { movePlayer, standAt, startPlayer } from './player.ts';
 import type { Point } from './shapes.ts';
 import type { GameState, Player } from './state.ts';
 import { passObjects, settleObjects } from './things.ts';
-import { passTraps } from './trapping.ts';
+import { passTraps, springTraps } from './trapping.ts';
 import { startTrap } from './traps.ts';
 import {
   FALL_DAMAGE,
@@ -105,7 +105,9 @@ export class Game {
     }
     next = { ...next, player: this.#move(turn, next, intent) };
     // Last what can turn solid, when everybody is where they will be.
-    for (const rule of [reveal, fly, moveMonsters, settleObjects]) next = rule(turn, next);
+    for (const rule of [reveal, fly, moveMonsters, springTraps, settleObjects]) {
+      next = rule(turn, next);
+    }
     return { state: this.#look(next, intent), events };
   }
 

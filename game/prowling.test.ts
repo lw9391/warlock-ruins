@@ -1,0 +1,320 @@
+import { describe, expect, it } from 'vitest';
+import type { GameEvent } from './events.ts';
+import { Game } from './game.ts';
+import type { Intent } from './intent.ts';
+import type { Level, MonsterSpawn } from './level.ts';
+import { MONSTERS } from './monsters.ts';
+import { alongLane, distance, forwards, inArea, turnTo, yawTo, type Lane } from './shapes.ts';
+import type { GameState, MonsterPhase, MonsterState } from './state.ts';
+import { ahead, box, FLOOR, testLevel } from './test-level.ts';
+import { hold, play, press, still, withPlayer } from './test-play.ts';
+import { MOST_ATTACKERS, TICKS_PER_SECOND } from './tuning.ts';
+
+const JAGUAR = MONSTERS.jaguar;
+const REGION = { minX: -12, maxX: 12, minZ: -12, maxZ: 12 };
+const jaguar = (x: number, z: number, change: Partial<MonsterSpawn> = {}): MonsterSpawn => ({
+  ...{ id: 'jaguar', kind: 'jaguar', x, y: 0, z, yaw: Math.PI, region: REGION, ...change },
+});
+const start = async (level: Partial<Level>): Promise<Game> => Game.create(testLevel(level));
+
+const monsterOf = ({ monsters: [first] }: GameState): MonsterState => {
+  if (!first) throw new Error('No monster');
+  return first;
+};
+const withMonster = (state: GameState, change: Partial<MonsterState>): GameState => ({
+  ...state,
+  monsters: state.monsters.map((one, i) => (i === 0 ? { ...one, ...change } : one)),
+});
+const phases = (events: readonly GameEvent[]) =>
+  events.flatMap((event) => (event.type === 'monster-phase' ? [event.phase] : []));
+
+/** Plays on until the monster begins a phase. */
+function until(game: Game, from: GameState, phase: MonsterPhase, intent: Partial<Intent> = {}) {
+  let state = from;
+  for (let i = 0; i < 1500; i++) {
+    state = play(game, state, [intent]).state;
+    if (monsterOf(state).phase === phase) return state;
+  }
+  throw new Error(`It never came to ${phase}`);
+}
+
+describe('a jaguar notices the player', () => {
+  it('within 10 m and in sight, and then attacks and goes on attacking', async () => {
+    const game = await start({ monsters: [jaguar(0, -8)] });
+    const { events } = play(game, withPlayer(game.start, { health: 1000 }), still(1200));
+    const attack = ['approach', 'windup', 'strike', 'recover'];
+    expect(phases(events).slice(0, 9)).toEqual(['notice', ...attack, ...attack]);
+  });
+
+  it.each([
+    ['further away', { monsters: [jaguar(0, -11)] }],
+    ['behind a wall', { solids: [FLOOR, ahead(-3, 3, 1)], monsters: [jaguar(0, -8)] }],
+    ['outside its region', { monsters: [jaguar(0, -8, { region: { ...REGION, maxZ: -2 } })] }],
+  ] satisfies [string, Partial<Level>][])('not %s', async (_, level: Partial<Level>) => {
+    const game = await start(level);
+    const { types, state } = play(game, game.start, still(120));
+    expect(types).toEqual([]);
+    expect(state.monsters[0]).toMatchObject({ phase: 'idle', speed: 0 });
+  });
+
+  it('when it is hit, even behind its back', async () => {
+    const wide = { minX: -20, maxX: 20, minZ: -20, maxZ: 20 };
+    const game = await start({ monsters: [jaguar(0, -15, { yaw: 0, region: wide })] });
+    const cast = { ...press('cast'), aimYaw: Math.atan2(0.6, 15), aimPitch: -0.06 };
+    expect(phases(play(game, game.start, [cast, ...still(50)]).events)).toEqual(['notice']);
+  });
+
+  it('and loses interest when they leave, or die, and goes home', async () => {
+    const region = { ...REGION, maxZ: 2 };
+    const game = await start({ monsters: [jaguar(3, -6, { region, yaw: 1 })] });
+    const hunts = play(game, game.start, still(90)).state;
+    expect(monsterOf(hunts).phase).toBe('approach');
+    for (const leaves of [
+      withPlayer(hunts, { z: 5 }),
+      withPlayer(hunts, { doing: { kind: 'die', tick: -900, length: 90, yaw: 0 } }),
+    ]) {
+      const { state, events } = play(game, leaves, still(900));
+      expect(phases(events)).toEqual(['idle']);
+      const home = monsterOf(state);
+      expect(distance(home, { x: 3, y: 0, z: -6 })).toBeLessThan(0.4);
+      expect(turnTo(home.yaw, 1)).toBeCloseTo(0);
+      expect(home.speed).toBe(0);
+    }
+  });
+});
+
+describe('a jaguar moves like a cat', () => {
+  /** What it does against somebody who runs about. */
+  const hunt = async (level: Partial<Level> = {}, ticks = 3600) => {
+    const game = await start({ monsters: [jaguar(0, -8)], ...level });
+    const runs = Array.from({ length: ticks }, (_, i): Partial<Intent> => ({
+      moveForward: i % 200 < 140 ? 1 : 0,
+      aimYaw: Math.sin(i / 90) * 3 + i / 400,
+    }));
+    return play(game, withPlayer(game.start, { health: 1e6 }), runs);
+  };
+
+  it('turns, speeds up and slows down over time, and its speed is the real one', async () => {
+    const { states } = await hunt();
+    const seconds = 1 / TICKS_PER_SECOND;
+    for (const [i, state] of states.entries()) {
+      const [before, now] = [monsterOf(states[i - 1] ?? state), monsterOf(state)];
+      // Nothing happens during hit-stop.
+      if (state.tick === (states[i - 1] ?? state).tick) continue;
+      expect(distance(before, now) * TICKS_PER_SECOND).toBeCloseTo(now.speed, 5);
+      expect(inArea(now, REGION)).toBe(true);
+      const walks: MonsterPhase[] = ['idle', 'notice', 'approach'];
+      if (!walks.includes(now.phase) || !walks.includes(before.phase)) continue;
+      expect(Math.abs(turnTo(before.yaw, now.yaw))).toBeLessThanOrEqual(
+        JAGUAR.turning * seconds + 1e-9,
+      );
+      expect(now.speed - before.speed).toBeLessThanOrEqual(JAGUAR.acceleration * seconds + 1e-3);
+      // It goes the way it faces, never sideways.
+      const { x, z } = forwards(now.yaw);
+      const way = distance(before, now);
+      expect((now.x - before.x) * x + (now.z - before.z) * z).toBeCloseTo(way, 3);
+    }
+  });
+
+  it('circles at 1.5 to 2.5 m/s before it attacks', async () => {
+    const game = await start({ monsters: [jaguar(0, -6)] });
+    const { states } = play(game, withPlayer(game.start, { health: 1e6 }), still(3600));
+    let circles = 0;
+    for (const [i, state] of states.entries()) {
+      const now = monsterOf(state);
+      const near = distance(now, state.player) < 5 && distance(now, state.player) > 3;
+      const settled = states
+        .slice(Math.max(0, i - 30), i + 1)
+        .every((one) => monsterOf(one).phase === 'approach' && monsterOf(one).circleTicks > 0);
+      if (!near || !settled) continue;
+      circles++;
+      expect(now.speed).toBeGreaterThan(1.5);
+      expect(now.speed).toBeLessThan(2.5);
+      // Round, not towards.
+      const aside = Math.abs(turnTo(yawTo(now, state.player), now.yaw));
+      expect(aside).toBeGreaterThan(0.7);
+    }
+    expect(circles).toBeGreaterThan(200);
+    // It takes its time, but not for ever.
+    const attacks = states.filter(
+      (state) => monsterOf(state).phase === 'windup' && monsterOf(state).tick === 1,
+    );
+    const gaps = attacks.slice(1).map((state, i) => state.tick - (attacks[i]?.tick ?? 0));
+    expect(Math.min(...gaps)).toBeGreaterThan(120);
+    expect(Math.max(...gaps)).toBeLessThan(420);
+    expect(new Set(gaps).size).toBeGreaterThan(3);
+  });
+
+  it('finds its way round a pillar', async () => {
+    const pillar = [FLOOR, ahead(-3, 4, 1.2, 1.2)];
+    const game = await start({ solids: pillar, monsters: [jaguar(0, -8)] });
+    const hunts = withMonster(game.start, { phase: 'approach' });
+    const { states } = play(game, withPlayer(hunts, { health: 1e6 }), still(300));
+    expect(
+      Math.min(...states.map(({ player, monsters: [m] }) => (m ? distance(player, m) : 99))),
+    ).toBeLessThan(3);
+  });
+
+  it('never leaves its region and never walks into a pit', async () => {
+    const solids = [
+      { ...FLOOR, x: -21 },
+      { ...FLOOR, x: 24 },
+      { ...FLOOR, z: 21 },
+      { ...FLOOR, z: -27 },
+    ];
+    const { states } = await hunt({ solids, fallBelow: -1, start: { x: 0, y: 0, z: 4, yaw: 0 } });
+    for (const state of states) expect(monsterOf(state).y).toBeGreaterThan(-0.01);
+  });
+});
+
+describe('the pounce', () => {
+  const windUp = async (level: Partial<Level> = {}, at = { x: 0, z: -5 }) => {
+    const game = await start({ monsters: [jaguar(at.x, at.z)], ...level });
+    return { game, state: until(game, withPlayer(game.start, { health: 100 }), 'windup') };
+  };
+  const laneOf = (state: GameState): Lane => {
+    const { lane } = monsterOf(state);
+    if (!lane) throw new Error('No lane');
+    return lane;
+  };
+
+  it('has a lane that is fixed when the wind-up begins, through the player', async () => {
+    const { game, state } = await windUp();
+    const lane = laneOf(state);
+    expect(alongLane(lane, state.player)).not.toBeNull();
+    expect(lane).toMatchObject({ length: JAGUAR.lane.length, width: JAGUAR.lane.width });
+    const { states, events } = play(game, state, hold(29 + 27, { moveRight: 1 }));
+    for (const one of states) expect(monsterOf(one).lane).toEqual(lane);
+    // Half a second is enough to run out of it.
+    expect(events.map(({ type }) => type)).toEqual(['monster-phase']);
+    // It ends with its nose at the end of the lane, and faces along it.
+    const end = states.at(-1);
+    if (!end) throw new Error('Nothing');
+    expect(monsterOf(end)).toMatchObject({ phase: 'strike', tick: 27 });
+    expect(alongLane(lane, monsterOf(end))).toBeCloseTo(lane.length - JAGUAR.radius);
+    expect(turnTo(monsterOf(end).yaw, lane.yaw)).toBeCloseTo(0);
+    // Then the lane is gone.
+    expect(monsterOf(play(game, end, [{}]).state)).toMatchObject({ phase: 'recover', lane: null });
+  });
+
+  /** Whether somebody who stands there during the whole strike is hit. */
+  const isHit = (game: Game, last: GameState, x: number, z: number): boolean => {
+    let state = withPlayer(last, { x, z, y: 0, health: 5, hitInvulnerableTicks: 0 });
+    for (let i = 0; i < 40; i++) {
+      const next = play(game, state, [{}]);
+      if (next.types.includes('hit')) return true;
+      if (phases(next.events).includes('recover')) return false;
+      state = next.state;
+    }
+    throw new Error('The strike never ended');
+  };
+
+  it('hits exactly the lane that the state shows', async () => {
+    const { game, state } = await windUp();
+    const last = play(game, state, still(29)).state;
+    expect(monsterOf(last)).toMatchObject({ phase: 'windup', tick: 30 });
+    const lane = laneOf(last);
+    const [on, across] = [forwards(lane.yaw), forwards(lane.yaw - Math.PI / 2)];
+    let hits = 0;
+    for (let far = -0.9; far < lane.length + 1; far += 0.2) {
+      for (let aside = -0.95; aside < 1; aside += 0.1) {
+        const x = lane.x + on.x * far + across.x * aside;
+        const z = lane.z + on.z * far + across.z * aside;
+        const inside = far > 0 && far < lane.length && Math.abs(aside) < lane.width / 2;
+        expect(isHit(game, last, x, z), `${far} along, ${aside} aside`).toBe(inside);
+        if (inside) hits++;
+      }
+    }
+    expect(hits).toBe(25 * 12);
+  });
+
+  it('is cut short by a wall, and so is its lane', async () => {
+    const solids = [FLOOR, box([-9, 9], [0, 3], [1, 2])];
+    const { game, state } = await windUp({ solids });
+    const lane = laneOf(state);
+    const nose = lane.z + forwards(lane.yaw).z * lane.length;
+    expect(nose).toBeLessThan(1.05);
+    // Nobody is hit, so nothing holds it up.
+    const away = withPlayer(state, { x: 9, z: -9 });
+    const end = play(game, away, still(29 + 27)).state;
+    expect(alongLane(lane, monsterOf(end))).toBeCloseTo(lane.length - JAGUAR.radius);
+  });
+
+  it('hurts once, by 1', async () => {
+    const { game, state } = await windUp();
+    const { events, state: after } = play(game, state, still(70));
+    const hits = events.filter(({ type }) => type === 'hit');
+    expect(hits).toMatchObject([{ who: 'player', by: 'jaguar', damage: 1, spell: null }]);
+    expect(after.player.health).toBe(99);
+  });
+
+  it('passes through a roll, even when the roll ends in it', async () => {
+    const { game, state } = await windUp();
+    const roll = { ...press('roll'), moveRight: 1 };
+    let dodges = 0;
+    for (let wait = 20; wait < 50; wait++) {
+      const rolls = [...still(wait), roll, ...still(80 - wait)];
+      const { events } = play(game, state, rolls);
+      const count = (type: GameEvent['type']) => events.filter((one) => one.type === type).length;
+      expect(count('hit') + count('roll-dodged')).toBeLessThanOrEqual(1);
+      dodges += count('roll-dodged');
+    }
+    expect(dodges).toBeGreaterThan(5);
+  });
+
+  it('is broken off by Force, before and after it starts', async () => {
+    const { game, state } = await windUp();
+    for (const ticks of [10, 32]) {
+      const now = withPlayer(play(game, state, still(ticks)).state, { x: 0, z: 0 });
+      const aimYaw = yawTo(now.player, monsterOf(now));
+      const { events, state: after } = play(game, now, [
+        { ...press('spell-2', 'cast'), aimYaw },
+        ...still(40),
+      ]);
+      expect(phases(events)).toEqual(['stagger']);
+      expect(events.some((event) => event.type === 'hit' && event.who === 'player')).toBe(false);
+      expect(monsterOf(after)).toMatchObject({ phase: 'stagger', lane: null });
+    }
+  });
+
+  it('takes twice as long for a slow jaguar, warning included', async () => {
+    const { game, state } = await windUp();
+    const slow = withMonster(state, { slowTicks: 240, pace: 0.5 });
+    const { events } = play(game, slow, hold(130, { moveRight: 1 }));
+    const ticks = events.flatMap((event) => (event.type === 'monster-phase' ? [event.tick] : []));
+    expect((ticks[0] ?? 0) - state.tick).toBe(59);
+    expect((ticks[1] ?? 0) - (ticks[0] ?? 0)).toBe(53);
+  });
+});
+
+describe('several jaguars', () => {
+  it('never attack more than two at once, and none waits for ever', async () => {
+    const places = [-6, -3, 0, 3, 6].map((x) => jaguar(x, -7, { id: `jaguar ${x}` }));
+    const game = await start({ monsters: places });
+    const { states, events } = play(game, withPlayer(game.start, { health: 1e6 }), still(3600));
+    const attacking = states.map(
+      ({ monsters }) =>
+        monsters.filter(({ phase }) => phase === 'windup' || phase === 'strike').length,
+    );
+    expect(Math.max(...attacking)).toBe(MOST_ATTACKERS);
+    for (const { id } of places) {
+      const attacks = events.filter(
+        (event) => event.type === 'monster-phase' && event.who === id && event.phase === 'windup',
+      );
+      expect(attacks.length, id).toBeGreaterThan(3);
+    }
+  });
+});
+
+describe('the dead', () => {
+  it('lie still, hurt nobody and are in nobody’s way', async () => {
+    const game = await start({ monsters: [jaguar(0, -4)] });
+    const { state } = play(game, withMonster(game.start, { health: 1, phase: 'approach' }), [
+      { ...press('cast'), aimYaw: Math.atan2(0.6, 4), aimPitch: -0.22 },
+      ...still(200),
+    ]);
+    const dead = monsterOf(state);
+    expect(dead).toMatchObject({ phase: 'dead', health: 0, speed: 0, tick: 60, length: 60 });
+    expect(play(game, state, hold(200, { moveForward: 1 })).types).toEqual([]);
+  });
+});

@@ -72,6 +72,11 @@ export const HEAL_SPEED = 2;
 /** Standing in a monster, the player is moved out of it at this speed. */
 export const PUSH_OUT_SPEED = 9;
 
+/** More monsters than this never attack at the same moment. The others circle. */
+export const MOST_ATTACKERS = 2;
+/** How far outside its region a monster still cares about the player, in metres. */
+export const REGION_MARGIN = 1;
+
 /** How long the world stands still when the player or a monster is hurt. */
 export const HIT_STOP = { player: 5, monster: 2 } as const;
 /** How long nothing else can hurt the player after a hit. */

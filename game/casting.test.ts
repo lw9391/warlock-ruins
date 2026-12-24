@@ -14,9 +14,11 @@ import { hold, play, press, still, withPlayer } from './test-play.ts';
 import { TRAPS } from './traps.ts';
 import { CAST_HEIGHT, MANA_WAIT_TICKS, SIGHT_REACH, SIGHT_WAIT_TICKS } from './tuning.ts';
 
-const EVERYWHERE = { minX: -20, maxX: 20, minZ: -20, maxZ: 20 };
-const jaguar = (x: number, z: number, id = 'jaguar'): MonsterSpawn => ({
-  ...{ id, kind: 'jaguar', x, y: 0, z, yaw: 0, region: EVERYWHERE },
+/** All that lies ahead of the player, who is outside, so the monsters mind their own business. */
+const AHEAD = { minX: -20, maxX: 20, minZ: -20, maxZ: -1.1 };
+const jaguar = (x: number, z: number): MonsterSpawn => ({
+  ...{ id: 'jaguar', kind: 'jaguar', x, y: 0, z, yaw: 0 },
+  region: z < 0 ? AHEAD : { ...AHEAD, minZ: 1.1, maxZ: 20 },
 });
 const brazier = (x: number, z: number, id = 'brazier'): LevelObject => ({
   ...{ id, kind: 'brazier' },
@@ -224,7 +226,7 @@ describe('Force', () => {
   });
 
   it('pushes nobody out of their region or into a pit', async () => {
-    const region = { ...EVERYWHERE, minZ: -4.5 };
+    const region = { ...AHEAD, minZ: -4.5 };
     const kept = await start({ monsters: [{ ...jaguar(0, -4), region }] });
     expect(monsterOf(play(kept, kept.start, [force, ...still(45)]).state).z).toBeGreaterThan(-4.51);
     const pit = await start({

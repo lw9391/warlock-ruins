@@ -24,7 +24,8 @@ const LEVEL: Level = testLevel({
   monsters: [
     {
       ...{ id: 'jaguar', kind: 'jaguar', x: 5, y: 0, z: -6, yaw: 0 },
-      region: { minX: 0, maxX: 9, minZ: -9, maxZ: 9 },
+      // The player starts outside, so nothing happens by itself.
+      region: { minX: 2, maxX: 9, minZ: -9, maxZ: 9 },
     },
   ],
   shrines: [
