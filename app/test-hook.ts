@@ -1,3 +1,4 @@
+import type { SoundName } from '../audio/sounds.ts';
 import type { GameEvent } from '../game/events.ts';
 import { IDLE, type Intent } from '../game/intent.ts';
 import type { GameState, Player } from '../game/state.ts';
@@ -29,6 +30,8 @@ export interface TestHook {
   show(state: GameState, events: readonly GameEvent[], seconds: number): void;
   /** The same state with the camera and the aim of someone who looks this way. */
   look(state: GameState, yaw: number, pitch: number): GameState;
+  /** The last sounds that were asked for, whether or not the browser lets them be heard. */
+  heard(): readonly SoundName[];
   /** The names of the cases of the speed test. */
   cases(): readonly string[];
   /** Holds the game still and draws one picture of a case, as the speed test does. */

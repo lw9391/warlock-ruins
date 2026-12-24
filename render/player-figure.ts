@@ -47,7 +47,7 @@ export function lookOf(
 /** The player's body: it stands where the state has it, does what the state says, and shows harm. */
 export class PlayerFigure {
   /** Called when a foot takes over the weight, with the speed in metres per second. */
-  onStep: ((at: Vector3, speed: number) => void) | undefined;
+  onStep: ((speed: number) => void) | undefined;
   readonly #character: Character;
   readonly #steps = new StepSmoother();
   readonly #cover: Cover;
@@ -203,7 +203,7 @@ export class PlayerFigure {
     const higher = heightOf(left) - heightOf(right);
     if (Math.abs(higher) < WEIGHT_SHIFT || Math.sign(higher) === this.#standsOn) return;
     this.#standsOn = Math.sign(higher);
-    this.onStep?.(this.#character.root.position, speed);
+    this.onStep?.(speed);
   }
 
   /** How it looks now, for tests. */

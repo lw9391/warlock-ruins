@@ -7,6 +7,8 @@ import { GREY_ROOM } from '../levels/grey-room.ts';
 import { OPEN_FLOOR } from '../levels/open-floor.ts';
 import { ATMOSPHERES } from '../render/atmosphere.ts';
 import { NoWebGlError, View } from '../render/view.ts';
+import { cuesOf, stepCue } from '../audio/cues.ts';
+import { Speaker } from '../audio/speaker.ts';
 import { Hud } from '../ui/hud.tsx';
 import { showMessage, showPerf } from '../ui/overlay.tsx';
 import { lookNow, reticleOf } from './aim.ts';
@@ -70,6 +72,8 @@ async function start(places: Places, options: Options): Promise<void> {
   }
 
   const hud = options.scene === 'room' ? new Hud(places.hud, spellCosts) : undefined;
+  const speaker = options.scene === 'room' ? new Speaker() : undefined;
+  view.onStep = (speed) => speaker?.play(stepCue(speed));
   const input = new Input();
   listen(input, window, canvas);
   const script = new Script();
@@ -85,12 +89,14 @@ async function start(places: Places, options: Options): Promise<void> {
     onTick: (state, events) => {
       view.handle(events, state);
       hud?.handle(events);
+      for (const cue of cuesOf(events, loop.previous, state, level)) speaker?.play(cue);
       script.ticked(state);
     },
   });
   /** Draws two states of the rules and what the UI shows of the second. */
   const draw = (previous: GameState, current: GameState, blend: number, seconds: number): void => {
     view.draw(previous, current, blend, seconds);
+    speaker?.listenFrom(current.camera);
     hud?.show(current, reticleOf(current));
   };
   addEventListener('resize', () => {
@@ -105,11 +111,13 @@ async function start(places: Places, options: Options): Promise<void> {
       onRun: (running) => {
         loop.paused = !running;
         input.active = running;
+        if (speaker) speaker.running = running;
       },
       onSettings: (settings) => {
         input.mouse = settings;
+        if (speaker) speaker.volume = settings.volume;
       },
-      onClick: () => undefined,
+      onClick: () => speaker?.start(),
     });
   }
 
@@ -138,9 +146,11 @@ async function start(places: Places, options: Options): Promise<void> {
         loop.paused = true;
         view.handle(events, state);
         hud?.handle(events);
+        for (const cue of cuesOf(events, state, state, level)) speaker?.play(cue);
         draw(state, state, 1, seconds);
       },
       look: (state, yaw, pitch) => lookNow(game, [state, state], { yaw, pitch })[1],
+      heard: () => speaker?.heard ?? [],
       cases: () => cases.map(({ name }) => name),
       showCase: async (name) => {
         const wanted = cases.find((one) => one.name === name);

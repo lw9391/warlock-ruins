@@ -237,6 +237,11 @@ export class View {
     this.#post.setSize(width, height);
   }
 
+  /** Called when a foot takes over the weight, with the speed in metres per second. */
+  set onStep(listener: (speed: number) => void) {
+    if (this.#play) this.#play.figure.onStep = listener;
+  }
+
   setCamera(name: CameraName): void {
     this.#cameraName = name;
   }

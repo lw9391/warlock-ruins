@@ -54,7 +54,8 @@ export class FlatMaterial extends ShaderMaterial {
         void main() {
           float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView)));
           float share = edge * pow(rim, 1.6) + body;
-          gl_FragColor = vec4(colour * share, cover * min(1.0, 0.25 + share));
+          // More than all would take light away from what is behind.
+          gl_FragColor = vec4(colour * share, min(1.0, cover * min(1.0, 0.25 + share)));
         }`,
     });
   }

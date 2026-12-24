@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import type { NewEvent } from '../game/events.ts';
+import type { GameState, MonsterPhase, Player } from '../game/state.ts';
+import { GREY_ROOM } from '../levels/grey-room.ts';
+import { cuesOf, stepCue } from '../audio/cues.ts';
+import { SOUND_NAMES } from '../audio/sounds.ts';
+
+const AT = { x: 1, y: 2, z: 3 };
+const JAGUAR = { id: 'jaguar', x: 4, y: 0, z: 5 };
+const state = (player: Partial<Player> = {}): GameState =>
+  ({
+    player: { onGround: true, fallSpeed: 0, ...player },
+    monsters: [JAGUAR],
+  }) as unknown as GameState;
+
+const heard = (...events: NewEvent[]) =>
+  cuesOf(
+    events.map((event) => ({ ...event, tick: 1 })),
+    state(),
+    state(),
+    GREY_ROOM,
+  );
+const names = (...events: NewEvent[]) => heard(...events).map(({ sound }) => sound);
+
+const landed = (on: string | null, reacted: boolean): NewEvent => ({
+  ...{ type: 'spell-landed', spell: 'ember', at: AT, on, reacted },
+});
+const hit = (who: string): NewEvent => ({
+  ...{ type: 'hit', who, by: 'x', damage: 1, at: AT, spell: null },
+});
+const phase = (now: MonsterPhase): NewEvent => ({
+  type: 'monster-phase',
+  who: 'jaguar',
+  phase: now,
+});
+const reacted = (did: Extract<NewEvent, { type: 'reacted' }>['did']): NewEvent => ({
+  ...{ type: 'reacted', who: 'x', did, at: AT },
+});
+const cone = { reach: 6, angle: 1 };
+const cast = { type: 'spell-cast', from: AT, to: AT, cone } as const;
+
+/** Everything that the player has to tell apart by ear, and the sound for it. */
+const TOLD_APART: readonly (readonly [sound: string, event: NewEvent])[] = [
+  ['cast-ember', { ...cast, spell: 'ember' }],
+  ['cast-force', { ...cast, spell: 'force' }],
+  ['cast-frost', { ...cast, spell: 'frost' }],
+  ['sight', { type: 'sight-pulse', at: AT, reach: 14 }],
+  ['land', landed(null, false)],
+  ['fizzle', landed('pool', false)],
+  ['refused', { type: 'spell-refused', why: 'mana' }],
+  ['choose', { type: 'spell-chosen', spell: 'frost' }],
+  ['hit-taken', hit('player')],
+  ['hit-given', hit('jaguar')],
+  ['dodge', { type: 'roll-dodged', by: 'jaguar' }],
+  ['roll', { type: 'rolled', yaw: 0, backwards: false }],
+  ['drink', { type: 'heal-started' }],
+  ['healed', { type: 'healed' }],
+  ['spilled', { type: 'heal-interrupted' }],
+  ['fell', { type: 'fell', at: AT, damage: 1 }],
+  ['death', { type: 'died' }],
+  ['return', { type: 'returned', to: 'shrine' }],
+  ['shrine', { type: 'rested', shrine: 'shrine' }],
+  ['ignite', reacted('light')],
+  ['burn', reacted('burn-away')],
+  ['grind', reacted('slide')],
+  ['freeze', reacted('freeze')],
+  ['reveal', reacted('show')],
+  ['slowed', reacted('slow')],
+  ['thaw', { type: 'wore-off', who: 'pool', did: 'freeze', at: AT }],
+  ['hide', { type: 'wore-off', who: 'hidden-step', did: 'show', at: AT }],
+  ['notice', phase('notice')],
+  ['windup-jaguar', phase('windup')],
+  ['pounce', phase('strike')],
+  ['stagger', phase('stagger')],
+  ['monster-death', phase('dead')],
+  ['warn-darts', { type: 'trap-phase', who: 'darts', phase: 'warning' }],
+  ['darts', { type: 'trap-phase', who: 'darts', phase: 'strike' }],
+];
+
+describe('what is heard', () => {
+  it.each(TOLD_APART)('%s has a sound of its own', (sound, event) => {
+    expect(names(event)).toEqual([sound]);
+  });
+
+  it('leaves no sound without a use', () => {
+    const used = new Set([...TOLD_APART.map(([sound]) => sound), 'step', 'touch-down']);
+    expect([...used].sort()).toEqual([...SOUND_NAMES].sort());
+  });
+
+  it('comes from where it happens, and from nowhere for the player', () => {
+    expect(heard(phase('windup'))[0]?.at).toMatchObject({ x: 4, z: 5 });
+    expect(heard({ type: 'trap-phase', who: 'darts', phase: 'warning' })[0]?.at).toMatchObject({
+      x: GREY_ROOM.traps[0]?.x,
+      z: GREY_ROOM.traps[0]?.z,
+    });
+    expect(heard(hit('jaguar'))[0]?.at).toEqual(AT);
+    expect(heard(hit('player'))[0]?.at).toBeNull();
+  });
+
+  it('is one sound for a hit that also does something, not three', () => {
+    expect(names(landed('jaguar', true), hit('jaguar'), reacted('hurt'))).toEqual(['hit-given']);
+    expect(names(landed('jaguar', true), reacted('stagger'), phase('stagger'))).toEqual([
+      'stagger',
+    ]);
+  });
+
+  it('tells a landing after a fall from a step down', () => {
+    const land = (fallSpeed: number) =>
+      cuesOf([], state({ onGround: false, fallSpeed }), state(), GREY_ROOM).length;
+    expect(land(1)).toBe(0);
+    expect(land(5)).toBe(1);
+  });
+
+  it('has louder and harder steps the faster they are', () => {
+    const [walk, run, sprint] = [2, 5, 7].map((speed) => stepCue(speed));
+    expect(run?.louder).toBeCloseTo(0);
+    expect(walk?.louder).toBeLessThan(-4);
+    expect(sprint?.louder).toBeGreaterThan(1);
+    expect(sprint?.higher).toBeGreaterThan(walk?.higher ?? 9);
+  });
+});
