@@ -9,8 +9,8 @@ const LEAN = 0.1;
 const LEAN_SIDE = 0.0045;
 const LEAN_AHEAD = 0.004;
 const MOST_LEAN = 0.16;
-/** Farther than this in one picture is no walk: the player was put somewhere else. */
-const JUMP = 1.5;
+/** Metres per second. Faster is no walk: the player was put somewhere else, and nothing trails. */
+const FASTEST = 25;
 
 const clamp = (x: number, most: number): number => Math.min(most, Math.max(-most, x));
 const shortest = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -43,18 +43,16 @@ export class Carriage {
     this.#placed = false;
   }
 
-  /** Returns whether the player was put somewhere else. */
-  update(seconds: number, speed: number): boolean {
+  update(seconds: number, speed: number): void {
     const { position, rotation } = this.#root;
-    const jumped = this.#placed && position.distanceTo(this.#last) > JUMP;
-    if (!this.#placed || jumped) {
+    const moved = position.clone().sub(this.#last);
+    if (!this.#placed || moved.length() > FASTEST * Math.max(seconds, 1 / 60)) {
       this.#behind.set(0, 0, 0);
       this.#yaw = rotation.y;
       this.speed = speed;
       this.#side = this.#ahead = 0;
     } else if (seconds > 0) {
       const kept = left(seconds, CATCH_UP);
-      const moved = position.clone().sub(this.#last);
       // The exact answer for a player who moved evenly since the last picture.
       const share = ((1 - kept) * CATCH_UP) / seconds;
       this.#behind.multiplyScalar(kept).addScaledVector(moved, -share);
@@ -76,6 +74,5 @@ export class Carriage {
     this.#body.position.copy(this.#behind).applyAxisAngle(this.#up, -rotation.y);
     // The body faces +Z, so its left is +X, and leaning left turns it backwards around Z.
     this.#body.rotation.set(this.#ahead, shortest(this.#yaw - rotation.y), -this.#side, 'YXZ');
-    return jumped;
   }
 }

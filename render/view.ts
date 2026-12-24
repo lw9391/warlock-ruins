@@ -146,8 +146,9 @@ export class View {
     this.#cameraName = name;
   }
 
-  handle(events: readonly GameEvent[]): void {
-    for (const event of events) this.warlock.act(event.action);
+  /** `state` is that after the tick of these events. */
+  handle(events: readonly GameEvent[], state: GameState): void {
+    for (const event of events) this.warlock.act(event.action, state.player.speed);
   }
 
   /** Draws the game between two ticks, `seconds` after the last picture. */

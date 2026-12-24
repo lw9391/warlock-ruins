@@ -25,6 +25,10 @@ test('?hero= plays, casts on the run and rolls', async ({ page }) => {
   await shown('roll');
   await page.keyboard.up('KeyW');
   await shown('idle');
+  // Both keys in the same tick: ahead, not backwards.
+  await game(page, 'play', [{ moveForward: 1, pressed: ['roll'] }, ...running]);
+  await shown('roll');
+  await shown('idle');
   await game(page, 'poseWarlock', 'run+cast', 0.4);
   await game(page, 'photograph', 'warlock');
   expect(errors).toEqual([]);

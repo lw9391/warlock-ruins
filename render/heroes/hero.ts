@@ -40,7 +40,6 @@ export class Hero implements Character {
   readonly #staff: Mesh;
   readonly #pose: Pose;
   readonly #sample: Pose;
-  #speed = 0;
   /** Seconds of standing, which has a clip but no steps. */
   #standing = 0;
   #frozen = false;
@@ -95,8 +94,8 @@ export class Hero implements Character {
     return this.#staff.localToWorld(target.set(0, ORB, 0));
   }
 
-  act(action: Action): void {
-    const name = actOf(action, this.#speed);
+  act(action: Action, speed: number): void {
+    const name = actOf(action, speed);
     if (name !== undefined) this.play(name);
   }
 
@@ -112,8 +111,7 @@ export class Hero implements Character {
     if (!parts.every((part) => isGait(part) || isAct(part))) {
       throw new Error(`There is no movement "${name}"`);
     }
-    this.#frozen = false;
-    this.#reset();
+    this.startAfresh();
     const play = (time: number): void => {
       for (let done = 0; done < time - 1e-6; done += STEP) {
         this.update(Math.min(STEP, time - done), GAIT_SPEED[gait]);
@@ -121,27 +119,32 @@ export class Hero implements Character {
     };
     // Whole steps, so that `seconds` counts from the landing of the left foot.
     play(BEFORE);
-    this.#steps.phase = 0;
-    this.#standing = 0;
+    this.#toFirstStep();
     if (act) this.play(act);
+    this.update(0, GAIT_SPEED[gait]);
     play(seconds);
     this.#frozen = true;
   }
 
   update(seconds: number, speed: number): void {
     if (this.#frozen) return;
-    this.#speed = speed;
-    // A player who is put somewhere else, as after dying, starts afresh.
-    if (this.#carriage.update(seconds, speed)) this.#reset();
+    this.#carriage.update(seconds, speed);
     this.#standing += seconds;
     this.#steps.advance(seconds, this.#carriage.speed);
     this.#show(seconds);
   }
 
-  #reset(): void {
+  startAfresh(): void {
+    this.#frozen = false;
     this.#acts.stop();
     this.#robe.reset();
     this.#carriage.reset();
+    this.#toFirstStep();
+  }
+
+  #toFirstStep(): void {
+    this.#steps.phase = 0;
+    this.#standing = 0;
   }
 
   #show(seconds: number): void {

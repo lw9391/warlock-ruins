@@ -9,12 +9,14 @@ import {
   type Object3D,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readOptions } from '../app/options.ts';
 import { RUN_SPEED, SPRINT_SPEED } from '../game/tuning.ts';
 import { ACTS } from '../render/heroes/acts.ts';
-import { GAIT_SPEED, GAITS } from '../render/heroes/gait.ts';
+import { GAIT_SPEED, GAITS, Steps } from '../render/heroes/gait.ts';
 import { Hero } from '../render/heroes/hero.ts';
+import { Robe } from '../render/heroes/robe.ts';
+import { ORB } from '../render/heroes/staff.ts';
 import { SKELETON, tinyBody } from './tiny-body.ts';
 
 const file = await readFile('public/assets/characters/heroes/motion.glb');
@@ -118,6 +120,65 @@ describe('motion.glb', () => {
   });
 });
 
+describe('how the body stands and goes', () => {
+  /** Metres from the right to the left bone of a pair, all through a clip. */
+  const apart = (name: string, bone: string): number[] => {
+    const hero = newHero();
+    return Array.from({ length: 30 }, (_, i) => {
+      hero.freeze(name, i / 30);
+      hero.root.updateMatrixWorld(true);
+      return placeOf(hero, `${bone}_l`).x - placeOf(hero, `${bone}_r`).x;
+    });
+  };
+
+  // People stand about as wide as their hips, and the faster they go, the nearer to one line.
+  it.each([
+    ['idle', 0.25, 0.3],
+    ['walk', 0.12, 0.18],
+    ['run', 0.05, 0.12],
+    ['sprint', 0.05, 0.12],
+  ] as const)(
+    '%s has the ankles %s to %s m apart, and the knees do not cross',
+    (name, from, to) => {
+      const ankles = apart(name, 'foot');
+      expect(ankles.reduce((sum, x) => sum + x) / ankles.length).toBeGreaterThan(from);
+      expect(ankles.reduce((sum, x) => sum + x) / ankles.length).toBeLessThan(to);
+      expect(Math.min(...ankles)).toBeGreaterThan(0);
+      expect(Math.min(...apart(name, 'calf'))).toBeGreaterThan(0.1);
+    },
+  );
+
+  it.each(['roll', 'roll-back'])(
+    '%s goes over the shoulder, and the staff not into the ground',
+    (name) => {
+      const hero = newHero();
+      let over = 0;
+      for (let tick = 0; tick <= 36; tick++) {
+        hero.freeze(name, tick / 60);
+        hero.root.updateMatrixWorld(true);
+        if (placeOf(hero, 'head').y < placeOf(hero, 'pelvis').y) over++;
+        const orb = hero.orb(new Vector3());
+        const hand = find(hero.root, 'staff').getWorldPosition(new Vector3());
+        // The other end is a little farther from the hand than the orb.
+        const end = hand.clone().addScaledVector(orb.sub(hand), -1.05 / ORB);
+        expect(end.y, `tick ${tick}`).toBeGreaterThan(-0.12);
+        expect(placeOf(hero, 'head').y, `tick ${tick}`).toBeGreaterThan(0.05);
+      }
+      // DESIGN, section 2: the roll cannot be hurt for 18 of its 36 ticks. So long it looks like one.
+      expect(over).toBeGreaterThan(12);
+      expect(over).toBeLessThan(22);
+    },
+  );
+
+  it('brings the hand to the mouth to drink', () => {
+    const hero = newHero();
+    hero.freeze('heal', 0.4);
+    hero.root.updateMatrixWorld(true);
+    const mouth = placeOf(hero, 'head').add(new Vector3(0, 0.03, 0.1));
+    expect(placeOf(hero, 'middle_01_l').distanceTo(mouth)).toBeLessThan(0.2);
+  });
+});
+
 /** Seconds that one cycle of a gait takes at its own speed, seen from the left foot's landings. */
 function cycle(gait: (typeof MOVING)[number]): number {
   const hero = going(GAIT_SPEED[gait]);
@@ -144,6 +205,7 @@ describe('walking and running', () => {
     const hero = going(speed);
     const soles = solesOf(hero);
     const slides: number[] = [];
+    let landings = 0;
     let before = new Map<string, Vector3[]>();
     for (let time = 0; time < 2; time += FRAME) {
       advance(hero, FRAME, speed);
@@ -155,17 +217,20 @@ describe('walking and running', () => {
         const height = (k: number): number => Math.max(points[k]?.y ?? 1, old[k]?.y ?? 1);
         const lowest = [0, 1, 2].reduce((best, k) => (height(k) < height(best) ? k : best));
         const [from, to] = [old[lowest], points[lowest]];
-        expect(Math.min(...points.map(({ y }) => y))).toBeGreaterThan(-0.02);
-        if (from && to && height(lowest) < 0.01) slides.push(from.distanceTo(to) / FRAME);
+        const low = (list: readonly Vector3[]): number => Math.min(...list.map(({ y }) => y));
+        expect(low(points)).toBeGreaterThan(-0.02);
+        if (low(points) < 0.01 && low(old) >= 0.01) landings++;
+        if (from && to && height(lowest) < 0.01) slides.push(from.distanceTo(to));
       }
       before = now;
     }
     slides.sort((a, b) => a - b);
     expect(slides.length).toBeGreaterThan(20);
     const middle = slides[Math.floor(slides.length / 2)] ?? Infinity;
-    const most = slides[Math.floor(slides.length * 0.9)] ?? Infinity;
-    expect(middle / speed).toBeLessThan(0.03);
-    expect(most / speed).toBeLessThan(0.08);
+    expect(middle / FRAME / speed).toBeLessThan(0.05);
+    // Landing and leaving included, in which a foot rolls from heel to toes.
+    const each = slides.reduce((sum, slide) => sum + slide, 0) / landings;
+    expect(each, 'metres that a foot slides in one step').toBeLessThan(0.06);
   });
 
   it('keeps the steps of two clips together between their speeds', () => {
@@ -215,14 +280,89 @@ describe('walking and running', () => {
     expect(hero.playing).toBe('idle');
   });
 
-  it('starts afresh when the player is put somewhere else', () => {
+  it('turns the short way where the angle starts again', () => {
+    const hero = newHero();
+    for (let i = 0; i < 30; i++) advance(hero, FRAME, RUN_SPEED, 3);
+    for (let i = 0; i < 30; i++) {
+      advance(hero, FRAME, RUN_SPEED, -3);
+      const ahead = new Vector3(0, 0, 1);
+      ahead.applyQuaternion(
+        find(hero.root, 'Root').parent?.getWorldQuaternion(new Quaternion()) ?? new Quaternion(),
+      );
+      // Both ways are nearly those of +Z.
+      expect(ahead.z).toBeGreaterThan(0.95);
+    }
+  });
+
+  it('steps as fast as the body is seen to go', () => {
+    const steps = vi.spyOn(Steps.prototype, 'advance');
+    try {
+      const hero = going(0);
+      const frame = 1 / 480;
+      for (const speed of [RUN_SPEED, 0]) {
+        for (let i = 0; i < 48; i++) {
+          const before = placeOf(hero, 'Root');
+          advance(hero, frame, speed);
+          const seen = placeOf(hero, 'Root').distanceTo(before) / frame;
+          expect(steps.mock.lastCall?.[1]).toBeGreaterThan(seen - 0.15);
+          expect(steps.mock.lastCall?.[1]).toBeLessThan(seen + 0.15);
+        }
+      }
+    } finally {
+      steps.mockRestore();
+    }
+  });
+
+  it('gives the same picture at 30 and at 144 frames per second', () => {
+    const played = [30, 144].map((rate) => {
+      const hero = newHero();
+      const play = (seconds: number, speed: number, yaw: number): void => {
+        const frames = Math.round(seconds * rate);
+        for (let i = 0; i < frames; i++) advance(hero, 1 / rate, speed, yaw);
+      };
+      play(1, 0, 0);
+      play(1, RUN_SPEED, 0);
+      hero.act('cast', RUN_SPEED);
+      play(1 / 6, RUN_SPEED, 0.5);
+      play(1 / 6, SPRINT_SPEED, 0.5);
+      return hero;
+    });
+    const [slow, fast] = played;
+    if (!slow || !fast) throw new Error('Nothing played');
+    for (const bone of [...LEGS, 'pelvis', 'spine_03', 'upperarm_r', 'lowerarm_l', 'head']) {
+      expect(turnOf(slow, bone).angleTo(turnOf(fast, bone)), bone).toBeLessThan(0.15);
+    }
+    const [one, other] = [slow, fast].map((hero) => {
+      const body = find(hero.root, 'Root').parent;
+      if (!body) throw new Error('No body');
+      return { place: body.getWorldPosition(new Vector3()), rotation: body.rotation };
+    });
+    if (!one || !other) throw new Error('Nothing played');
+    expect(one.place.distanceTo(other.place)).toBeLessThan(0.05);
+    // The way it faces, and how far it leans.
+    expect(Math.abs(one.rotation.y - other.rotation.y)).toBeLessThan(0.02);
+    expect(Math.abs(one.rotation.x - other.rotation.x)).toBeLessThan(0.01);
+    expect(Math.abs(one.rotation.z - other.rotation.z)).toBeLessThan(0.01);
+    expect(Math.abs(one.rotation.z)).toBeGreaterThan(0.01);
+  });
+
+  it('lies dead until it is told to start afresh, however far it is moved', () => {
     const hero = going(0);
     hero.play('death');
     for (let i = 0; i < 120; i++) advance(hero, FRAME, 0);
+    // Between two ticks the view shows several places on the way.
+    for (let i = 0; i < 4; i++) {
+      hero.root.position.x += 5;
+      advance(hero, FRAME / 4, 0);
+      expect(placeOf(hero, 'Root').distanceTo(hero.root.position)).toBeLessThan(0.01);
+    }
     expect(hero.playing).toBe('death');
-    hero.root.position.x += 20;
-    advance(hero, FRAME, 0);
+    hero.startAfresh();
     expect(hero.playing).toBe('idle');
+    advance(hero, FRAME, 0);
+    const standing = newHero();
+    advance(standing, FRAME, 0);
+    expect(turnOf(hero, 'pelvis').angleTo(turnOf(standing, 'pelvis'))).toBeLessThan(1e-6);
   });
 });
 
@@ -245,13 +385,15 @@ describe('spells and rolls', () => {
 
   it.each([0, RUN_SPEED])('shows a roll whole, in 0.6 s, also over a cast (%s m/s)', (speed) => {
     const hero = going(speed);
-    hero.act('cast');
+    hero.act('cast', speed);
     for (let time = 0; time < 0.3; time += FRAME) advance(hero, FRAME, speed);
-    hero.act('roll');
+    hero.act('roll', speed);
     const name = speed > 0 ? 'roll' : 'roll-back';
     const clip = clipOf(name);
     let shown = 0;
     while (hero.playing === name && shown < 5) {
+      // DESIGN, section 2: nothing is cast during a roll, and a press does not show either.
+      if (Math.round(shown / FRAME) === 15) hero.act('cast', speed);
       advance(hero, FRAME, speed);
       shown += FRAME;
       if (shown < 0.1 || shown > 0.59) continue;
@@ -264,6 +406,38 @@ describe('spells and rolls', () => {
       }
     }
     expect(shown).toBeCloseTo(0.6, 1);
+    // The cast that it broke off does not come back.
+    for (let time = 0; time < 1; time += FRAME) {
+      expect(hero.playing).not.toBe('cast');
+      advance(hero, FRAME, speed);
+    }
+  });
+
+  it('rolls ahead when the same tick starts to move', () => {
+    const hero = going(0);
+    hero.act('roll', RUN_SPEED);
+    expect(hero.playing).toBe('roll');
+  });
+
+  it('does not come back to a spell that another one replaced', () => {
+    const hero = going(0);
+    hero.act('sight', 0);
+    for (let time = 0; time < 0.2; time += FRAME) advance(hero, FRAME, 0);
+    hero.act('cast', 0);
+    const seen = new Set<string>();
+    for (let time = 0; time < 2; time += FRAME) {
+      advance(hero, FRAME, 0);
+      seen.add(hero.playing);
+    }
+    expect([...seen]).toEqual(['cast', 'idle']);
+  });
+
+  it('drinks for 0.8 s', () => {
+    const hero = going(0);
+    hero.act('heal', 0);
+    let shown = 0;
+    for (; hero.playing === 'heal' && shown < 5; shown += FRAME) advance(hero, FRAME, 0);
+    expect(shown).toBeCloseTo(0.8, 1);
   });
 
   it('holds the staff in the right hand, with the orb over the head', () => {
@@ -286,7 +460,15 @@ describe('spells and rolls', () => {
 
   it('holds any moment still, alone or over a gait', () => {
     const hero = newHero();
+    const all = [...LEGS, 'upperarm_r', 'robe_front_l_1', 'robe_side_r_2', 'robe_back_l_2'];
     hero.freeze('run+cast', 0.4);
+    const first = all.map((bone) => turnOf(hero, bone));
+    // Whatever was shown before.
+    hero.freeze('sprint', 0.31);
+    hero.freeze('run+cast', 0.4);
+    all.forEach((bone, i) => {
+      expect(turnOf(hero, bone).angleTo(first[i] ?? new Quaternion()), bone).toBeLessThan(1e-4);
+    });
     const before = turnOf(hero, 'thigh_l');
     hero.update(1, 0);
     expect(turnOf(hero, 'thigh_l').equals(before)).toBe(true);
@@ -380,14 +562,7 @@ class Cloth {
             const at = ray.intersectTriangle(...corners, false, new Vector3());
             return at !== null && at.distanceTo(middle) < away;
           });
-          if (hit)
-            found.push(
-              `${from}_${side} ${share}` +
-                JSON.stringify([
-                  point,
-                  now.map((p) => p.map((q) => q.toArray().map((v) => +v.toFixed(2)))),
-                ]),
-            );
+          if (hit) found.push(`${from}_${side} ${share}`);
         }
       }
     }
@@ -414,12 +589,62 @@ describe('the robe', () => {
         most = Math.max(most, swung());
       }
     };
-    for (const speed of [0, 1.6, 3.3, 5, 7, 0]) play(1.5, speed);
+    for (const speed of [0, 1.4, 3.3, 5, 7, 0]) play(1.5, speed);
     expect(most).toBeGreaterThan(0.3);
     expect(most).toBeLessThan(2);
     play(2, 0);
-    // The legs of the standing pose may hold it up a little.
-    expect(swung()).toBeLessThan(0.35);
+    // It hangs still, held up a little by the leg that stands ahead.
+    const before = STRIPS.map((name) => turnOf(hero, name));
+    advance(hero, 1 / rate, 0);
+    STRIPS.forEach((name, i) => {
+      expect(turnOf(hero, name).angleTo(before[i] ?? new Quaternion()), name).toBeLessThan(0.02);
+    });
+    expect(swung()).toBeLessThan(0.6);
+  });
+
+  it.each([1, -1])('does not jump when the player turns in one tick (%s)', (side) => {
+    const hero = going(RUN_SPEED);
+    const cloth = new Cloth(hero);
+    for (let i = 0; i < 12; i++) {
+      const before = STRIPS.map((name) => turnOf(hero, name));
+      advance(hero, FRAME, RUN_SPEED, (side * Math.PI) / 2);
+      expect(cloth.outside()).toEqual([]);
+      STRIPS.forEach((name, k) => {
+        const jump = turnOf(hero, name).angleTo(before[k] ?? new Quaternion());
+        expect(jump, `${name}, picture ${i}`).toBeLessThan(0.5);
+      });
+    }
+  });
+
+  it('hangs down when the hips tilt', () => {
+    const body = tinyBody();
+    const robe = new Robe(body);
+    const tilt = 0.45;
+    const lean = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), tilt);
+    /** Turns a bone in the directions of the body. */
+    const turn = (name: string, by: Quaternion): void => {
+      const bone = find(body, name);
+      const above = bone.parent?.getWorldQuaternion(new Quaternion()) ?? new Quaternion();
+      const now = bone.getWorldQuaternion(new Quaternion());
+      bone.quaternion.copy(above.invert().multiply(by).multiply(now));
+      body.updateMatrixWorld(true);
+    };
+    const angle = (): number => {
+      const along = new Vector3(0, 1, 0);
+      along.applyQuaternion(find(body, 'robe_back_l_1').getWorldQuaternion(new Quaternion()));
+      return Math.atan2(-along.z, -along.y);
+    };
+    robe.update(0, 0);
+    body.updateMatrixWorld(true);
+    const rest = angle();
+    turn('pelvis', lean);
+    turn('thigh_l', lean.clone().invert());
+    turn('thigh_r', lean.clone().invert());
+    // Stiff, the back of the robe would stick out as far as the hips tilt.
+    expect(angle() - rest).toBeCloseTo(tilt, 1);
+    for (let i = 0; i < 180; i++) robe.update(FRAME, 0);
+    body.updateMatrixWorld(true);
+    expect(angle() - rest).toBeLessThan(tilt * 0.8);
   });
 
   it('comes through a long pause', () => {

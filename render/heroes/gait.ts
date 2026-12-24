@@ -5,7 +5,7 @@ export type Gait = (typeof GAITS)[number];
  * The speed at which each clip is shown alone, in metres per second. Run and sprint are the speeds
  * of the rules (game/tuning.ts), which a test compares.
  */
-export const GAIT_SPEED: Readonly<Record<Gait, number>> = { idle: 0, walk: 1.6, run: 5, sprint: 7 };
+export const GAIT_SPEED: Readonly<Record<Gait, number>> = { idle: 0, walk: 1.4, run: 5, sprint: 7 };
 
 /** How much of each clip is shown at a speed. The parts add up to 1. */
 export function gaitShares(speed: number): Record<Gait, number> {

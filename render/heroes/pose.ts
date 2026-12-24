@@ -11,9 +11,9 @@ export interface Pose {
 export class Rig {
   readonly bones: readonly Object3D[];
   readonly names: readonly string[];
-  /** The bones from the waist up, and those below, as shares from 0 to 1. */
-  readonly upper: readonly number[];
-  readonly lower: readonly number[];
+  /** Which bones lie above the waist, and which below. */
+  readonly above: ReadonlySet<number>;
+  readonly below: ReadonlySet<number>;
   readonly rest: Pose;
   readonly #hips: Object3D;
 
@@ -22,8 +22,9 @@ export class Rig {
     this.names = names;
     this.bones = names.map((name) => boneOf(body, name));
     const waist = boneOf(body, 'spine_01');
-    this.upper = this.bones.map((bone) => (isInside(bone, waist) ? 1 : 0));
-    this.lower = this.upper.map((share) => 1 - share);
+    const all = this.bones.map((_, i) => i);
+    this.above = new Set(all.filter((i) => isInside(this.bones[i], waist)));
+    this.below = new Set(all.filter((i) => !this.above.has(i)));
     this.#hips = boneOf(body, 'pelvis');
     this.rest = this.empty();
     this.bones.forEach((bone, i) => bone.quaternion.toArray(this.rest.turns, i * 4));
@@ -46,8 +47,8 @@ export class Rig {
   }
 }
 
-function isInside(bone: Object3D, top: Object3D): boolean {
-  for (let item: Object3D | null = bone; item; item = item.parent) if (item === top) return true;
+function isInside(bone: Object3D | undefined, top: Object3D): boolean {
+  for (let item = bone ?? null; item; item = item.parent) if (item === top) return true;
   return false;
 }
 
@@ -96,13 +97,12 @@ export class Movement {
 
 const [a, b] = [new Quaternion(), new Quaternion()];
 
-/** Moves `into` towards `to` by `amount`, or by `amount` times the share of each bone. */
-export function mix(into: Pose, to: Pose, amount: number, shares?: readonly number[]): void {
+/** Moves `into` towards `to` by `amount`, from 0 to 1: all bones, or those of `only`. */
+export function mix(into: Pose, to: Pose, amount: number, only?: ReadonlySet<number>): void {
   if (amount <= 0) return;
   for (let i = 0; i < into.turns.length / 4; i++) {
-    const share = amount * (shares?.[i] ?? 1);
-    if (share <= 0) continue;
-    a.fromArray(into.turns, i * 4).slerp(b.fromArray(to.turns, i * 4), Math.min(1, share));
+    if (only && !only.has(i)) continue;
+    a.fromArray(into.turns, i * 4).slerp(b.fromArray(to.turns, i * 4), amount);
     a.toArray(into.turns, i * 4);
   }
 }

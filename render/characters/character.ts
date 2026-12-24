@@ -12,8 +12,13 @@ export interface Character {
   readonly playing: string;
   /** Where the staff's orb is in the world. */
   orb(target: Vector3): Vector3;
-  /** Plays the movement of an action once, if there is one. */
-  act(action: Action): void;
+  /** Plays the movement of an action once, if there is one. `speed` is that of the same tick. */
+  act(action: Action, speed: number): void;
+  /**
+   * Ends everything that plays, death above all, and stands where the view has put it. For a
+   * player who returns to the shrine: call it in the tick in which the rules put them there.
+   */
+  startAfresh(): void;
   /** Holds one moment of a movement, to look at it. */
   freeze(name: string, seconds: number): void;
   /** `speed` is in metres per second over the ground. */

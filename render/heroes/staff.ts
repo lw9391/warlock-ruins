@@ -14,10 +14,10 @@ const WOOD = '#4A3A33';
 const TRIM = '#E8DCC0';
 
 /** Metres along the staff from where the hand holds it. */
-const LOW = -0.82;
-const HIGH = 0.86;
+const LOW = -1;
+const HIGH = 0.68;
 /** Where the orb floats, just above the end. */
-export const ORB = 1.04;
+export const ORB = 0.86;
 const ORB_RADIUS = 0.075;
 
 /** Outlines of round parts, from below: height and radius in metres. */

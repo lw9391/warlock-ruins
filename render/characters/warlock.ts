@@ -105,6 +105,12 @@ export class Warlock implements Character {
     else this.#fadeTo(next);
   }
 
+  startAfresh(): void {
+    this.#frozen = false;
+    this.#mixer.stopAllAction();
+    this.#current = this.clip('idle').reset().play();
+  }
+
   /** Holds one moment of a movement, to look at it. */
   freeze(name: string, seconds: number): void {
     this.#frozen = true;
