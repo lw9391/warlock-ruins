@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Camera, MonsterState, Player } from '../game/state.ts';
+import type { Camera, GameState, MonsterState, Player } from '../game/state.ts';
 import { blendCamera, blendMonster, blendPlayer, TICK_SECONDS } from './blend.ts';
 
 /** Only what blending looks at. */
@@ -38,13 +38,48 @@ describe('blending between ticks', () => {
     expect(blended).toMatchObject({ x: 0, y: 0, z: 9 });
   });
 
+  /** The camera of someone who stands somewhere and looks this way, as in the rules. */
+  const seen = (x: number, z: number, yaw: number, pitch = 0, distance = 4.5): GameState => {
+    const back = Math.cos(pitch) * distance;
+    const camera = {
+      x: x + 0.6 * Math.cos(yaw) + Math.sin(yaw) * back,
+      y: 1.5 - Math.sin(pitch) * distance,
+      z: z - 0.6 * Math.sin(yaw) + Math.cos(yaw) * back,
+      ...{ yaw, pitch, distance },
+    };
+    return { player: player({ x, z, yaw }), camera } as GameState;
+  };
+  const between = (previous: GameState, current: GameState, blend: number): Camera =>
+    blendCamera({ previous, current, blend });
+
   it('moves the camera with the player', () => {
-    const camera = { x: 0, y: 1.5, z: 4.5, yaw: 0, pitch: 0, distance: 4.5 } satisfies Camera;
-    const next = { ...camera, z: 4.3, pitch: -0.2, distance: 4.3 };
-    const half = blendCamera(camera, next, 0.5);
-    expect(half.z).toBeCloseTo(4.4);
+    const half = between(seen(0, 0, 0), seen(0.1, -0.2, 0, -0.2, 4.3), 0.5);
+    expect(half.x).toBeCloseTo(0.65);
     expect(half.pitch).toBeCloseTo(-0.1);
     expect(half.distance).toBeCloseTo(4.4);
+  });
+
+  it.each([0.1, 0.5, 1.5, 3])('keeps the player in place in a turn of %s rad', (turn) => {
+    // How far to the side of the middle the player is seen.
+    const aside = ({ x, z, yaw }: Camera): number => {
+      const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+      return Math.atan2(-x * cos + z * sin, x * sin + z * cos);
+    };
+    const [from, to] = [seen(0, 0, 0.3), seen(0, 0, 0.3 + turn)];
+    // Between the two the point beside the head cuts the corner a little.
+    const most = turn > 1 ? 0.14 : 0.01;
+    for (const blend of [0, 0.25, 0.5, 0.75, 1]) {
+      const camera = between(from, to, blend);
+      expect(Math.abs(aside(camera) - aside(from.camera)), `at ${blend}`).toBeLessThan(most);
+      expect(camera.yaw).toBeCloseTo(0.3 + turn * blend);
+    }
+  });
+
+  it('does not fly the camera to a place that the player was put at', () => {
+    const to = seen(0, 9, 1);
+    const camera = between(seen(0, 0, 0), to, 0.1);
+    expect(camera.z).toBeCloseTo(to.camera.z);
+    expect(camera.yaw).toBeCloseTo(1);
   });
 });
 

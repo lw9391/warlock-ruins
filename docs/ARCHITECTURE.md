@@ -71,7 +71,7 @@ Lint enforces the table for the game's folders (`tools/lint/boundaries.ts`); `to
 | `?zone=plaza`, `jungle`, `cenote`, `pyramid` | Light and fog of that zone |
 | `?scale=0.7` to `1` | Resolution scale |
 | `?hero=own`, `makehuman`, `quaternius` | One of the three bodies being compared instead of the present warlock (tools/assets/heroes/README.md). `npm run strips -- own` saves strips of its movements to `shots/` |
-| `?test` | Adds `window.warlockTest`, through which the browser tests and `npm run shots` drive the game (`app/test-hook.ts`) |
+| `?test` | Adds `window.warlockTest`, through which the browser tests and `npm run shots` drive the game (`app/test-hook.ts`), and leaves out the click to start and the pauses. `?test=start` keeps those |
 
 ## 3. The loop
 
@@ -88,6 +88,7 @@ input -> Intent -> game.step(intent) at a fixed 60 Hz -> GameState + GameEvent[]
 - Rules never call the renderer. They emit events (`spell-cast`, `hit`, `roll-dodged`, `secret-found`), and effects, sounds and the HUD react to them.
 - Randomness in the rules comes from a seeded generator, so a test script gives the same result every time on the same version. Identical results across different machines are not promised.
 - The camera decides what is under the reticle, so its true position, its collision and the aiming ray are worked out in `game/camera.ts` in every tick, hit-stop included, and are part of the state (`camera`, `aim`). `render/` only adds smoothing and shake, which never affect the rules. The camera hangs on a straight line through a point beside the head, and that line is also the aiming ray: smoothing its **distance** along the line never moves what is under the reticle, smoothing anything else does.
+- The mouse turns the picture in every frame, not in every tick. For that `app/aim.ts` asks the rules for the camera of someone who looks that way, in a step in which the world stands still, so the reticle shows exactly what the next tick finds.
 - A key press is kept until exactly one tick has used it, whether a frame runs no tick or five. An `Intent` lists the presses in the order they were made. A roll pressed during hit-stop happens right after it: the rules themselves keep it, so a test script gets the same behaviour as a keyboard.
 
 ### State, events and physics
@@ -96,7 +97,9 @@ input -> Intent -> game.step(intent) at a fixed 60 Hz -> GameState + GameEvent[]
 - Whatever takes time has `tick`, 1 in the state of the tick that began it, and `length`, in ticks, or 0 when it lasts until something happens. What ends in `Ticks` counts down to 0.
 - **A physics world does not fit states that are never changed, so it holds nothing that matters.** `Physics` builds what never changes once, from the level. Vines, blocks, water, hidden things and monsters have colliders too, but they are put where a state says before that state is asked about (`arrange`). The world never moves anything by itself; everything that moves is moved by the rules and lives in the state. A test plays from the middle of a game in a used world and in a new one and compares every state.
 - Order within a tick: what is being done goes on, presses are used, the player moves, the world moves, the camera looks at the result.
-- Two states are blended in `render/blend.ts`. Whatever covers more than 1 m in a tick was put there and does not fly.
+- Two states are blended in `render/blend.ts`. Whatever covers more than 1 m in a tick was put there and does not fly. Of the camera, the point beside the head, the direction and the distance are blended, since a quick turn takes its own place further than that.
+- Bodies and effects go by the time that has passed in the game, so they stand still in hit-stop. Flashes, shaking and dark edges are for the player's eyes and go by the clock. The warlock's movement is set from the `tick` of what the state is `doing`, also when it is first drawn late.
+- Effects (`render/effects/`) are made once, when the game loads, and used again and again: one pool of particles in one draw call, and a few bolts, waves, marks and lanes. The number of point lights never changes, because Three would compile every shader again; spells borrow up to two of them from the fires for a moment. A browser test plays every moment of `tools/moments.ts` and checks that nothing is compiled.
 - `Game.create(level)` loads Rapier, so it is asynchronous. `Game.step(state, intent)` is not, and takes about 0.05 ms.
 
 ## 4. Spells and reactions
@@ -142,7 +145,7 @@ State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `st
 | Secret scripts, in Node | For every secret, a script of goals (go to this waypoint, beat this group of monsters, aim at that object, cast) opens it from the nearest shrine. Goals survive changes of layout and tuning; recorded key presses would not |
 | Bypass attempts, in Node | For every secret, the same script without the needed spell, plus sprinting, rolling, taking the hit and the wrong spells, does not open it. This catches known tricks; it cannot prove there are no others |
 | Browser | Fed with `Intent` through a test hook and waiting for ticks, not seconds, since the test browser draws slowly: the built game starts without errors, moves, casts, opens a secret, dies, comes back, and resumes after a reload |
-| Screenshots | `npm run shots` saves fixed camera positions to `shots/` for a person or reviewer to look at; not compared pixel by pixel |
+| Screenshots | `npm run shots` saves fixed camera positions, and made-up moments of a fight with the display (`tools/moments.ts`, `npm run shots -- fight`), to `shots/` for a person or reviewer to look at; not compared pixel by pixel |
 
 Every tunable number lives in `game/tuning.ts` or in data, not inline. Automated tests cannot tell whether the game feels good: that is the owner's playtest at the end of each milestone.
 

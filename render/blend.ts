@@ -43,12 +43,33 @@ export function blendPlayer(from: Player, to: Player, amount: number): Player {
   return { ...to, ...blendPoint(from, to, amount), feetY: feet.y, yaw: blendYaw(from, to, amount) };
 }
 
-export function blendCamera(from: Camera, to: Camera, amount: number): Camera {
+/**
+ * The camera hangs on a line through a point beside the head. That point, the direction and the
+ * distance are blended, and not the camera's own place: a quick turn of the mouse takes that place
+ * several metres along an arc.
+ */
+export function blendCamera({ previous, current, blend }: Moment): Camera {
+  const amount = isJump(previous.player, current.player) ? 1 : blend;
+  const [from, to] = [previous.camera, current.camera];
+  const yaw = blendYaw(from, to, amount);
+  const pitch = mix(from.pitch, to.pitch, amount);
+  const distance = mix(from.distance, to.distance, amount);
+  const [start, end] = [along(from, from.distance), along(to, to.distance)];
+  const pivot = {
+    x: mix(start.x, end.x, amount),
+    y: mix(start.y, end.y, amount),
+    z: mix(start.z, end.z, amount),
+  };
+  return { ...along({ ...pivot, yaw, pitch }, -distance), yaw, pitch, distance };
+}
+
+/** The point so many metres ahead of a camera. */
+function along({ x, y, z, yaw, pitch }: Omit<Camera, 'distance'>, metres: number): Point {
+  const level = Math.cos(pitch) * metres;
   return {
-    ...blendPoint(from, to, amount),
-    yaw: blendYaw(from, to, amount),
-    pitch: mix(from.pitch, to.pitch, amount),
-    distance: mix(from.distance, to.distance, amount),
+    x: x - Math.sin(yaw) * level,
+    y: y + Math.sin(pitch) * metres,
+    z: z - Math.cos(yaw) * level,
   };
 }
 

@@ -1,0 +1,486 @@
+import type { TestHook } from '../app/test-hook.ts';
+import { along, forwards, type Lane, type Point } from '../game/shapes.ts';
+import type { NewEvent } from '../game/events.ts';
+import { SPELLS, type Spell } from '../game/spells.ts';
+import type {
+  GameState,
+  MonsterState,
+  ObjectState,
+  Player,
+  PlayerAction,
+  TrapState,
+} from '../game/state.ts';
+import { MONSTERS, startMonster } from '../game/monsters.ts';
+import { TRAPS } from '../game/traps.ts';
+import {
+  HEAL_TICKS,
+  ROLL_TICKS,
+  SIGHT_REACH,
+  SIGHT_TICKS,
+  TICKS_PER_SECOND,
+} from '../game/tuning.ts';
+import { GREY_ROOM } from '../levels/grey-room.ts';
+
+/**
+ * Made-up moments of a fight and of everything that spells change, for `npm run shots`. They show
+ * what the picture makes of a state and an event, whether or not the rules get there yet.
+ */
+export interface Moment {
+  readonly name: string;
+  /** Where the player stands and looks. */
+  readonly at: Pick<Player, 'x' | 'y' | 'z' | 'yaw'>;
+  readonly pitch?: number;
+  /** What is so from the beginning on. */
+  readonly given?: Change;
+  /** One after another. The last is what is photographed. */
+  readonly then: readonly Scene[];
+}
+
+export interface Change {
+  readonly player?: Partial<Player>;
+  readonly jaguar?: Partial<MonsterState>;
+  readonly darts?: Partial<TrapState>;
+  readonly objects?: Readonly<Record<string, Partial<ObjectState>>>;
+  readonly hitStop?: number;
+  readonly projectiles?: GameState['projectiles'];
+}
+
+interface Scene {
+  readonly events?: readonly NewEvent[];
+  /** So many ticks go by after the events. */
+  readonly ticks: number;
+  /** The state after `tick` of them. */
+  readonly state?: (tick: number) => Change;
+}
+
+const EYE = 1.4;
+/** The place of the fight: open floor, with the sun from behind the jaguar. */
+const FIGHT = { x: 1.5, y: 0, z: 1.5, yaw: 0 };
+const FOE = { x: 3.2, y: 0, z: -2.8, yaw: Math.atan2(3.2 - FIGHT.x, -2.8 - FIGHT.z) };
+const TO_FOE = FOE.yaw - Math.PI;
+const LANE: Lane = { ...FOE, ...MONSTERS.jaguar.lane };
+const BY_VINES = { x: -12.75, y: 0, z: 0.9, yaw: 0 };
+const BY_PLATE = { x: -13, y: 0, z: 3.2, yaw: 0 };
+const BY_POOL = { x: 9.2, y: 0, z: -11.4, yaw: -0.25 };
+const BY_BLOCK = { x: -7.6, y: 0, z: -12, yaw: 0.05 };
+const BY_STEP = { x: -2.2, y: 0, z: -13, yaw: -0.05 };
+const BY_BRAZIER = { x: 3.9, y: 0, z: -7.8, yaw: 0 };
+const BY_SHRINE = { x: -2.3, y: 0, z: 7.2, yaw: Math.PI - 0.5 };
+const BY_PILLAR = { x: -4.3, y: 0, z: 2, yaw: -0.15 };
+
+const action =
+  (kind: PlayerAction['kind'], length: number, yaw = 0) =>
+  (tick: number) => ({
+    player: { doing: { kind, tick, length, yaw } },
+  });
+const chest = ({ x, y, z }: Point): Point => ({ x, y: y + EYE, z });
+
+const cast = (spell: Spell, from: Point & { readonly yaw: number }, ticks: number): Scene => ({
+  events: [
+    {
+      type: 'spell-cast',
+      spell,
+      from: chest(from),
+      to: along(chest(from), forwards(from.yaw), 10),
+      cone: SPELLS[spell].cone,
+    },
+  ],
+  ticks,
+  state: (tick) => ({
+    player: {
+      ...action('cast', SPELLS[spell].ticks, from.yaw)(tick).player,
+      waits: { cast: SPELLS[spell].ticks - tick + 1, roll: 0, sight: 0, mana: 40 },
+      mana: 100 - { ember: 12, force: 25, frost: 30 }[spell],
+    },
+    projectiles:
+      spell === 'ember'
+        ? [
+            {
+              id: 1,
+              spell,
+              ...along(chest(from), forwards(from.yaw), (tick * 28) / 60),
+              velocity: along({ x: 0, y: 0, z: 0 }, forwards(from.yaw), 28),
+              reach: 30,
+            },
+          ]
+        : [],
+  }),
+});
+
+const jaguar = (phase: MonsterState['phase'], tick: number, more: Partial<MonsterState> = {}) => ({
+  jaguar: { ...FOE, phase, tick, length: MONSTERS.jaguar.lasts[phase] ?? 0, ...more },
+});
+/** Out of the picture. */
+const away = { jaguar: { x: 5, z: 2 } };
+const facing = { jaguar: { ...FOE, phase: 'approach' as const } };
+const windUp = (ticks: number): Scene => ({
+  events: [{ type: 'monster-phase', who: 'jaguar', phase: 'windup' }],
+  ticks,
+  state: (tick) => jaguar('windup', tick, { lane: LANE }),
+});
+const pounce = (tick: number) =>
+  jaguar('strike', tick, {
+    ...along(FOE, forwards(FOE.yaw), (LANE.length * tick) / 27),
+    lane: LANE,
+    speed: 10,
+  });
+const hurt = (spell: Spell, damage: number): NewEvent => ({
+  type: 'hit',
+  who: 'jaguar',
+  by: 'player',
+  damage,
+  at: { ...FOE, y: 1, z: FOE.z + 0.6 },
+  spell,
+});
+const landed = (spell: Spell, on: string | null, at: Point, reacted: boolean): NewEvent => ({
+  type: 'spell-landed',
+  spell,
+  on,
+  at,
+  reacted,
+});
+const reacted = (
+  who: string,
+  did: Extract<NewEvent, { type: 'reacted' }>['did'],
+  at: Point,
+): NewEvent => ({ type: 'reacted', who, did, at });
+
+/** A roll towards the jaguar, so many ticks long. */
+const roll = (ticks: number, more: (tick: number) => Change = () => ({})): Scene => ({
+  events: [{ type: 'rolled', yaw: 0.25 }],
+  ticks,
+  state: (tick) => ({
+    ...more(tick),
+    player: {
+      ...along(FIGHT, forwards(TO_FOE), 4.5 * (tick / ROLL_TICKS)),
+      yaw: TO_FOE,
+      speed: 7.5,
+      rollInvulnerable: tick >= 3 && tick <= 20,
+      ...action('roll', ROLL_TICKS, TO_FOE)(tick).player,
+    },
+  }),
+});
+
+const PILLAR = { x: -2.55, y: 1.4, z: -2.4 };
+const POOL = { x: 11, y: -0.15, z: -15.25 };
+const BLOCK = { x: -8, y: 0.6, z: -16 };
+
+export const MOMENTS: readonly Moment[] = [
+  { name: 'cast-ember', at: FIGHT, given: facing, then: [cast('ember', FIGHT, 5)] },
+  { name: 'cast-ember-flight', at: FIGHT, given: facing, then: [cast('ember', FIGHT, 9)] },
+  {
+    name: 'landed-ember',
+    at: BY_PILLAR,
+    then: [{ events: [landed('ember', null, PILLAR, false)], ticks: 6 }],
+  },
+  {
+    name: 'landed-scorch',
+    at: BY_PILLAR,
+    then: [{ events: [landed('ember', null, PILLAR, false)], ticks: 90 }],
+  },
+  {
+    name: 'fizzle',
+    at: { ...BY_BRAZIER, z: -9 },
+    given: { player: { spell: 'frost', previousSpell: 'ember' } },
+    then: [
+      { events: [landed('frost', 'brazier-floor', { x: 5, y: 0.9, z: -11.6 }, false)], ticks: 8 },
+    ],
+  },
+  {
+    name: 'cast-force',
+    at: FIGHT,
+    given: { ...facing, player: { spell: 'force' } },
+    then: [cast('force', FIGHT, 8)],
+  },
+  {
+    name: 'cast-frost',
+    at: FIGHT,
+    given: { ...facing, player: { spell: 'frost' } },
+    then: [cast('frost', FIGHT, 10)],
+  },
+  {
+    name: 'cast-sight',
+    at: FIGHT,
+    given: facing,
+    then: [
+      {
+        events: [{ type: 'sight-pulse', at: FIGHT, reach: SIGHT_REACH }],
+        ticks: 14,
+        state: action('sight', SIGHT_TICKS),
+      },
+    ],
+  },
+  { name: 'windup-early', at: FIGHT, given: facing, then: [windUp(8)] },
+  { name: 'windup-late', at: FIGHT, given: facing, then: [windUp(27)] },
+  {
+    name: 'pounce',
+    at: { ...FIGHT, x: 3 },
+    given: facing,
+    then: [
+      windUp(30),
+      {
+        events: [{ type: 'monster-phase', who: 'jaguar', phase: 'strike' }],
+        ticks: 11,
+        state: pounce,
+      },
+    ],
+  },
+  { name: 'roll-outline', at: FIGHT, given: facing, then: [roll(11)] },
+  {
+    name: 'roll-dodge',
+    at: FIGHT,
+    given: facing,
+    then: [
+      roll(12, (tick) => pounce(tick + 4)),
+      {
+        events: [{ type: 'roll-dodged', by: 'jaguar' }],
+        ticks: 5,
+        state: (tick) => {
+          const { state } = roll(0, (now) => pounce(now + 4));
+          return state?.(tick + 12) ?? {};
+        },
+      },
+    ],
+  },
+  {
+    name: 'player-hit',
+    at: FIGHT,
+    given: pounce(20),
+    then: [
+      {
+        events: [
+          { type: 'hit', who: 'player', by: 'jaguar', damage: 1, at: chest(FIGHT), spell: null },
+        ],
+        ticks: 2,
+        state: () => ({ player: { health: 4, hitInvulnerableTicks: 48 } }),
+      },
+    ],
+  },
+  {
+    name: 'player-blinks',
+    at: FIGHT,
+    given: facing,
+    then: [{ ticks: 1, state: () => ({ player: { health: 4, hitInvulnerableTicks: 28 } }) }],
+  },
+  {
+    name: 'monster-hit',
+    at: FIGHT,
+    given: facing,
+    then: [
+      {
+        events: [landed('ember', 'jaguar', { ...FOE, y: 1 }, true), hurt('ember', 10)],
+        ticks: 3,
+        state: () => ({ jaguar: { ...facing.jaguar, health: 30 } }),
+      },
+    ],
+  },
+  {
+    name: 'monster-bar',
+    at: FIGHT,
+    given: facing,
+    then: [
+      {
+        events: [hurt('ember', 10)],
+        ticks: 40,
+        state: () => ({ jaguar: { ...facing.jaguar, health: 20 } }),
+      },
+    ],
+  },
+  {
+    name: 'monster-staggers',
+    at: FIGHT,
+    given: { ...facing, player: { spell: 'force' } },
+    then: [
+      {
+        events: [hurt('force', 5), { type: 'monster-phase', who: 'jaguar', phase: 'stagger' }],
+        ticks: 12,
+        state: (tick) => jaguar('stagger', tick, { health: 25 }),
+      },
+    ],
+  },
+  {
+    name: 'monster-slowed',
+    at: FIGHT,
+    given: { player: { spell: 'frost' }, jaguar: { ...facing.jaguar, slowTicks: 200, speed: 2.7 } },
+    then: [{ ticks: 10 }],
+  },
+  {
+    name: 'monster-dies',
+    at: FIGHT,
+    given: facing,
+    then: [
+      {
+        events: [hurt('ember', 10), { type: 'monster-phase', who: 'jaguar', phase: 'dead' }],
+        ticks: 24,
+        state: (tick) => jaguar('dead', tick, { health: 0 }),
+      },
+    ],
+  },
+  {
+    name: 'darts-warning',
+    at: BY_PLATE,
+    then: [
+      {
+        events: [{ type: 'trap-phase', who: 'darts', phase: 'warning' }],
+        ticks: 14,
+        state: (tick) => ({
+          darts: { phase: 'warning', tick, length: TRAPS.darts.lasts.warning ?? 0 },
+        }),
+      },
+    ],
+  },
+  {
+    name: 'darts-strike',
+    at: BY_PLATE,
+    given: { darts: { phase: 'strike', tick: 1, length: 9 } },
+    then: [{ events: [{ type: 'trap-phase', who: 'darts', phase: 'strike' }], ticks: 3 }],
+  },
+  {
+    name: 'darts-frozen',
+    at: BY_PLATE,
+    given: { player: { spell: 'frost' }, darts: { frozenTicks: 300 } },
+    then: [{ ticks: 2 }],
+  },
+  {
+    name: 'drinking',
+    at: { ...FIGHT, yaw: 0 },
+    given: { player: { health: 2 } },
+    then: [{ events: [{ type: 'heal-started' }], ticks: 26, state: action('heal', HEAL_TICKS) }],
+  },
+  {
+    name: 'healed',
+    at: FIGHT,
+    given: { player: { health: 4, healCharges: 1 } },
+    then: [{ events: [{ type: 'healed' }], ticks: 9 }],
+  },
+  {
+    name: 'dying',
+    at: FIGHT,
+    given: { ...facing, player: { health: 0 } },
+    then: [{ events: [{ type: 'died' }], ticks: 52, state: action('die', 90) }],
+  },
+  {
+    name: 'returns',
+    at: { x: -3, y: 0, z: 7.3, yaw: 0 },
+    then: [{ events: [{ type: 'returned', to: 'shrine' }], ticks: 18 }],
+  },
+  {
+    name: 'rests',
+    at: BY_SHRINE,
+    then: [{ events: [{ type: 'rested', shrine: 'shrine' }], ticks: 14 }],
+  },
+  { name: 'reticle-ember', at: { ...BY_BRAZIER, x: 4.4 }, pitch: -0.1, then: [{ ticks: 1 }] },
+  {
+    name: 'brazier-lit',
+    at: BY_BRAZIER,
+    given: { objects: { 'brazier-floor': { lit: true } } },
+    then: [{ ticks: 60 }],
+  },
+  {
+    name: 'vines-burn',
+    at: BY_VINES,
+    then: [
+      {
+        events: [reacted('vines', 'burn-away', { x: -12.75, y: 1.4, z: -3.7 })],
+        ticks: 27,
+        state: () => ({ objects: { vines: { burnt: true } } }),
+      },
+    ],
+  },
+  {
+    name: 'pool-frozen',
+    at: BY_POOL,
+    pitch: -0.25,
+    given: { player: { spell: 'frost' } },
+    then: [
+      {
+        events: [reacted('pool', 'freeze', POOL)],
+        ticks: 30,
+        state: (tick) => ({ objects: { pool: { frozenTicks: 720 - tick } } }),
+      },
+    ],
+  },
+  {
+    name: 'pool-cracks',
+    at: BY_POOL,
+    pitch: -0.25,
+    given: { player: { spell: 'frost' }, objects: { pool: { frozenTicks: 40 } } },
+    then: [{ ticks: 30 }],
+  },
+  {
+    name: 'block-slides',
+    at: BY_BLOCK,
+    pitch: -0.15,
+    given: { player: { spell: 'force' } },
+    then: [
+      {
+        events: [landed('force', 'block', BLOCK, true), reacted('block', 'slide', BLOCK)],
+        ticks: 11,
+        state: () => ({ objects: { block: { x: -9 } } }),
+      },
+    ],
+  },
+  {
+    name: 'step-revealed',
+    at: BY_STEP,
+    pitch: -0.2,
+    given: away,
+    then: [
+      {
+        events: [reacted('hidden-step', 'show', { x: -1, y: 0, z: -16.6 })],
+        ticks: 10,
+        state: () => ({ objects: { 'hidden-step': { hidden: false, shownTicks: 290 } } }),
+      },
+    ],
+  },
+  {
+    name: 'step-solid',
+    at: BY_STEP,
+    pitch: -0.2,
+    given: { ...away, objects: { 'hidden-step': { hidden: false, shownTicks: 200 } } },
+    then: [{ ticks: 40 }],
+  },
+];
+
+/** One call of the hook's `show`. */
+export type Frame = Parameters<TestHook['show']>;
+
+/** Ticks between two pictures on the way to the last one. */
+const EVERY = 2;
+
+/** The pictures of a moment, from the state in which the game begins. */
+export function framesOf(moment: Moment, start: GameState): Frame[] {
+  const merge = (state: GameState, change: Change = {}, tick = state.tick): GameState => ({
+    ...state,
+    tick,
+    hitStop: change.hitStop ?? 0,
+    player: { ...state.player, ...change.player },
+    projectiles: change.projectiles ?? [],
+    monsters: state.monsters.map((monster) => ({ ...monster, ...change.jaguar })),
+    traps: state.traps.map((trap) => ({ ...trap, ...change.darts })),
+    objects: state.objects.map((object) => ({ ...object, ...change.objects?.[object.id] })),
+  });
+  const { at, given, then } = moment;
+  const placed = { ...at, feetY: at.y };
+  const rested = merge(
+    { ...start, monsters: GREY_ROOM.monsters.map(startMonster) },
+    { player: placed },
+  );
+  const begin = merge(rested, given);
+  const frames: Frame[] = [[begin, [], 0]];
+  let tick = begin.tick;
+  for (const { events = [], ticks, state } of then) {
+    for (let done = 1; ; done = Math.min(ticks, done + EVERY)) {
+      const now = tick + done;
+      const passed = now - (frames.at(-1)?.[0].tick ?? now);
+      frames.push([
+        merge(begin, state?.(done), now),
+        done === 1 ? events.map((event) => ({ ...event, tick: now })) : [],
+        passed / TICKS_PER_SECOND,
+      ]);
+      if (done === ticks) break;
+    }
+    tick += ticks;
+  }
+  return frames;
+}

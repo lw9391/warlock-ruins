@@ -43,9 +43,13 @@ test('only measuring and comparing open the stress scene', async ({ page }) => {
 test('a made-up state can be looked at', async ({ page }) => {
   await openGame(page, '?test');
   const state = await game(page, 'state');
-  const player = { ...state.player, x: 5, z: -3 };
+  const doing = { kind: 'roll', tick: 4, length: 36, yaw: 0 } as const;
+  const player = { ...state.player, x: 5, z: -3, doing };
   await game(page, 'show', { ...state, player }, [{ type: 'rolled', tick: 1, yaw: 0 }], 0.1);
-  expect(await game(page, 'drawn')).toMatchObject({ shown: { x: 5, z: -3 }, movement: 'roll' });
+  expect(await game(page, 'drawn')).toMatchObject({
+    shown: { x: 5, z: -3 },
+    movement: expect.stringMatching(/^roll/),
+  });
 });
 
 test('the keyboard moves the player, and letting go stops them', async ({ page }) => {

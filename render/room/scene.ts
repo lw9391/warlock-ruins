@@ -1,54 +1,54 @@
-import {
-  BoxGeometry,
-  Color,
-  Float32BufferAttribute,
-  Mesh,
-  type BufferGeometry,
-  type Material,
-  type Scene,
-  type Texture,
-  Vector3,
-} from 'three';
+import type { BufferGeometry, Camera, Scene, Texture, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Level, ObjectKind, Solid } from '../../game/level.ts';
+import type { GameEvent } from '../../game/events.ts';
+import type { Level, LevelObject } from '../../game/level.ts';
 import type { Box } from '../../game/shapes.ts';
-import { blendMonster, type Moment } from '../blend.ts';
+import type { Moment } from '../blend.ts';
+import type { Lanes } from '../effects/lanes.ts';
+import type { Particles } from '../effects/particles.ts';
 import { grainTexture, singleChannel } from '../grain.ts';
 import { WorldMaterial, type SharedUniforms } from '../material.ts';
 import { PALETTE } from '../palette.ts';
 import type { RenderSettings } from '../settings.ts';
+import { solidGeometry, solidMesh } from './boxes.ts';
+import { Monsters } from './monsters.ts';
+import { createThing, type Thing } from './things.ts';
+import { Traps } from './traps.ts';
 
 const GRAIN_SIZE = 512;
+const GROOVE = '#2B2620';
 
-const COLOUR_OF: Readonly<Record<ObjectKind, string>> = {
-  brazier: PALETTE.limestoneDark,
-  vines: PALETTE.foliageLit,
-  block: PALETTE.limestoneLight,
-  water: PALETTE.skyTop,
-  step: PALETTE.bone,
-};
+export interface RoomParts {
+  readonly shared: SharedUniforms;
+  readonly level: Level;
+  readonly settings: RenderSettings;
+  /** Address of public/assets/characters, ending in a slash. */
+  readonly folder: string;
+  readonly particles: Particles;
+  readonly lanes: Lanes;
+}
 
 /**
- * A level in plain boxes, just enough to walk around in. Every box is exactly what the rules
- * collide with.
+ * A level in plain boxes, just enough to walk around in, with the things and the monsters in it.
+ * Every box is exactly what the rules collide with.
  */
 export class RoomScene {
   readonly characterMaterial: WorldMaterial;
-  readonly #level: Level;
-  readonly #stone: WorldMaterial;
+  readonly #lanes: Lanes;
+  readonly #materials: readonly WorldMaterial[];
   readonly #grain: Texture;
   /** The same with one channel, only while the settings ask for it. */
   #greyGrain: Texture | undefined;
-  readonly #objects: readonly Mesh[];
-  readonly #monsters: readonly Mesh[];
-  #fires: readonly Vector3[] = [];
+  readonly #things: readonly Thing[];
+  readonly #ids: readonly string[];
+  readonly #monsters: Monsters;
+  readonly #traps: Traps;
+  readonly #fires: Vector3[] = [];
 
-  constructor(scene: Scene, shared: SharedUniforms, level: Level, settings: RenderSettings) {
-    this.#level = level;
-    this.#grain = grainTexture(GRAIN_SIZE, 11);
-    const grain = this.#grain;
-    this.#stone = new WorldMaterial({ shared, settings, grain, grainSize: 4 });
-    this.characterMaterial = new WorldMaterial({
+  static async load(scene: Scene, parts: RoomParts): Promise<RoomScene> {
+    const { shared, settings, level, folder } = parts;
+    const grain = grainTexture(GRAIN_SIZE, 11);
+    const material = new WorldMaterial({
       shared,
       settings,
       grain,
@@ -56,21 +56,44 @@ export class RoomScene {
       doubleSided: true,
       character: true,
     });
+    const monsters = await Monsters.load(scene, level.monsters, { folder, shared, material });
+    return new RoomScene(scene, parts, grain, material, monsters);
+  }
 
+  private constructor(
+    scene: Scene,
+    { shared, settings, level, particles, lanes }: RoomParts,
+    grain: Texture,
+    characterMaterial: WorldMaterial,
+    monsters: Monsters,
+  ) {
+    this.characterMaterial = characterMaterial;
+    this.#lanes = lanes;
+    this.#grain = grain;
+    this.#monsters = monsters;
+    const materials = [characterMaterial];
+    this.#materials = materials;
+    const stone = (): WorldMaterial => {
+      const material = new WorldMaterial({ shared, settings, grain, grainSize: 4 });
+      materials.push(material);
+      return material;
+    };
+
+    const plain = stone();
     const still = [
       ...level.solids.map((solid) => solidGeometry(solid, PALETTE.limestone)),
-      ...level.shrines.map((shrine) => solidGeometry(shrine, PALETTE.bone)),
-      ...level.traps.map((trap) => solidGeometry(trap, PALETTE.basalt)),
+      ...level.shrines.flatMap((shrine) => [
+        solidGeometry(shrine, PALETTE.bone),
+        // Jade is for secrets and rewards, and shrines are among them.
+        solidGeometry(band(shrine), PALETTE.jade, 1.6),
+      ]),
+      ...level.objects.flatMap(grooveGeometry),
     ];
-    scene.add(solidMesh(mergeGeometries(still), this.#stone));
-    this.#objects = level.objects.map((object) =>
-      solidMesh(boxGeometry(object, COLOUR_OF[object.kind]), this.#stone),
-    );
-    // Stand-ins for the bodies, with the head towards -Z.
-    this.#monsters = level.monsters.map(() =>
-      solidMesh(boxGeometry({ width: 0.6, height: 1.1, depth: 1.8 }, PALETTE.basalt), this.#stone),
-    );
-    scene.add(...this.#objects, ...this.#monsters);
+    scene.add(solidMesh(mergeGeometries(still), plain));
+    this.#things = level.objects.map((object) => createThing(object, { particles, stone }));
+    this.#ids = level.objects.map(({ id }) => id);
+    scene.add(...this.#things.map(({ root }) => root));
+    this.#traps = new Traps(scene, level.traps, plain, particles);
   }
 
   /** Places that hold fire, for the point lights. */
@@ -90,63 +113,59 @@ export class RoomScene {
       (this.#greyGrain ?? this.#grain).dispose();
       this.#greyGrain = grey ? singleChannel(this.#grain) : undefined;
     }
-    for (const material of [this.#stone, this.characterMaterial]) {
+    for (const material of this.#materials) {
       material.configure(settings, this.#greyGrain ?? this.#grain);
     }
   }
 
-  update(_player: Vector3, _seconds: number, { previous, current, blend }: Moment): void {
-    const fires: Vector3[] = [];
-    current.objects.forEach((object, i) => {
-      const mesh = this.#objects[i];
-      if (!mesh) return;
-      mesh.position.set(object.x, object.y, object.z);
-      mesh.visible = !object.hidden && !object.burnt;
-      const height = this.#level.objects[i]?.height ?? 0;
-      if (object.lit) fires.push(new Vector3(object.x, object.y + height + 0.4, object.z));
-    });
-    this.#fires = fires;
-    current.monsters.forEach((monster, i) => {
-      const { x, y, z, yaw } = blendMonster(previous.monsters[i] ?? monster, monster, blend);
-      this.#monsters[i]?.position.set(x, y, z);
-      this.#monsters[i]?.rotation.set(0, yaw, 0);
-    });
-  }
-}
-
-function solidMesh(geometry: BufferGeometry, material: Material): Mesh {
-  const mesh = new Mesh(geometry, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-/** A box of one colour that stands on the point it is placed at. */
-function boxGeometry(
-  { width, height, depth }: Pick<Box, 'width' | 'height' | 'depth'>,
-  colour: string,
-): BufferGeometry {
-  const geometry = new BoxGeometry(width, height, depth).translate(0, height / 2, 0).toNonIndexed();
-  const { count } = geometry.getAttribute('position');
-  const { r, g, b } = new Color(colour);
-  const colours = Array.from({ length: count }, () => [r, g, b]).flat();
-  geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
-  geometry.setAttribute('_glow', new Float32BufferAttribute(new Float32Array(count), 1));
-  return geometry;
-}
-
-function solidGeometry(solid: Solid, colour: string): BufferGeometry {
-  const geometry = boxGeometry(solid, colour);
-  if (solid.risesTo !== undefined) {
-    // Lowers the side of the top opposite to the one that stays.
-    const corners = geometry.getAttribute('position');
-    for (let i = 0; i < corners.count; i++) {
-      const [x, z] = [corners.getX(i), corners.getZ(i)];
-      if ({ north: z > 0, south: z < 0, west: x > 0, east: x < 0 }[solid.risesTo]) {
-        corners.setY(i, 0);
+  handle(events: readonly GameEvent[]): void {
+    this.#monsters.handle(events);
+    for (const event of events) {
+      if (event.type === 'trap-phase' && event.phase === 'strike') {
+        this.#traps.get(event.who)?.strike();
       }
+      if (event.type !== 'reacted') continue;
+      const { who, did } = event;
+      if (did === 'freeze') this.#traps.get(who)?.freeze();
+      if (did === 'hurt' || did === 'stagger' || did === 'slow') continue;
+      this.#things[this.#ids.indexOf(who)]?.react?.(did);
     }
-    geometry.computeVertexNormals();
   }
-  return geometry.translate(solid.x, solid.y, solid.z);
+
+  /** `world` is how many seconds have passed in the game, and `seconds` for whoever plays it. */
+  update(moment: Moment, eye: Camera, world: number, seconds: number): void {
+    const { previous, current, blend } = moment;
+    this.#fires.length = 0;
+    current.objects.forEach((to, i) => {
+      const thing = this.#things[i];
+      thing?.update({ from: previous.objects[i] ?? to, to, blend, seconds: world });
+      if (thing?.fire) this.#fires.push(thing.fire);
+    });
+    this.#lanes.begin();
+    this.#monsters.update(moment, this.#lanes, eye, [world, seconds]);
+    this.#traps.update(moment, this.#lanes);
+  }
+}
+
+/** The glowing line around a shrine, a little below its top. */
+function band(shrine: Box): Box {
+  return {
+    ...shrine,
+    y: shrine.y + shrine.height * 0.72,
+    height: 0.06,
+    width: shrine.width + 0.03,
+    depth: shrine.depth + 0.03,
+  };
+}
+
+/** The dark line on the floor along which a block slides. */
+function grooveGeometry({ groove, ...block }: LevelObject): readonly BufferGeometry[] {
+  if (!groove) return [];
+  const [length, middle] = [groove.to - groove.from + 1, (groove.from + groove.to) / 2];
+  const flat = { y: block.y, height: 0.012 };
+  const line =
+    groove.axis === 'x'
+      ? { ...flat, x: middle, z: block.z, width: length, depth: 0.3 }
+      : { ...flat, x: block.x, z: middle, width: 0.3, depth: length };
+  return [solidGeometry(line, GROOVE)];
 }

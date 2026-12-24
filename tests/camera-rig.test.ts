@@ -30,17 +30,15 @@ function run(places: readonly (readonly [x: number, z: number])[], look = 0): Ga
   return states;
 }
 
-/** What the picture shows of each tick. */
+/** What the picture shows of each tick, all the time shaken. */
 function film(states: readonly GameState[]) {
-  const [rig, steps, camera] = [new CameraRig(), new StepSmoother(), new PerspectiveCamera()];
+  const [rig, camera] = [new CameraRig(), new PerspectiveCamera()];
   return states.map((state) => {
-    const { aim, player } = state;
-    const at = new Vector3(state.camera.x, state.camera.y, state.camera.z);
-    const target = new Vector3(aim.x, aim.y, aim.z);
-    const lift = steps.update(player.y, TICK_SECONDS, player.onGround);
-    rig.place(camera, state.camera, at.distanceTo(target), TICK_SECONDS, { lift, roll: 0.02 });
+    const { aim } = state;
+    rig.place(camera, state.camera, TICK_SECONDS, { push: 0.15, roll: 0.02 });
     camera.updateMatrixWorld();
-    return { state, position: camera.position.clone(), target: target.project(camera), lift };
+    const target = new Vector3(aim.x, aim.y, aim.z).project(camera);
+    return { state, position: camera.position.clone(), target };
   });
 }
 
@@ -54,7 +52,6 @@ const jerk = (heights: readonly number[]): number => {
 describe('the camera that draws', () => {
   it('always has under the reticle what the rules have there', () => {
     const pictures = film(run(EVERYWHERE));
-    expect(pictures.some(({ lift }) => Math.abs(lift) > 0.1)).toBe(true);
     const furthest = Math.max(
       ...pictures.map(({ target }) => Math.max(Math.abs(target.x), Math.abs(target.y))),
     );
@@ -68,23 +65,25 @@ describe('the camera that draws', () => {
     }
   });
 
-  it('goes up stairs more evenly than the rules do', () => {
+  it('has the figure go up stairs more evenly than the rules do', () => {
     const states = run([
       [7, 3.7],
       [12, 3.7],
     ]);
-    const pictures = film(states);
-    const drawn = jerk(pictures.map(({ position }) => position.y));
-    expect(drawn).toBeLessThan(jerk(states.map(({ camera }) => camera.y)) * 0.6);
+    const steps = new StepSmoother();
+    const drawn = states.map(
+      ({ player }) => player.feetY + steps.update(player.feetY, TICK_SECONDS, player.onGround),
+    );
+    expect(jerk(drawn)).toBeLessThan(jerk(states.map(({ player }) => player.feetY)) * 0.6);
     // And it is there in the end.
-    expect(pictures.at(-1)?.lift).toBeCloseTo(0, 1);
+    expect(steps.lift).toBeCloseTo(0, 1);
   });
 
   it('comes closer at once, and goes back within 0.4 s', () => {
     const [rig, camera] = [new CameraRig(), new PerspectiveCamera()];
     const at = (distance: number, seconds: number): number => {
       const seen = { x: 0, y: 1.5, z: distance, yaw: 0, pitch: 0, distance };
-      rig.place(camera, seen, distance + 9, seconds, { lift: 0, roll: 0 });
+      rig.place(camera, seen, seconds, { push: 0, roll: 0 });
       return camera.position.z;
     };
     expect(at(4.5, 0.1)).toBeCloseTo(4.5);

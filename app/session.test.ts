@@ -29,7 +29,10 @@ function openPage(answers: Answer[]) {
     if (answer === 'refuse') return fail('SecurityError');
     if (answer === 'no raw movement') return fail('NotSupportedError');
     if (answer === 'yes') give(surface);
-    else queueMicrotask(() => { give(surface); });
+    else
+      queueMicrotask(() => {
+        give(surface);
+      });
     return (answer === 'yes' ? Promise.resolve() : undefined) as Promise<void>;
   };
   const window = Object.assign(new EventTarget(), { document: page }) as unknown as Window;

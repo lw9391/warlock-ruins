@@ -1,0 +1,173 @@
+import { Color, Mesh, PlaneGeometry, ShaderMaterial, type Camera, type Scene } from 'three';
+import type { GameEvent } from '../../game/events.ts';
+import type { MonsterSpawn } from '../../game/level.ts';
+import type { Spell } from '../../game/spells.ts';
+import type { MonsterState } from '../../game/state.ts';
+import { blendMonster, type Moment } from '../blend.ts';
+import { Cover, FlatMaterial, Skin } from '../effects/cover.ts';
+import type { Lanes } from '../effects/lanes.ts';
+import { LIGHT_OF } from '../effects/signs.ts';
+import { PALETTE } from '../palette.ts';
+import { loadMonster, type MonsterFigure, type MonsterParts } from './monster-figure.ts';
+
+/** Seconds that a hit turns a monster bright. */
+const FLASH = 0.11;
+/** Seconds that its health is shown after a hit (ART_DIRECTION, section 6). */
+const BAR = 3;
+const BAR_FADE = 0.4;
+/** Metres above the feet, for the bar. */
+const BAR_HEIGHT = 1.75;
+
+/** How much of a warning has passed, from 0 to 1: the hit lands when it is full. */
+export const progress = ({ seconds, length }: { seconds: number; length: number }): number =>
+  length > 0 ? Math.min(1, seconds / length) : 0;
+
+class Monster {
+  readonly id: string;
+  readonly figure: MonsterFigure;
+  readonly #cover: Cover;
+  readonly #rime: Skin;
+  readonly #flat = new FlatMaterial({ adds: false });
+  readonly #bar = healthBar();
+  readonly #flash = new Color();
+  #flashFor = 0;
+  #barFor = 0;
+
+  constructor(scene: Scene, id: string, figure: MonsterFigure) {
+    this.id = id;
+    this.figure = figure;
+    this.#cover = new Cover(figure.root);
+    this.#rime = new Skin(figure.root);
+    this.#rime.material.look(new Color(PALETTE.frost), { edge: 1.1, body: 0.22, cover: 1 });
+    scene.add(figure.root, this.#bar);
+  }
+
+  hit(spell: Spell | null): void {
+    this.#flashFor = FLASH;
+    this.#barFor = BAR;
+    // White with a little of the spell in it, so that it differs from every glow.
+    this.#flash.copy(spell ? LIGHT_OF[spell] : LIGHT_OF.force).lerp(new Color(1, 1, 1), 0.5);
+    this.#flat.look(this.#flash, { edge: 0.7, body: 0.9, cover: 1 });
+  }
+
+  update(
+    from: MonsterState,
+    to: MonsterState,
+    blend: number,
+    lanes: Lanes,
+    eye: Camera,
+    [world, seconds]: readonly [world: number, seconds: number],
+  ): void {
+    const shown = blendMonster(from, to, blend);
+    const { root } = this.figure;
+    root.position.set(shown.x, shown.y, shown.z);
+    root.rotation.y = shown.yaw;
+    const gone = shown.phase === 'dead' && progress(shown) === 1;
+    root.visible = !gone;
+    if (gone) {
+      this.#bar.visible = false;
+      return;
+    }
+    this.figure.update(world, shown);
+
+    // The flash is over before the world moves on, so it follows the player's own time.
+    this.#cover.wear(this.#flashFor > 0 ? this.#flat : null);
+    this.#flashFor = Math.max(0, this.#flashFor - seconds);
+    this.#rime.visible = to.slowTicks > 0 && this.#cover.worn === null;
+
+    if (to.lane) lanes.add(to.lane, shown.phase === 'windup' ? progress(shown) : 1);
+
+    this.#barFor = Math.max(0, this.#barFor - world);
+    this.#bar.visible = this.#barFor > 0;
+    if (!this.#bar.visible) return;
+    this.#bar.position.set(shown.x, shown.y + BAR_HEIGHT, shown.z);
+    this.#bar.quaternion.copy(eye.quaternion);
+    const { share, cover } = this.#bar.material.uniforms;
+    if (share) share.value = to.health / to.maxHealth;
+    if (cover) cover.value = Math.min(1, this.#barFor / BAR_FADE);
+  }
+
+  /** Forgets every hit, for monsters that are new again. */
+  clear(): void {
+    this.#flashFor = this.#barFor = 0;
+  }
+}
+
+/** All monsters of a level, with what shows their harm and their attacks. */
+export class Monsters {
+  readonly #monsters: readonly Monster[];
+
+  static async load(
+    scene: Scene,
+    spawns: readonly MonsterSpawn[],
+    parts: MonsterParts,
+  ): Promise<Monsters> {
+    const figures = await Promise.all(spawns.map(({ kind }) => loadMonster(kind, parts)));
+    return new Monsters(
+      figures.map((figure, i) => new Monster(scene, spawns[i]?.id ?? '', figure)),
+    );
+  }
+
+  private constructor(monsters: readonly Monster[]) {
+    this.#monsters = monsters;
+  }
+
+  handle(events: readonly GameEvent[]): void {
+    for (const event of events) {
+      if (event.type === 'hit') {
+        this.#monsters.find(({ id }) => id === event.who)?.hit(event.spell);
+      }
+      if (event.type === 'rested' || (event.type === 'returned' && event.to === 'shrine')) {
+        for (const monster of this.#monsters) monster.clear();
+      }
+    }
+  }
+
+  update(
+    { previous, current, blend }: Moment,
+    lanes: Lanes,
+    eye: Camera,
+    times: readonly [world: number, seconds: number],
+  ): void {
+    current.monsters.forEach((state, i) => {
+      this.#monsters[i]?.update(previous.monsters[i] ?? state, state, blend, lanes, eye, times);
+    });
+  }
+}
+
+/** A small bar that faces the camera. Bone on basalt: red is for danger only. */
+function healthBar(): Mesh<PlaneGeometry, ShaderMaterial> {
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      full: { value: new Color(PALETTE.bone) },
+      empty: { value: new Color(PALETTE.basalt).multiplyScalar(0.4) },
+      share: { value: 1 },
+      cover: { value: 1 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 full;
+      uniform vec3 empty;
+      uniform float share;
+      uniform float cover;
+      varying vec2 vUv;
+      void main() {
+        vec2 rim = min(vUv, 1.0 - vUv) * vec2(0.9, 0.11);
+        float inside = step(0.02, min(rim.x, rim.y));
+        float along = (vUv.x - 0.0222) / 0.9556;
+        gl_FragColor = vec4(mix(empty, full, inside * step(along, share)), cover * 0.95);
+      }`,
+  });
+  const bar = new Mesh(new PlaneGeometry(0.9, 0.11), material);
+  bar.name = 'health-bar';
+  bar.visible = false;
+  bar.renderOrder = 6;
+  return bar;
+}

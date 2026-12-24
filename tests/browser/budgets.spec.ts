@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
+import { framesOf, MOMENTS } from '../../tools/moments.ts';
 import { game, openGame } from './open-game.ts';
 
 /** ART_DIRECTION, section 8. Shadows and after-effects are included. */
@@ -45,6 +46,22 @@ test('the grey room stays far below the budgets', async ({ page }) => {
     const stats = await game(page, 'stats');
     expect(stats.drawCalls, camera).toBeLessThan(LIMIT.drawCalls / 2);
     expect(stats.triangles, camera).toBeLessThan(LIMIT.triangles / 10);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a fight stays within the budgets and compiles nothing', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { errors } = await openGame(page, '?test');
+  const start = await game(page, 'state');
+  const { existing } = await game(page, 'stats');
+  for (const moment of MOMENTS) {
+    for (const frame of framesOf(moment, start)) await game(page, 'show', ...frame);
+    const stats = await game(page, 'stats');
+    expect(stats.drawCalls, moment.name).toBeLessThan(LIMIT.drawCalls / 2);
+    expect(stats.triangles, moment.name).toBeLessThan(LIMIT.triangles / 5);
+    // A shader that is first needed in a fight makes the picture stand still for a moment.
+    expect(stats.existing.programs, moment.name).toBe(existing.programs);
   }
   expect(errors).toEqual([]);
 });

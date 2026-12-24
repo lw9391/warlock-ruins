@@ -1,0 +1,135 @@
+import type { Vector3 } from 'three';
+import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, Scene } from 'three';
+import { describe, expect, it } from 'vitest';
+import type { GameState, Player, PlayerAction } from '../game/state.ts';
+import type { Act, Character } from './characters/character.ts';
+import { TICK_SECONDS } from './blend.ts';
+import { lookOf, PlayerFigure } from './player-figure.ts';
+
+/** A body that writes down what it is told. */
+class FakeBody implements Character {
+  readonly root = new Group();
+  readonly textures = [];
+  readonly clipNames = [];
+  playing = 'idle';
+  /** Seconds into what it does. */
+  into = 0;
+  acts = 0;
+
+  constructor() {
+    this.root.add(new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
+  }
+
+  orb = (target: Vector3): Vector3 => target;
+  act(action: Act): void {
+    this.playing = action;
+    this.into = 0;
+    this.acts++;
+  }
+  startAfresh(): void {
+    this.playing = 'idle';
+  }
+  freeze(): void {
+    this.into = 0;
+  }
+  update(seconds: number): void {
+    this.into += seconds;
+  }
+}
+
+const state = (tick: number, change: Partial<Player> = {}): GameState =>
+  ({
+    tick,
+    player: {
+      ...{ x: 0, y: 0, z: 0, feetY: 0, yaw: 0, speed: 0, onGround: true, health: 5 },
+      ...{ doing: null, rollInvulnerable: false, hitInvulnerableTicks: 0, ...change },
+    },
+  }) as GameState;
+
+const doing = (kind: PlayerAction['kind'], tick: number): Partial<Player> => ({
+  doing: { kind, tick, length: 36, yaw: 0 },
+});
+
+function setUp() {
+  const body = new FakeBody();
+  const figure = new PlayerFigure(new Scene(), body);
+  const draw = (previous: GameState, current: GameState, blend: number, world: number) => {
+    figure.update({ previous, current, blend }, world, TICK_SECONDS, new Color(), 4);
+  };
+  return { body, figure, draw };
+}
+
+describe('how the warlock looks', () => {
+  const player = { rollInvulnerable: false, hitInvulnerableTicks: 0 };
+
+  it('is an outline in exactly the ticks that let attacks pass', () => {
+    const { figure, draw } = setUp();
+    for (let tick = 1; tick <= 36; tick++) {
+      const rollInvulnerable = tick >= 3 && tick <= 20;
+      const now = state(tick, { ...doing('roll', tick), rollInvulnerable });
+      draw(now, now, 1, TICK_SECONDS);
+      expect(figure.shown.worn, `tick ${tick}`).toBe(rollInvulnerable);
+      if (!rollInvulnerable) expect(figure.shown.images, `tick ${tick}`).toBe(0);
+    }
+  });
+
+  it('leaves two images behind before the protection ends', () => {
+    const { figure, draw } = setUp();
+    const seen = Array.from({ length: 18 }, (_, i) => {
+      const now = state(i + 3, { ...doing('roll', i + 3), rollInvulnerable: true });
+      draw(now, now, 1, TICK_SECONDS);
+      return figure.shown.images;
+    });
+    expect(seen[0]).toBe(1);
+    expect(seen.at(-1)).toBe(2);
+  });
+
+  it('shows the outline above all, since it is a promise', () => {
+    const rolls = { rollInvulnerable: true, hitInvulnerableTicks: 5 };
+    expect(lookOf(rolls, true, 0.5)).toBe('outline');
+    expect(lookOf(player, true, 4)).toBe('white');
+  });
+
+  it('blinks while a hit protects, and is there when that ends', () => {
+    const looks = Array.from({ length: 40 }, (_, left) =>
+      lookOf({ ...player, hitInvulnerableTicks: left }, false, 4),
+    );
+    expect(looks[0]).toBe('own');
+    expect(looks.filter((look) => look === 'unseen')).toHaveLength(20);
+  });
+
+  it('fades when the camera is close', () => {
+    expect(lookOf(player, false, 1.3)).toBe('own');
+    expect(lookOf(player, false, 1.1)).toBe('faint');
+  });
+});
+
+describe('what the body does', () => {
+  it('is as far into a movement as the rules are, however late it is first drawn', () => {
+    const { body, draw } = setUp();
+    draw(state(9, doing('cast', 4)), state(10, doing('cast', 5)), 0.5, 0.2);
+    expect(body.playing).toBe('cast');
+    expect(body.into).toBeCloseTo(4.5 * TICK_SECONDS);
+    draw(state(11, doing('cast', 6)), state(12, doing('cast', 7)), 0.5, 2 * TICK_SECONDS);
+    expect(body.into).toBeCloseTo(6.5 * TICK_SECONDS);
+    expect(body.acts).toBe(1);
+  });
+
+  it('stands still while the world does', () => {
+    const { body, draw } = setUp();
+    const now = state(10, doing('roll', 5));
+    draw(now, now, 1, TICK_SECONDS);
+    const { into } = body;
+    for (let i = 0; i < 5; i++) draw({ ...now }, { ...now }, i / 5, 0);
+    expect(body.into).toBe(into);
+    expect(body.acts).toBe(1);
+  });
+
+  it('starts again when the same thing is done once more', () => {
+    const { body, draw } = setUp();
+    draw(state(29, doing('cast', 15)), state(30, doing('cast', 16)), 1, TICK_SECONDS);
+    draw(state(30, doing('cast', 16)), state(31, doing('cast', 1)), 1, TICK_SECONDS);
+    expect(body.acts).toBe(2);
+    expect(body.into).toBeCloseTo(TICK_SECONDS);
+  });
+});

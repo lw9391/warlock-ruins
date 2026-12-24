@@ -49,10 +49,12 @@ describe('the reticle', () => {
   });
 
   it('never tells of something hidden, whatever the rules say', () => {
-    const step = (hidden: boolean) =>
-      start.objects.map((object) => (object.id === 'hidden-step' ? { ...object, hidden } : object));
-    for (const spell of ['ember', 'force', 'frost'] as const) {
-      expect(reticle(spell, 'hidden-step', 2, { objects: step(true) })).toBeNull();
-    }
+    const vines = (hidden: boolean) => ({
+      objects: start.objects.map((object) =>
+        object.id === 'vines' ? { ...object, hidden } : object,
+      ),
+    });
+    expect(reticle('ember', 'vines', 2, vines(false))).toBe('ember');
+    expect(reticle('ember', 'vines', 2, vines(true))).toBeNull();
   });
 });
