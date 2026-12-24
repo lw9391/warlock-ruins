@@ -9,7 +9,7 @@ Owner tasks marked as a gate come after that milestone's review and merge, becau
 | Done | Task | Accepted when |
 |---|---|---|
 | [x] | 0.1 Project set-up: folders, strict TypeScript, lint with folder boundaries, formatting, Vitest, Vite, `npm run check`, GitHub Actions running it on every push | A forbidden import fails lint, proven by a test; the pipeline is green |
-| [ ] | 0.2 Loop: fixed ticks, `Intent`, state and events, blending between ticks | The same intents give the same state at any frame rate (test) |
+| [x] | 0.2 Loop: fixed ticks, `Intent`, state and events, blending between ticks | The same intents give the same state at any frame rate (test) |
 | [ ] | 0.3 Browser test and `npm run shots` | The built page starts without errors; a screenshot is saved |
 | [ ] | 0.4 (owner) Turn on GitHub Pages: Settings, Pages, source: GitHub Actions | Can be done at any time before 0.5 |
 | [ ] | 0.5 Stress scene at the limits of ART_DIRECTION, section 8, with all the light, shadow, fog and after-effects of section 3 and a `?perf` overlay; publishing to GitHub Pages from `main` under `/warlock-ruins/` | The build works when served from that path locally, and shows frame time, draw calls and triangles. It goes live with the merge after 0.7 |

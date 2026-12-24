@@ -69,7 +69,7 @@ input -> Intent -> game.step(intent) at a fixed 60 Hz -> GameState + GameEvent[]
 - Rules never call the renderer. They emit events (`spell-cast`, `hit`, `roll-dodged`, `secret-found`), and effects, sounds and the HUD react to them.
 - Randomness in the rules comes from a seeded generator, so a test script gives the same result every time on the same version. Identical results across different machines are not promised.
 - The camera decides what is under the reticle, so its true position, its collision and the aiming ray are worked out in `game/`. `render/` only adds smoothing and shake, which never affect the rules.
-- A key press is kept until exactly one tick has used it, whether a frame runs no tick or five. A roll pressed during hit-stop happens right after it.
+- A key press is kept until exactly one tick has used it, whether a frame runs no tick or five. An `Intent` lists the presses in the order they were made. A roll pressed during hit-stop happens right after it: the rules themselves keep it, so a test script gets the same behaviour as a keyboard.
 
 ## 4. Spells and reactions
 
