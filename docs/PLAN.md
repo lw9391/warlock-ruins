@@ -42,7 +42,7 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 | [x] | 1.5 Health, hits, hit-stop, healing, death, shrine; a plain display of health, mana and spell | Death returns to the shrine within 2 s with progress kept |
 | [x] | 1.6 Jaguar Husk and dart wall with their warnings | The hit area equals the red shape (test) |
 | [x] | 1.7 First pass of hit effects and sounds | Hits, dodges and warnings can be told apart in screenshots; each has its own sound, judged in 1.9 |
-| [ ] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
+| [x] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
 | [ ] | 1.9 (owner) Play the room for 15 minutes | **Gate:** moving, rolling, casting and the sounds feel good. If not, stay in M1 |
 
 The room is `levels/grey-room.ts`. `npm run shots -- fight` draws every moment of a fight from made-up states (`tools/moments.ts`), and `npm run sounds` saves every sound. What only a person can judge is left to 1.9: whether the mouse, the pictures and the sounds feel right.
@@ -138,6 +138,7 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | 1.6 | If the jaguar dies too easily: with 90 health instead of 70 it strikes almost everywhere also when it is shot from more than 11 m away inside its region, where it now dies after 169 ticks, on its way over. That takes nine Ember Bolts, more than a full bar of mana | 1.9 (owner) |
 | 1.6 | If running in circles is too safe: with a lane that aims 28 ticks ahead of a runner and turns 3 rad/s, the jaguar hits somebody who never stops circling in 38 of 39 pounces instead of 6 of 46. Rolls still always work, but it then misses whoever stops at the last moment | 1.9 (owner) |
 | 1.6 | There are places in the grey room from which the jaguar can be shot without reaching the player: the upper terrace around z -5 to -7, the far side of the pit, the alcove and the ledges. And once it has followed somebody into the corridor of the darts, it does not find the way home, since it looks only a short way ahead. Rooms need waypoints, or a jaguar that retreats out of sight | 2.4 |
+| 1.6 | More such places, on the outer rim of the stairs and the terrace: whoever stands still there with their middle 0.06 to 0.3 m over the side is often never attacked, for example at (9, 0.8, 5.72), since the lane follows the floor under its middle line only. Aim it at the nearest point of the floor they stand on, or keep the floor of its whole width. And in the strip south of the terrace (z 9 to 12) the jaguar circles for up to 55 s while the player is above it | 2.4 |
 | 1.7 | Shaking, flashes and dark edges have no sliders yet, and sounds no captions (DESIGN, section 10) | 4.5, 5.1 |
 | 1.7 | Force should ripple the air (ART_DIRECTION, section 1). It has rings and dust instead, since bending the picture needs a pass of its own | 4.4 |
 | 1.7 | An event `spell-landed` does not say which way the surface faces, so sparks fly in all directions from a wall | 2.8 |
