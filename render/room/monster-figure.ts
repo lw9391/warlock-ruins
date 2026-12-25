@@ -9,6 +9,11 @@ export interface MonsterFigure {
   /** Placed by the room. The body turns itself. */
   readonly root: Object3D;
   readonly textures: readonly Texture[];
+  /**
+   * False while not all of it can be seen. Then nothing that lies over the whole body is shown,
+   * neither rime nor the flash of a hit nor its health: that would give away its place.
+   */
+  readonly whole?: boolean;
   /** `seconds` have passed in the game since the last picture. */
   update(seconds: number, shown: ShownMonster): void;
   /** It was put somewhere else, so nothing that swings goes on. */

@@ -33,6 +33,7 @@ class FakeBody implements Character, MonsterFigure {
   readonly textures = [];
   readonly clipNames = [];
   readonly playing = 'idle';
+  whole = true;
   /** Seconds that it was told of in all. */
   moved = 0;
 
@@ -262,6 +263,33 @@ describe('what spells change', () => {
     expect(faces.z).toBeCloseTo(1);
     room.show({ objects: { block: { hidden: false } } });
     expect(isSeen(groove)).toBe(true);
+  });
+});
+
+describe('a monster that cannot be seen', () => {
+  it('is not given away by rime, by the flash of a hit or by its health', () => {
+    const room = stage();
+    const { jaguar } = room;
+    const [body] = jaguar.root.children;
+    if (!(body instanceof Mesh)) throw new Error('there is no body');
+    const own: unknown = body.material;
+    const rime = body.children[0] ?? null;
+    if (!rime) throw new Error('there is no rime');
+    const what = { who: 'jaguar', by: 'player', damage: 10, spell: 'ember' } as const;
+    const hit = { type: 'hit', ...what, at: { x: 0, y: 1, z: 0 } } as const;
+    const frozen = { jaguar: { slowTicks: 100 } };
+
+    room.show(frozen, { events: [hit] });
+    expect(body.material).not.toBe(own);
+    expect(isSeen(room.find('health-bar'))).toBe(true);
+    room.show(frozen, { ticks: 20 });
+    expect(isSeen(rime)).toBe(true);
+
+    jaguar.whole = false;
+    room.show(frozen, { events: [hit] });
+    expect(body.material).toBe(own);
+    expect(isSeen(rime)).toBe(false);
+    expect(isSeen(room.find('health-bar'))).toBe(false);
   });
 });
 

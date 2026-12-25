@@ -63,6 +63,8 @@ test('sound begins with the first click, and stops during a pause', async ({ pag
   expect(await context(page)).toBe('none');
   await page.mouse.click(320, 60);
   await expect.poll(() => context(page)).toBe('running');
+  // Sound may run before the browser has handed over the mouse, and until then the game stands still.
+  await waitTicks(page, 2);
   // Sight is the longest sound that needs nothing to aim at.
   await game(page, 'play', [{ pressed: ['sight'] }]);
   await expect.poll(() => level(page)).toBeGreaterThan(0.01);

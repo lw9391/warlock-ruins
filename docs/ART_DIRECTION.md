@@ -110,7 +110,7 @@ One inscription-like typeface with an open licence for titles, a plain sans-seri
 | | Limit |
 |---|---|
 | Kit piece / prop / plant cluster | 300 / 500 / 100 triangles |
-| Warlock / monster / guardian | 5,000 / 4,000 / 10,000 triangles |
+| Warlock / monster / guardian | 5,000 / 8,000 / 12,000 triangles. The builders of our own monsters make lighter ones on demand, if the measurements of task 0.8 ask for it |
 | In view, from every review camera | 350,000 triangles, 150 draw calls, shadows included |
 | Texture memory: textures and the shadow map | 128 MB |
 | First download | 15 MB compressed |
