@@ -69,7 +69,7 @@ In order of value:
 | Warlock | Tall pointed hood, short uneven cape, staff with a floating orb. Robe `#2B2F5A`, trim `#E8DCC0`, against warm stone | The mage of KayKit's Adventurers pack (CC0), recoloured, with a code-built hood and staff |
 | Jaguar Husk | Low, long, gaunt and dark, shoulder blades above the back, oversized bone-white mask; in the wind-up flat on the ground with the tail straight up | Our own skinned body, sculpted and moved by code (`render/characters/beast/`). The game still shows the older one of rigid parts |
 | Obsidian Sentinel | 2.4 m slab with a block shield; pale cracked core on its back | Rigid parts, moved by code |
-| Mask Wraith | Floating mask over a tapering cloth | Rigid parts, moved by code |
+| Mask Wraith | Tall, calm, bone-white mask with a crown of splinters, floating over dark torn cloth that ends in points above the ground; in the wind-up it rises and spreads its long sleeves like a kite | Our own skinned body, made and moved by code (`render/characters/wraith/`). Not in the game yet |
 | Guardian | Giant stone head, two floating hands | Rigid parts, moved by code |
 
 - Each character is one merged mesh, with moving parts driven by bones, so it costs one draw call and one more for its shadow.
@@ -81,7 +81,8 @@ In order of value:
 
 - **Warlock: the pack.** `Mage.glb` has 76 clips on one skeleton. Looked at in the scene: idle, run, cast, hit and death fit as they are, and so do clips for Spirit Sight and healing. There is **no real roll**: the nearest is a 0.4 s dodge hop, stretched to the 0.6 s of the game's roll. If that does not feel right at the gate of milestone 1, the roll is moved by code. The body is short and wide, and in idle the staff points at the floor; both are for task 4.2.
 - **Jaguar Husk: our own body and movement.** No rigged big cat was found with a clear free licence and an attack, so the body is made by `tools/assets/beast/` and has no clips: `render/characters/beast/` works out every picture from the phase, its length, the speed and the direction, which keeps wind-up and pounce exactly on the rules' timing. It walks, trots and gallops with the footfalls of real cats, and paws that carry stay where they landed. Its eyes light up red (`#FF2338`) only in the wind-up. `npm run strips:beast` saves its movements to `shots/`.
-- **Sentinel, wraith, guardian:** rigid parts, as planned.
+- **Mask Wraith: our own body and movement**, made by `tools/assets/wraith/`. Nobody is inside, so it hangs from its mask: `render/characters/wraith/` moves the mask by phase, and cloth and sleeves are worked out as real threads that are dragged after it. Until Spirit Sight shows it there are only a few drifting shards and a faint haze; in the wind-up all of it shimmers and its eyes light up red. `npm run strips:wraith` saves its movements to `shots/`.
+- **Sentinel, guardian:** rigid parts, as planned.
 
 ## 6. Effects
 
