@@ -1,10 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { NewEvent } from '../../game/events.ts';
 import { game, openGame } from './open-game.ts';
 
 declare global {
   interface Window {
     /** Listens to everything that goes to the loudspeakers. */
     ear?: AnalyserNode;
+    /** Where each sound that was played comes from, or null for one without a place. */
+    places?: ({ x: number; z: number } | null)[];
   }
 }
 
@@ -15,8 +18,13 @@ async function listen(page: Page): Promise<void> {
     const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode;
     AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode) {
       if (to instanceof AudioDestinationNode) {
-        window.ear ??= new AnalyserNode(this.context, { fftSize: 8192 });
+        window.ear ??= new AnalyserNode(this.context, { fftSize: 32768 });
         connect.call(this, window.ear);
+      }
+      if (this instanceof AudioBufferSourceNode) {
+        const place =
+          to instanceof PannerNode ? { x: to.positionX.value, z: to.positionZ.value } : null;
+        window.places?.push(place);
       }
       return connect.call(this, to);
     } as typeof AudioNode.prototype.connect;
@@ -49,29 +57,28 @@ test('sound begins with the first click, and stops during a pause', async ({ pag
   expect(errors).toEqual([]);
 });
 
-test("the player's own sounds stay near, however far the player gets", async ({ page }) => {
+test("the player's own sounds have no place, and a monster's comes from the monster", async ({
+  page,
+}) => {
   await listen(page);
   await openGame(page, '?test=start');
   await page.mouse.click(320, 60);
   await expect.poll(() => context(page)).toBe('running');
   const state = await game(page, 'state');
-  const far = { ...state, camera: { ...state.camera, x: state.camera.x + 200 } };
-  /** The loudest moment of a return to the shrine, seen from there right after it began. */
-  const loudest = async (from: typeof state) => {
-    await game(page, 'show', state, [{ type: 'returned', to: 'shrine', tick: 1 }], 0.02);
-    // Twice, since the ear glides for as long as the last picture took.
-    for (let i = 0; i < 2; i++) await game(page, 'show', from, [], 0.02);
-    let most = 0;
-    for (let i = 0; i < 12; i++) {
-      most = Math.max(most, await level(page));
-      await page.waitForTimeout(30);
-    }
-    await page.waitForTimeout(1500);
-    return most;
+  const [jaguar] = state.monsters;
+  if (!jaguar) throw new Error('The room has no monster');
+  const placesOf = async (event: NewEvent) => {
+    await page.evaluate(() => (window.places = []));
+    await game(page, 'show', state, [{ ...event, tick: 1 }], 0.02);
+    return page.evaluate(() => window.places);
   };
-  const near = await loudest(state);
-  expect(near).toBeGreaterThan(0.02);
-  expect(await loudest(far)).toBeGreaterThan(near / 2);
+  // A place would stay behind when the shrine is far from where the player died.
+  expect(await placesOf({ type: 'returned', to: 'shrine' })).toEqual([null]);
+  const windup = { type: 'monster-phase', who: jaguar.id, phase: 'windup' } as const;
+  const [place, ...others] = (await placesOf(windup)) ?? [];
+  expect(others).toEqual([]);
+  expect(place?.x).toBeCloseTo(jaguar.x);
+  expect(place?.z).toBeCloseTo(jaguar.z);
 });
 
 test('steps are heard as often as feet touch the ground', async ({ page }) => {
