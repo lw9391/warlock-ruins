@@ -23,9 +23,11 @@ const JOINTS = { pull: 260, drag: 9 } as const;
  */
 const WAVES = { calm: 8, strong: 38, full: 3, slow: 2.3, pace: 7.4, later: 0.95 } as const;
 /** The same for the rag, which is held less. */
-const RAG_WAVES = 0.42;
+const RAG_WAVES = 0.3;
+/** Seconds in which the rag loses the twist that it got when it was blown about. */
+const UNTWISTS = 0.3;
 /** The rag below the sleeve: the same, and m/s² of its weight and of the stream in the wind-up. */
-const RAG = { pull: 30, drag: 2.8, weight: 5, stream: 7, fastest: 14 } as const;
+const RAG = { pull: 30, drag: 2.2, weight: 12, stream: 7, fastest: 14 } as const;
 const DEAD = { weight: 10.5, drag: 1, friction: 0.35 } as const;
 /** Metres above the floor of a sleeve that lies on it, of one that hangs, and of its long rag. */
 const FLOOR = { dead: 0.06, held: 0.07, rag: 0.24 } as const;
@@ -50,7 +52,8 @@ const [goal, line, bow, turnedBow, way] = [
   new Vector3(),
   new Vector3(),
 ];
-const [one, turn, handTurn, part] = [
+const [bent, wanted, turn, handTurn, part] = [
+  new Quaternion(),
   new Quaternion(),
   new Quaternion(),
   new Quaternion(),
@@ -217,7 +220,7 @@ export class Arm {
     }
   }
 
-  write(pull: Pull): void {
+  write(pull: Pull, seconds: number): void {
     const { shoulders, hold } = pull;
     const last = this.#knots.length - 1;
     this.#knots.forEach(({ bone, place }, i) => {
@@ -240,10 +243,10 @@ export class Arm {
     const [first, second] = this.#rag;
     const before = this.#knots[ARM - 1];
     if (!first || !second || !before) return;
-    this.#follow(first, second, shoulders.turn, turn);
-    put(second.bone, second.place, turn);
-    this.#follow(before, second, shoulders.turn, turn);
-    put(first.bone, first.place, turn);
+    this.#trail(first.bone, before, second, before.bone.turn, seconds);
+    first.bone.place.copy(first.place);
+    this.#trail(second.bone, first, second, first.bone.turn, seconds);
+    second.bone.place.copy(second.place);
   }
 
   /** Fingers are hard: a hand that comes near the floor turns up until they lie on it. */
@@ -272,11 +275,27 @@ export class Arm {
     way.addScaledVector(line, strong * (breeze + wave * Math.sin(age * WAVES.pace - own)));
   }
 
-  /** The turn that brings the line between two knots from rest to where it is now. */
-  #follow(from: Knot, to: Knot, shoulders: Quaternion, result: Quaternion): void {
-    way.copy(to.rest).sub(from.rest).applyQuaternion(shoulders).normalize();
+  /**
+   * Turns a piece of the rag along the line between two knots. It streams anywhere, even back over
+   * the sleeve, where the shortest way round from the piece `above` leaps from one side to the
+   * other. So it only bends as far as it has moved since the last step, and untwists slowly.
+   */
+  #trail(bone: Held, from: Knot, to: Knot, above: Quaternion, seconds: number): void {
+    this.#follow(from, to, above, turn);
+    if (seconds > 0) {
+      wanted.copy(turn);
+      this.#follow(from, to, bone.turn, turn);
+      turn.slerp(wanted, 1 - Math.exp(-seconds / UNTWISTS));
+    }
+    bone.turn.copy(turn);
+  }
+
+  /** The turn that brings the line between two knots to where it is now, from the turn `above`. */
+  #follow(from: Knot, to: Knot, above: Quaternion, result: Quaternion): void {
+    way.copy(to.rest).sub(from.rest).applyQuaternion(above).normalize();
     line.copy(to.place).sub(from.place).normalize();
-    result.copy(one.setFromUnitVectors(way, line)).multiply(shoulders);
+    bent.setFromUnitVectors(way, line);
+    result.multiplyQuaternions(bent, above);
   }
 
   /** How far the sleeve hangs through between shoulder and hand, and which way. */

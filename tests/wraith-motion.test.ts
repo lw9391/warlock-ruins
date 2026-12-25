@@ -77,19 +77,20 @@ describe('no jumps', () => {
   /**
    * How much faster than before a bone may move from one picture to the next, in metres per second.
    * The torn end of the cloth cracks like a whip, and all else has to be calmer. The rules never
-   * ask for most of the changes in the longer stories, such as a strike without a windup.
+   * ask for a strike without a windup, which is the hardest change of all.
    */
   const JERK_MOST = {
     fight: { hem: 22, rest: 11 },
-    any: { hem: 24, rest: 18 },
+    any: { hem: 24, rest: 16 },
+    unwarned: { hem: 24, rest: 18 },
   };
   const isHem = (name: string): boolean => /^(cloth_\d_[678]|flap)/.test(name);
 
   it.each(stories)(
     '%s',
     (_, story) => {
-      const limits = JERK_MOST[story === FIGHT ? 'fight' : 'any'];
       for (const rate of RATES) {
+        let warned = false;
         const it = wraith();
         const last: Vector3[] = [];
         const speeds: Vector3[] = [];
@@ -97,6 +98,10 @@ describe('no jumps', () => {
           // Back from the dead it is another wraith.
           const starts = before.phase === 'dead' && state.phase !== 'dead';
           if (starts) [last.length, speeds.length] = [0, 0];
+          const begins = state.phase !== before.phase || state.seconds < before.seconds;
+          if (state.phase === 'strike' && begins) warned = before.phase === 'windup';
+          const unwarned = state.phase === 'strike' && !warned;
+          const limits = JERK_MOST[story === FIGHT ? 'fight' : unwarned ? 'unwarned' : 'any'];
           BONE_NAMES.forEach((name, i) => {
             const place = placeOf(it, name);
             const speed = place
@@ -119,34 +124,43 @@ describe('no jumps', () => {
     60_000,
   );
 
-  it('looks the same at any frame rate', () => {
-    const parts: readonly Part[] = [
-      { phase: 'idle', length: 1, turn: 1 },
-      { phase: 'windup', length: 0.7, turn: 1 },
-      { phase: 'strike', length: 0.25, turn: 1 },
-    ];
-    const at = (rate: number, moment: number): readonly Vector3[] => {
-      const it = wraith();
-      let places: readonly Vector3[] = [];
-      play(it, { parts }, rate, (_, __, time) => {
-        if (Math.abs(time - moment) < 1e-6) places = BONE_NAMES.map((name) => placeOf(it, name));
-      });
-      expect(places, `${rate}/s`).toHaveLength(BONE_NAMES.length);
-      return places;
-    };
-    const expectSame = (a: readonly Vector3[], b: readonly Vector3[], where: string): void => {
-      BONE_NAMES.forEach((name, i) => {
-        const far = a[i]?.distanceTo(b[i] ?? new Vector3(Infinity)) ?? Infinity;
-        if (!(far < 0.005)) expect(far, `${name}, ${where}`).toBeLessThan(0.005);
-      });
-    };
-    const moment = 11 / 6;
-    for (const rate of [30, 60, 144, 240]) {
-      expectSame(at(rate, moment), at(120, moment), `${rate}/s`);
-    }
-    // Half-way between two steps, which no picture at 120/s ever is.
-    expectSame(at(144, 261 / 144), at(240, 435 / 240), 'between two steps');
-  });
+  it.each([
+    [
+      'turning',
+      [
+        { phase: 'idle', length: 1, turn: 1 },
+        { phase: 'windup', length: 0.7, turn: 1 },
+        { phase: 'strike', length: 0.25, turn: 1 },
+      ],
+    ],
+    // Also what it is carried between the last step and the picture drags the cloth.
+    ['gliding', [{ phase: 'approach', length: 2, speed: 3 }]],
+  ] as readonly (readonly [string, readonly Part[]])[])(
+    'looks the same at any frame rate: %s',
+    (_, parts) => {
+      const at = (rate: number, moment: number): readonly Vector3[] => {
+        const it = wraith();
+        let places: readonly Vector3[] = [];
+        play(it, { parts }, rate, (__, ___, time) => {
+          if (Math.abs(time - moment) < 1e-6) places = BONE_NAMES.map((name) => placeOf(it, name));
+        });
+        expect(places, `${rate}/s`).toHaveLength(BONE_NAMES.length);
+        return places;
+      };
+      const expectSame = (a: readonly Vector3[], b: readonly Vector3[], where: string): void => {
+        BONE_NAMES.forEach((name, i) => {
+          const far = a[i]?.distanceTo(b[i] ?? new Vector3(Infinity)) ?? Infinity;
+          if (!(far < 0.005)) expect(far, `${name}, ${where}`).toBeLessThan(0.005);
+        });
+      };
+      const moment = 11 / 6;
+      for (const rate of [30, 60, 144, 240]) {
+        expectSame(at(rate, moment), at(120, moment), `${rate}/s`);
+      }
+      // Half-way between two steps, which no picture at 120/s ever is.
+      expectSame(at(144, 261 / 144), at(240, 435 / 240), 'between two steps');
+    },
+  );
 
   it('survives a long pause, pictures without time and a jump to another place', () => {
     const it = wraith();
@@ -237,27 +251,33 @@ describe('the cloth', () => {
   const TURNS_MOST = { fight: 68, glide: 36 };
   /** And how much that may change from one picture to the next. Then nothing flickers. */
   const TURNS_CHANGE = { fight: 34, glide: 15 };
-  const glides = [0.7, 1.5, 3].map(
-    (speed) =>
-      [`${speed} m/s`, 'glide', { parts: [{ phase: 'approach', length: 20, speed }] }] as const,
+  const glides = [{ speed: 0.7 }, { speed: 1.5 }, { speed: 3 }, { speed: 2, turn: 1 }].map(
+    (way) => {
+      const parts: readonly Part[] = [{ phase: 'approach', length: 35, ...way }];
+      return [`${way.speed} m/s${way.turn ? ' in a circle' : ''}`, 'glide', { parts }] as const;
+    },
   );
+  const RAGS = ['l', 'r'].flatMap((side) => [`flap_${side}_0`, `flap_${side}_1`]);
 
   it.each([['every phase after every other', 'fight', everyChange] as const, ...glides])(
     'never twists: %s',
     (_, kind, story) => {
       const it = wraith();
       const bones = [3, 4, 5, 6, 7, 8].flatMap((row) =>
-        Array.from({ length: COLUMNS }, (_, column) => boneOf(it, clothBone(column, row))),
+        Array.from({ length: COLUMNS }, (__, column) => boneOf(it, clothBone(column, row))),
       );
+      // In a fight the rags at the sleeves may crack harder than the cloth.
+      if (kind === 'glide') bones.push(...RAGS.map((name) => boneOf(it, name)));
+      const rate = kind === 'glide' ? 144 : 60;
       const last = bones.map(() => new Quaternion());
       const speeds = bones.map(() => 0);
       const now = new Quaternion();
       let pictures = 0;
-      play(it, story, 60, ({ phase, seconds }) => {
+      play(it, story, rate, ({ phase, seconds }) => {
         bones.forEach((bone, i) => {
           const before = last[i] ?? now;
           bone.getWorldQuaternion(now);
-          const speed = now.angleTo(before) * 60;
+          const speed = now.angleTo(before) * rate;
           const change = Math.abs(speed - (speeds[i] ?? 0));
           const where = `${bone.name} in ${phase} after ${seconds.toFixed(2)} s`;
           if (pictures > 0 && speed > TURNS_MOST[kind]) expect(speed, where).toBe(0);
@@ -270,6 +290,46 @@ describe('the cloth', () => {
       expect(pictures).toBeGreaterThan(1000);
     },
   );
+
+  it('lets the rags at its sleeves hang and trail, but not stand up', () => {
+    const it = wraith();
+    let [up, pictures] = [0, 0];
+    play(it, { parts: [{ phase: 'approach', length: 20, speed: 3 }] }, 60, () => {
+      for (const side of ['l', 'r']) {
+        const [above, below] = [placeOf(it, `flap_${side}_0`), placeOf(it, `flap_${side}_1`)];
+        if (below.y > above.y) up++;
+        pictures++;
+      }
+    });
+    expect(up / pictures).toBeLessThan(0.05);
+  });
+
+  it('turns the rags with their own way, and never flips them over', () => {
+    const it = wraith();
+    const sides = (['l', 'r'] as const).map((side) => {
+      const names = [`flap_${side}_0`, `flap_${side}_1`] as const;
+      const [above, below] = [boneOf(it, names[0]), boneOf(it, names[1])];
+      const rest = below.position.clone().sub(above.position).normalize();
+      return { names, below, rest, last: new Quaternion() };
+    });
+    const now = new Quaternion();
+    let pictures = 0;
+    play(it, everyChange, 144, ({ phase, seconds }) => {
+      for (const { names, below, rest, last } of sides) {
+        const where = `${names[1]} in ${phase} after ${seconds.toFixed(2)} s`;
+        below.getWorldQuaternion(now);
+        const way = placeOf(it, names[1]).sub(placeOf(it, names[0]));
+        const off = rest.clone().applyQuaternion(now).angleTo(way);
+        if (off > 0.35) expect(off, where).toBe(0);
+        // They crack like a whip, but turning over within a picture would be 450 rad/s.
+        const speed = now.angleTo(last) * 144;
+        if (pictures > 0 && speed > 160) expect(speed, where).toBe(0);
+        last.copy(now);
+      }
+      pictures++;
+    });
+    expect(pictures).toBeGreaterThan(10_000);
+  });
 
   it('turns its bones along the cloth', () => {
     const it = wraith();
@@ -487,11 +547,13 @@ describe('the windup', () => {
   });
 
   it('is the only thing that lights the eyes', () => {
-    const { wraith: it, eyes } = openWraith();
+    const { wraith: it, eyes, veil } = openWraith();
     let sinceWindup = 1;
     play(it, FIGHT, 60, ({ phase }) => {
       sinceWindup = phase === 'windup' ? 0 : sinceWindup + FRAME;
-      if (sinceWindup > 0.3) expect(eyes.r, phase).toBeLessThan(0.02);
+      if (sinceWindup <= 0.3) return;
+      expect(eyes.r, phase).toBeLessThan(0.02);
+      expect(veil.warning.value, phase).toBeLessThan(0.02);
     });
   });
 });

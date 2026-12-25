@@ -274,7 +274,7 @@ export class Wraith {
     this.#maskBone.place.copy(this.#mask.place);
     this.#maskBone.turn.copy(this.#mask.turn);
     this.#cloth.write(seconds);
-    for (const arm of this.#arms) arm.write(pull);
+    for (const arm of this.#arms) arm.write(pull, seconds);
   }
 
   /** The body as it hangs, before anything has moved. */
