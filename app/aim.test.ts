@@ -7,7 +7,10 @@ import { reticleOf } from './aim.ts';
 /** The reticle with this spell over something that reacts to these elements. */
 function reticle(spell: Spell, affectedBy: readonly Element[], away = 3): Spell | null {
   const player = { x: 1, z: 2, spell } as GameState['player'];
-  return reticleOf({ player, aim: { x: 1, y: 1, z: 2 - away, on: 'thing', affectedBy } });
+  return reticleOf({
+    player,
+    aim: { x: 1, y: 1, z: 2 - away, on: 'thing', affectedBy, inReach: true },
+  });
 }
 
 describe('the reticle', () => {

@@ -62,7 +62,7 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterRow>> = {
     damage: 1,
     radius: 0.5,
     height: 1.2,
-    lasts: { notice: 36, windup: 30, strike: 27, recover: 42, stagger: 48, dead: 60 },
+    lasts: { notice: 36, windup: 30, strike: 27, recover: 42, stagger: 48, dead: 96 },
     lane: { length: 5, width: 1.2, first: 1.7, last: 0.3 },
     reactions: [
       { on: 'burn', do: 'hurt' },

@@ -572,6 +572,37 @@ describe('the reticle', () => {
     expect(await over({ monsters: [{ ...jaguar(0, -4), y: 0.6 }] }, dies)).toEqual(none);
   });
 
+  it('knows whether the chosen spell would touch it, which is what a cast then does', async () => {
+    const game = await start({
+      ...{ objects: [brazier(0, -9), brazier(3, -5, 'near')], traps: [{ ...DARTS, x: -4 }] },
+      ...{ solids: [FLOOR, box([-9, -2], [0, 0.9], [-3, -2.8])], monsters: [jaguar(6, -4)] },
+    });
+    const wrong: unknown[] = [];
+    const seen = new Set<string>();
+    for (const spell of ['ember', 'force', 'frost'] as const) {
+      for (let aimYaw = -1.2; aimYaw < 1.2; aimYaw += 0.04) {
+        for (const aimPitch of [-0.4, -0.15, -0.1, -0.05]) {
+          const look = { aimYaw, aimPitch };
+          const from = play(game, withPlayer(game.start, { spell }), [look]).state;
+          const { on, inReach } = from.aim;
+          if (on === null) continue;
+          const cast = play(game, from, [{ ...press('cast'), ...look }, ...hold(40, look)]);
+          const touched = landed(cast.events).some((event) => 'on' in event && event.on === on);
+          if (touched !== inReach) wrong.push({ spell, on, aimYaw, aimPitch, inReach });
+          seen.add(`${spell} ${on} ${inReach}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    // Too far away, and something low in front of the body that the camera looks over.
+    for (const one of ['force brazier', 'frost jaguar', 'ember darts']) {
+      expect(seen).toContain(`${one} false`);
+    }
+    for (const one of ['force jaguar', 'force near', 'frost darts']) {
+      expect(seen).toContain(`${one} true`);
+    }
+  });
+
   it('aims with the look of the very tick in which the key is pressed', async () => {
     const wall = await start({ solids: [FLOOR, ahead(-10, 5, 1, 40)] });
     const turns = { ...press('cast'), aimYaw: 0.6 };

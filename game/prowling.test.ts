@@ -444,7 +444,7 @@ describe('the dead', () => {
       ...still(200),
     ]);
     const dead = monsterOf(state);
-    expect(dead).toMatchObject({ phase: 'dead', health: 0, speed: 0, tick: 60, length: 60 });
+    expect(dead).toMatchObject({ phase: 'dead', health: 0, speed: 0, tick: 96, length: 96 });
     expect(play(game, state, hold(200, { moveForward: 1 })).types).toEqual([]);
   });
 });
