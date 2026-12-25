@@ -21,7 +21,7 @@ const FLAME = 2.6;
  * The game has one light left for it, so that stands for both bowls: before the face, between them,
  * and it goes to the one to which the head turns. Angle at most, height and distance.
  */
-const LIGHT = { turns: 0.8, high: 1.5, away: 3.9, intensity: 50 };
+const LIGHT = { turns: 0.8, high: 1.5, away: 3, intensity: 34 };
 /** Less than this cannot be seen. */
 const OUT = 0.01;
 

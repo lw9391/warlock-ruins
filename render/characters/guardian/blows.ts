@@ -8,6 +8,8 @@
  * - The fight is meant for a player 5 to 9 m from the middle of the head. A target of a slam or a
  *   sweep lies between `TARGETS.nearest` and `TARGETS.farthest`, or a hand would have to be faster
  *   than can be seen, or go into its own head.
+ * - A blow is struck by the hand that is nearer to its target. The other one would have to fly round
+ *   the head, faster on its way than in the blow itself.
  * - A slam lands in the tick in which its wind-up is over: then the hand is down on `target`.
  * - A sweep runs through its strike, and `sweepAngle` says where the hand is.
  * - The shots of a volley leave during its strike, at `shotAt`, from `muzzle`.
@@ -48,7 +50,10 @@ export interface HandState {
   readonly target: Place | null;
   /** By Frost. May change at any moment. */
   readonly slowed: boolean;
-  /** Thrown: the way in which Force pushes it, in the world, of any length. May be left out. */
+  /**
+   * Thrown: the way in which Force pushes it, in the world, of any length: it flies about 2 m that way
+   * before it turns to its side of the head. May be left out.
+   */
   readonly push?: { readonly x: number; readonly z: number } | null;
 }
 
@@ -58,7 +63,7 @@ export const TARGETS = { nearest: 4.5, farthest: 9 } as const;
 /** What the blows cover on the floor as they are drawn: metres and radians. */
 export const COVERS = {
   /** A circle around `target`: from the wrist to the points of the fingers. */
-  slam: { radius: 1.5, apart: 2.7 },
+  slam: { radius: 1.25, apart: 2.7 },
   /**
    * A band around the head through `target`: `across` metres to its inner and its outer side, and to
    * the left and right of it as far as `sweepHalf` says: `half` radians, but no more than `along`

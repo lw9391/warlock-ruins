@@ -16,6 +16,7 @@ import {
   within,
   type HandPose,
 } from './pose.ts';
+import { FINGERS } from './rig.ts';
 import type { ShownHand } from './state.ts';
 
 /** What an act is worked out from. All places are seen from the root, mirrored for the right hand. */
@@ -55,18 +56,29 @@ export const PALM_BACK = 0.44;
 /** Nearer to the middle of the head no palm comes: the head may turn as it likes. */
 const NEAREST = 3.5;
 const SLAM = {
-  high: 2.5,
+  high: 2.7,
   /** Metres that it is held back towards the head, and that it goes on rising while it waits. */
-  back: 1.15,
+  back: 0.4,
   creeps: 0.2,
   /** How far the raised hand stands up: the player sees its palm. */
-  stands: 0.95,
+  stands: 0.66,
   /** Seconds that it falls, or this share of a very short wind-up. */
-  falls: 0.24,
+  falls: 0.3,
   share: 0.3,
-  /** Metres to its own side in which it is swung up, and at which it waits beside another one. */
-  swings: 0.6,
-  aside: 0.45,
+  /**
+   * Metres to its own side at which it is held up, so that the player sees both red eyes past it, and
+   * the share of the fall in which it stays there: it comes down on the player from the side.
+   */
+  aside: 2.5,
+  stays: 0.5,
+  /** Radians that its palm turns to the player there, and that the fingers lean over the head. */
+  looks: 0.35,
+  leans: 0.35,
+  /** The thumb, which lies towards the head, is folded in this far. */
+  tucks: 0.8,
+  /** How far its fingers are bent like claws, and what rime adds to it. */
+  claws: 0.85,
+  rime: 1.15,
 };
 const SWEEP = {
   /** Metres behind the start of its arc, metres above the floor and lean while it is drawn back. */
@@ -105,11 +117,15 @@ const STUCK = {
 const THROWN = {
   /** Where it comes to a stop beside the head: angle, height, distance. */
   to: new Vector3(1.5, 2.1, 5),
-  /** How much higher it flies on the way, and how far Force pushes it out of it at first. */
+  /** How much higher it flies on the way. */
   high: 1.5,
-  pushed: 2.2,
+  /** Metres that Force pushes it, and the share of the flight in which it goes nowhere else. */
+  pushed: 3,
+  follows: 1 / 3,
+  /** Metres from `NEAREST` at which it begins to slide past the head instead of into it. */
+  slides: 0.8,
   /** Shares of the act: it flies until the first, hangs limp, and comes back after the second. */
-  flies: 0.34,
+  flies: 0.42,
   comes: 0.62,
   tumbles: 2,
 };
@@ -118,6 +134,7 @@ const [way, back, there] = [new Vector3(), new Vector3(), new Vector3()];
 const spin = new Quaternion();
 const spare = newPose();
 const UP = new Vector3(0, 1, 0);
+const THUMB = FINGERS.indexOf('thumb');
 const TUMBLE = new Vector3(0.75, 0.35, 0.55).normalize();
 
 /** Fills `to` with the hand as an act wants it at a moment. Nothing here remembers anything. */
@@ -220,23 +237,25 @@ function slam({ state, target, drift, rime }: Moment, to: HandPose): void {
   const starts = length > 0 ? 1 - falls / length : 0;
   const up = within(0, starts, t);
   const down = within(starts, 1, t);
-  const fallen = down ** 2.3;
+  const fallen = down ** 1.7;
   around(target, to.place);
   const lands = to.place.z - PALM_BACK;
   const held = Math.max(Math.min(NEAREST, lands), lands - SLAM.back);
   to.place.z = held + (lands - held) * heave(down);
-  const swing = SLAM.swings * hump(0, 0.75, up) - 0.12 * hump(0, 0.3, up);
-  to.place.x += (swing + SLAM.aside * (1 - heave(down))) / to.place.z;
+  const beside = 1 - within(SLAM.stays, 1, down) ** 1.5;
+  to.place.x += (SLAM.aside * beside) / to.place.z;
   const high = SLAM.high + SLAM.creeps * up - LYING;
   to.place.y = LYING + high * (1 - fallen);
   facing(way.set(target.x, 0, target.z), back.set(0, 1, 0), to.turn);
   // Raised, its palm looks at the player. It lies flat a moment before it lands.
-  const stands = SLAM.stands * (0.8 + 0.2 * up) * (1 - heave(within(0, 0.92, down)));
-  tilt(to.turn, -stands, 0, 0);
+  const stands = SLAM.stands * (0.8 + 0.2 * up) * (1 - heave(within(0, 0.6, down)));
+  tilt(to.turn, -stands, -SLAM.looks * beside, 0);
+  tilt(to.turn, 0, -SLAM.leans * beside * heave(up), 0);
   shape(to, 'open');
+  bend(to, THUMB, SLAM.tucks * beside);
   shape(to, 'flat', heave(within(0.35, 1, down)));
   // Rime stiffens the fingers half way, and stops their trembling.
-  shape(to, 'claw', 0.55 * rime * (1 - down));
+  shape(to, 'claw', (SLAM.claws + SLAM.rime * rime) * heave(up) * (1 - down));
   const strain = heave(up) * (1 - down) * (1 - rime);
   to.place.y += 0.015 * strain * Math.sin(seconds * 47);
   for (let i = 0; i < 5; i++) bend(to, i, 0.05 * strain * Math.sin(drift * 3 + seconds * 9 - i));
@@ -345,20 +364,22 @@ export function scratch(finger: number, { seconds }: ShownHand): number {
 function thrown(moment: Moment, to: HandPose): void {
   const { state, from, push, turned } = moment;
   const t = shareOf(state);
-  const { flies, comes, tumbles, high, pushed } = THROWN;
+  const { flies, comes, tumbles, high, pushed, follows, slides } = THROWN;
   hover(moment, to);
   const comesBack = heave(within(comes, 1, t));
   const flight = within(0, flies, t);
   const gone = 1 - (1 - flight) ** 2.2;
-  spare.place.copy(THROWN.to);
-  spare.place.x += turned;
-  spare.place.lerpVectors(from.place, spare.place, gone);
-  // First where Force pushes it, then away from the head, which the player wants to hit.
-  onAxes(spare.place, there).addScaledVector(push, pushed * 6.75 * flight * (1 - flight) ** 2);
-  const angle = spare.place.x;
+  // First where Force pushes it, then in an arc around the head to its own side.
+  onAxes(from.place, there).addScaledVector(push, pushed * (1 - (1 - flight) ** 3));
   around(there, spare.place);
-  spare.place.x = nearest(spare.place.x, angle);
-  spare.place.z = Math.max(spare.place.z, Math.min(NEAREST, from.place.z));
+  spare.place.x = nearest(spare.place.x, from.place.x);
+  const wall = Math.min(NEAREST, from.place.z);
+  const off = spare.place.z - wall;
+  const soft = slides * within(0, follows, flight);
+  spare.place.z = wall + Math.max(0, (off + Math.hypot(off, soft)) / 2);
+  const starts = push.lengthSq() > 0 ? follows : 0;
+  there.copy(THROWN.to).setX(THROWN.to.x + turned);
+  spare.place.lerp(there, heave(within(starts, 1, flight)));
   spare.place.y += 4 * high * flight * (1 - flight);
   // Limp, the fingers hanging down.
   spare.place.y -= 0.3 * heave(within(flies, comes, t));

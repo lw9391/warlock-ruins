@@ -31,8 +31,8 @@ const DUG = 0.03;
 const REACH = 0.8;
 /**
  * Two hands keep out of each other's way: one that is free rises above one that is not. Metres from
- * palm to palm, level, from which on it does, and at which it has risen by all of `above`; and seconds that it sees
- * the other one coming.
+ * palm to palm, level, from which on it does, and at which it has risen by all of `above`; and
+ * seconds that it sees the other one coming.
  */
 const APART = { from: 4.6, at: 2.8, above: 2.45, pace: 14, damping: 0.9, sees: 0.12 };
 

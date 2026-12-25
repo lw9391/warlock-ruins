@@ -46,6 +46,8 @@ const WAYS = STEPS.flatMap((x) => STEPS.flatMap((y) => STEPS.map((z) => new Vect
 export class Stones {
   readonly #corners = new Map<string, Vector3[]>();
   readonly #bones: readonly Bone[];
+  /** Places spread over its left and its right eye, seen from the bone of the head. */
+  readonly #eyes: readonly [Vector3[], Vector3[]] = [[], []];
 
   constructor(guardian: Guardian) {
     const { geometry, skeleton } = skinOf(guardian);
@@ -58,6 +60,20 @@ export class Stones {
       this.#corners.set(name, list);
       const place = new Vector3().fromBufferAttribute(places, i);
       list.push(place.applyMatrix4(skeleton.boneInverses[bone] ?? new Matrix4()));
+    }
+    const [glow, index] = [geometry.getAttribute('_glow'), geometry.getIndex()];
+    if (!index) throw new Error('No triangles');
+    const skull = skeleton.bones.findIndex(({ name }) => name === 'head');
+    const seen = skeleton.boneInverses[skull] ?? new Matrix4();
+    for (let i = 0; i < index.count; i += 3) {
+      const corners = [0, 1, 2].map((k) => index.getX(i + k));
+      if (Math.round(glow.getX(corners[0] ?? 0)) !== 1) continue;
+      const spots = corners.map((corner) =>
+        new Vector3().fromBufferAttribute(places, corner).applyMatrix4(seen),
+      );
+      const middle = spots.reduce((sum, spot) => sum.add(spot), new Vector3()).divideScalar(3);
+      const eye = this.#eyes[middle.x > 0 ? 0 : 1];
+      eye.push(middle, ...spots.map((spot) => spot.lerp(middle, 0.4)));
     }
   }
 
@@ -88,6 +104,34 @@ export class Stones {
       }
     }
     return deepest;
+  }
+
+  /** The share of each eye, its left one first, that some stones hide from somebody. */
+  hidden(from: Vector3, names: readonly string[]): readonly [number, number] {
+    const skull = this.#bone('head').matrixWorld;
+    const between = names.map((name) => {
+      const inverse = new Matrix4().copy(this.#bone(name).matrixWorld).invert();
+      return { hull: this.#hull(name), inverse, start: from.clone().applyMatrix4(inverse) };
+    });
+    const share = (eye: readonly Vector3[]): number => {
+      const out = eye.filter((corner) => {
+        const place = corner.clone().applyMatrix4(skull);
+        return between.some(({ hull, inverse, start }) => {
+          // The part of the line of sight that is inside of all sides of the stone.
+          const line = place.clone().applyMatrix4(inverse).sub(start);
+          let [enters, leaves] = [0, 1];
+          for (const { way, out } of hull) {
+            const [along, room] = [line.dot(way), out - start.dot(way)];
+            if (along > 0) leaves = Math.min(leaves, room / along);
+            else if (along < 0) enters = Math.max(enters, room / along);
+            else if (room < 0) return false;
+          }
+          return enters < leaves;
+        });
+      });
+      return out.length / eye.length;
+    };
+    return [share(this.#eyes[0]), share(this.#eyes[1])];
   }
 
   readonly #hulls = new Map<string, readonly Outermost[]>();

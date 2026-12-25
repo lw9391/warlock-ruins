@@ -1,8 +1,8 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { swing, type Spring } from '../../heroes/spring.ts';
 import { curve } from '../beast/posture.ts';
-import { heave, within } from './pose.ts';
-import { CRACKS, CREST, NECK, PLATES, type Rig } from './rig.ts';
+import { heave, nearest, within } from './pose.ts';
+import { CRACKS, CREST, NECK, PLATES, type Joint, type Rig } from './rig.ts';
 import { Ruin } from './ruin.ts';
 import { shareOf } from './blows.ts';
 import type { GuardianState } from './state.ts';
@@ -39,6 +39,8 @@ export interface Posture {
   quake: number;
   /** How far the uppermost stone of the neck has slipped. */
   slip: number;
+  /** How far it comes down on that stone as if it had always looked its way: 0 to 1. */
+  rests: number;
 }
 type Trait = keyof Posture;
 
@@ -58,6 +60,7 @@ const ASLEEP: Posture = {
   worn: 0,
   quake: 0,
   slip: 0,
+  rests: 0,
 };
 /** Floating above its neck. */
 const AWAKE: Posture = {
@@ -127,6 +130,7 @@ const FALLS: Partial<Record<Trait, readonly number[]>> = {
   aside: [0, 0, 0.38, 0, 0.5, 0.04, 0.68, 0.2, 1, 0.2],
   ahead: [0, 0.05, 0.12, -0.1, 0.38, 0, 1, 0.03],
   slip: [0, 0, 0.32, 0, 0.42, 0.6, 0.5, 0.65, 0.66, 1, 1, 1],
+  rests: [0, 0, 0.12, 0, 0.36, 1, 1, 1],
   jaw: [0, 0.05, 0.12, 0.4, 0.3, 0.32, 0.4, 0.05, 0.5, 0.12, 0.68, 0.09, 0.76, 0.15, 1, 0.13],
   lidL: [0, 1, 0.45, 1, 0.62, 0.45, 1, 0.42],
   lidR: [0, 1, 0.45, 1, 0.55, 0.05, 1, 0],
@@ -145,6 +149,8 @@ const from = new Vector3();
 export class Head {
   readonly #rig: Rig;
   readonly #traits: Record<Trait, Spring>;
+  /** The uppermost stone of its neck. */
+  readonly #neck: Joint;
   readonly #yaw = still();
   readonly #pitch = still();
   /** One for each spike, then the plates of the mask, then the slabs at the sides. */
@@ -160,6 +166,7 @@ export class Head {
 
   constructor(rig: Rig) {
     this.#rig = rig;
+    this.#neck = rig.joint('neck_2');
     const { rest, outline } = rig.joint('mask_r');
     const lies = new Quaternion().setFromEuler(DROPS.lies);
     this.#dropped = new Ruin([{ rest, outline, lies }], 5);
@@ -315,7 +322,7 @@ export class Head {
 
     // The stones of the neck: they rattle in their place and never sink into each other.
     // The uppermost one is dragged round by the dead head, so that the jaw finds its place on it.
-    const across = this.#yaw.value - Math.PI * Math.round(this.#yaw.value / Math.PI);
+    const across = nearest(this.#yaw.value, 0);
     NECK.forEach((name, i) => {
       const size = (0.004 + 0.004 * i) * quake;
       const slip = i === 2 ? at('slip') : 0;
@@ -339,6 +346,9 @@ export class Head {
       at('ahead'),
     );
     slide.applyAxisAngle(UP, this.#yaw.value);
+    // The neck does not stand under the axis around which the head turns while it floats.
+    from.copy(this.#neck.rest).setY(0).divideScalar(SIZE).multiplyScalar(at('rests'));
+    slide.add(from).sub(from.applyAxisAngle(UP, this.#yaw.value));
     this.#move('head', turn.setFromEuler(euler.set(nod, this.#yaw.value, -roll, 'YXZ')), slide);
     this.#move('jaw', turn.setFromAxisAngle(SIDEWAYS, Math.max(0, at('jaw'))));
     for (const side of ['l', 'r'] as const) {

@@ -146,16 +146,19 @@ describe('the floor', () => {
 });
 
 describe('a dead head', () => {
-  it.each([-0.9, 0, 0.9])('lies on its neck, not in it, when it had turned by %s', (turned) => {
-    const { guardian } = newGuardian();
-    const stones = new Stones(guardian);
-    const look = { x: 7 * Math.sin(turned), y: 0, z: -7 * Math.cos(turned) };
-    for (let t = 0; t < 3; t += FRAME) show(guardian, FRAME, fight(HOVER, { look, seconds: t }));
-    for (let t = FRAME; t <= 4; t += FRAME) {
-      show(guardian, FRAME, fight(HOVER, { phase: 'dead', length: 4, seconds: t, look }));
-      if (t > 3) expect(stones.depth(['head', 'jaw'], NECK), t.toFixed(2)).toBeLessThan(0.05);
-    }
-  });
+  it.each([-2.1, -1.5, -0.9, 0, 0.9, 1.5, 2.1, 3.1])(
+    'lies on its neck, not in it, when it had turned by %s',
+    (turned) => {
+      const { guardian } = newGuardian();
+      const stones = new Stones(guardian);
+      const look = { x: 7 * Math.sin(turned), y: 0, z: -7 * Math.cos(turned) };
+      for (let t = 0; t < 3; t += FRAME) show(guardian, FRAME, fight(HOVER, { look, seconds: t }));
+      for (let t = FRAME; t <= 4; t += FRAME) {
+        show(guardian, FRAME, fight(HOVER, { phase: 'dead', length: 4, seconds: t, look }));
+        if (t > 3) expect(stones.depth(['head', 'jaw'], NECK), t.toFixed(2)).toBeLessThan(0.05);
+      }
+    },
+  );
 });
 
 describe('a slam', () => {
@@ -210,7 +213,7 @@ describe('a slam', () => {
         Math.hypot(p.x - target.x, p.z - target.z),
       );
       expect(Math.max(...away)).toBeLessThan(COVERS.slam.radius + 0.03);
-      expect(Math.max(...away)).toBeGreaterThan(COVERS.slam.radius - 0.3);
+      expect(Math.max(...away)).toBeGreaterThan(COVERS.slam.radius - 0.02);
     }
   });
 
@@ -426,6 +429,46 @@ describe('a hand that is stuck', () => {
     const tumbled = turns.reduce((sum, now, i) => sum + now.angleTo(turns[i - 1] ?? now), 0);
     expect(tumbled).toBeGreaterThan(2 * Math.PI);
     expect(placeOf(guardian, 'palm_l').distanceTo(hovers)).toBeLessThan(0.7);
+  });
+
+  const ways = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i * Math.PI) / 4);
+
+  it.each(ways)('follows a push to %s radians at first, then goes round the head', (angle) => {
+    const push = { x: Math.sin(angle), z: Math.cos(angle) };
+    for (const side of [0, 1]) {
+      for (const away of [5, 7, 9]) {
+        const { guardian } = awake();
+        const stones = new Stones(guardian);
+        const target = { x: 0, y: 0, z: -away };
+        const only = (state: HandState): GuardianState => ({
+          ...fight(HOVER, { look: target }),
+          hands: side === 0 ? [state, HOVER] : [HOVER, state],
+        });
+        const names = side === 0 ? LEFT : HANDS.slice(LEFT.length);
+        const palm = (): Vector3 => placeOf(guardian, names[0] ?? '').setY(0);
+        const [slam, stuck] = [hand('slam', { target, length: 1.2 }), hand('stuck', { target })];
+        for (let t = 0; t <= 1.2; t += FRAME) show(guardian, FRAME, only({ ...slam, seconds: t }));
+        for (let t = 0; t <= 1; t += FRAME) show(guardian, FRAME, only({ ...stuck, seconds: t }));
+        const from = palm();
+        const toHead = from.clone().normalize().negate();
+        for (let t = FRAME; t <= 4; t += FRAME) {
+          show(guardian, FRAME, only(hand('thrown', { length: 4, seconds: t, push })));
+          const gone = palm().sub(from);
+          const along = gone.x * push.x + gone.z * push.z;
+          const what = `hand ${side} at ${away} m after ${t.toFixed(2)} s`;
+          // Up to a third of the flight. Only the head itself may turn it aside or stop it.
+          if (t > 0.05 && t < 0.4) {
+            const intoHead = toHead.x * push.x + toHead.z * push.z > 0.5 && away < 6;
+            expect(along / gone.length(), what).toBeGreaterThan(intoHead ? 0.9 : 0.99);
+            if (t > 0.2 && !intoHead) expect(along, what).toBeGreaterThan(1);
+          }
+          if (Math.round(t / FRAME) % 4 === 0) {
+            const depth = stones.depth(names, [...NECK, 'head', 'jaw', 'ear_l', 'ear_r']);
+            expect(depth, what).toBeLessThan(0.03);
+          }
+        }
+      }
+    }
   });
 
   it('is thrown the way in which Force pushes it', () => {
@@ -903,12 +946,57 @@ describe('its hands on their way', () => {
     }
   });
 
-  it.each([5, 7, 9])('are seen by a player at %s m while a blow winds up', (away) => {
-    // The camera of the game: behind the player, over the right shoulder, straight ahead.
+  /** The camera of the game: behind the player, over the right shoulder, straight ahead. */
+  function cameraAt(away: number): PerspectiveCamera {
     const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 100);
     camera.position.set(-0.6, 1.5, -away - 4.5);
     camera.rotation.set(0.03, Math.PI, 0, 'YXZ');
     camera.updateMatrixWorld(true);
+    return camera;
+  }
+
+  describe.each([4.5, 5, 6, 7.5, 9])(
+    'leave a player at %s m the sight of both red eyes',
+    (away) => {
+      const target = { x: 0, y: 0, z: -away };
+      const beside = (x: number): HandState['target'] => ({ ...target, x: (x * APART) / 2 });
+      const APART = COVERS.slam.apart;
+      const blow = (act: HandAct): HandState => hand(act, { target });
+      it.each([
+        ['a left slam', blow('slam'), HOVER],
+        ['a right slam', HOVER, blow('slam')],
+        ['two slams', hand('slam', { target: beside(-1) }), hand('slam', { target: beside(1) })],
+        ['a left sweep', blow('sweep'), HOVER],
+        ['a right sweep', HOVER, blow('sweep')],
+        ['a left volley', blow('volley'), HOVER],
+        ['a right volley', HOVER, blow('volley')],
+      ] as const)('while %s winds up', (_, left, right) => {
+        const { guardian } = awake();
+        const stones = new Stones(guardian);
+        const { position } = cameraAt(away);
+        const length =
+          LENGTHS[left === HOVER ? (right.act as 'slam') : (left.act as 'slam')].windup;
+        for (let t = FRAME; t < length + 1e-6; t += FRAME) {
+          const at = (state: HandState): HandState => ({ ...state, length, seconds: t });
+          const hands = [left, right].map((state) => (state === HOVER ? HOVER : at(state)));
+          const state = fight(HOVER, { look: target });
+          show(guardian, FRAME, { ...state, hands: hands as [HandState, HandState] });
+          const hidden = Math.max(...stones.hidden(position, HANDS));
+          expect(hidden, `at ${t.toFixed(2)} s`).toBeLessThan(0.15);
+          // Nor does its own fire wash the palm out, which would outshine them.
+          for (const name of ['palm_l', 'palm_r']) {
+            const [glow] = guardian.glows;
+            const lit =
+              (glow?.intensity ?? 0) / (glow?.at.distanceToSquared(placeOf(guardian, name)) ?? 1);
+            expect(lit, `${name} at ${t.toFixed(2)} s`).toBeLessThan(15);
+          }
+        }
+      });
+    },
+  );
+
+  it.each([5, 7, 9])('are seen by a player at %s m while a blow winds up', (away) => {
+    const camera = cameraAt(away);
     const sees = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const target = { x: 0, y: 0, z: -away };
     for (const act of ['slam', 'sweep', 'volley'] as const) {
@@ -981,7 +1069,7 @@ describe('its fire', () => {
     for (let t = 0; t < 3; t += FRAME) show(guardian, FRAME, { ...state, look });
     const at = guardian.glows[0]?.at ?? new Vector3();
     const way = new Vector3(look.x - 4, 0, look.z - 2).normalize();
-    expect(new Vector3(at.x - 4, 0, at.z - 2).dot(way)).toBeGreaterThan(3);
+    expect(new Vector3(at.x - 4, 0, at.z - 2).dot(way)).toBeGreaterThan(2.9);
     expect(at.y).toBeGreaterThan(1.5);
   });
 
