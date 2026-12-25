@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Game } from './game.ts';
 import { IDLE, type Intent } from './intent.ts';
 import type { Level } from './level.ts';
+import { MONSTERS } from './monsters.ts';
 import type { GameState } from './state.ts';
 import { ahead, FLOOR, stairs, testLevel } from './test-level.ts';
 import { play, press, still } from './test-play.ts';
@@ -132,10 +133,37 @@ describe('a step', () => {
   });
 });
 
+const PILLAR = { ...ahead(-3, 2, 1, 1), kind: 'brazier' as const };
+
 describe('a level', () => {
   it('may not call two things the same', async () => {
     const twice = { ...ahead(3, 1, 1), id: 'block', kind: 'block' as const };
     await expect(Game.create(testLevel({ objects: [twice, twice] }))).rejects.toThrow(/block/);
+  });
+
+  it.each([
+    [
+      /called "a"/,
+      {
+        objects: [
+          { ...PILLAR, id: 'a' },
+          { ...PILLAR, id: 'a', x: 5 },
+        ],
+      },
+    ],
+    [/could ever reveal/, { objects: [{ ...PILLAR, id: 'a', hidden: true }] }],
+    [
+      /same place/,
+      {
+        objects: [
+          { ...PILLAR, id: 'a' },
+          { ...PILLAR, id: 'b', x: 0.9 },
+        ],
+      },
+    ],
+    [/inside of stone/, { objects: [{ ...PILLAR, id: 'a', y: -0.1 }] }],
+  ] satisfies [RegExp, Partial<Level>][])('is refused with a mistake: %s', async (why, level) => {
+    await expect(Game.create(testLevel(level))).rejects.toThrow(why);
   });
 
   it('starts as its data says', () => {
@@ -144,7 +172,9 @@ describe('a level', () => {
       ['block', false],
       ['step', true],
     ]);
-    expect(monsters).toMatchObject([{ id: 'jaguar', x: 5, z: -6, phase: 'idle', health: 40 }]);
+    expect(monsters).toMatchObject([
+      { id: 'jaguar', x: 5, z: -6, phase: 'idle', health: MONSTERS.jaguar.health },
+    ]);
     expect(player).toMatchObject({ health: 5, mana: 100, healCharges: 2, spell: 'ember' });
     expect(shrine).toBeNull();
   });
@@ -267,7 +297,7 @@ describe('shrines and death', () => {
     expect(state).toMatchObject({ tick: 1, shrine: 'shrine' });
     expect(state.player).toMatchObject({ health: 5, mana: 100, healCharges: 2, x: 6, z: 6 });
     expect(state.player.spell).toBe('frost');
-    expect(state.monsters).toMatchObject([{ health: 40, x: 5 }]);
+    expect(state.monsters).toMatchObject([{ health: MONSTERS.jaguar.health, x: 5 }]);
   });
 
   it('needs a shrine within reach', () => {

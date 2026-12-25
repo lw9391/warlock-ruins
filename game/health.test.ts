@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { NewEvent } from './events.ts';
 import { Game } from './game.ts';
 import { strikePlayer } from './hurt.ts';
+import { MONSTERS } from './monsters.ts';
 import type { GameState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
 import { hold, play, press, still, withPlayer } from './test-play.ts';
@@ -200,7 +201,9 @@ describe('a new beginning', () => {
   };
   const fresh = (state: GameState): void => {
     expect(state).toMatchObject({ projectiles: [], shrine: 'shrine', hitStop: 0 });
-    expect(state.monsters.map(({ health, x }) => [health, x])).toEqual([[40, 12]]);
+    expect(state.monsters.map(({ health, x }) => [health, x])).toEqual([
+      [MONSTERS.jaguar.health, 12],
+    ]);
     // Puzzles go back to their start, but what has burnt is gone.
     expect(state.objects).toEqual(
       game.start.objects.map((object) =>
@@ -216,6 +219,30 @@ describe('a new beginning', () => {
     const { state } = play(game, played(at), [press('use')]);
     fresh(state);
     expect(state.player).toMatchObject({ x: 2, z: 3 });
+  });
+
+  it('can be asked for a moment too early, as anything else', () => {
+    const at = withPlayer(played({ x: 2, z: 3 }), {
+      doing: { kind: 'roll', tick: ROLL_TICKS - 5, length: ROLL_TICKS, yaw: 0, spell: null },
+    });
+    const { types } = play(game, withPlayer(at, { x: 2, z: 4 }), [press('use'), ...still(10)]);
+    expect(types).toEqual(['rested']);
+  });
+
+  it('closes nothing around the player that comes back to its place', async () => {
+    const shrines = [{ id: 's', ...ahead(-1.7, 2, 0.6, 1), stand: { x: 0, y: 0, z: 3, yaw: 0 } }];
+    const block = {
+      ...{ id: 'block', kind: 'block' as const, ...box([-1, 1], [0, 1.2], [-1.6, 0.4]) },
+      groove: { axis: 'x' as const, from: 0, to: 5 },
+    };
+    const moved = await Game.create(testLevel({ shrines, objects: [block] }));
+    const objects = moved.start.objects.map((object) => ({ ...object, x: 5 }));
+    const { state, types } = play(moved, { ...moved.start, objects }, [press('use')]);
+    expect(types).toEqual(['rested']);
+    expect(state.objects[0]).toMatchObject({ x: 0, solid: false });
+    const south = play(moved, state, hold(60, { moveForward: -1 })).state;
+    expect(south.player.z).toBeGreaterThan(2);
+    expect(south.objects[0]?.solid).toBe(true);
   });
 
   it('comes with dying, at the last shrine and within 2 s', () => {

@@ -83,20 +83,8 @@ export function press(turn: Turn, state: GameState, action: Action, intent: Inte
     return state;
   }
 
-  const wait = ticksUntil(action, player);
-  if (wait > PATIENCE_TICKS) {
-    // The wait for a cast is too short to be told about.
-    if (action === 'sight') {
-      turn.tell({ type: 'spell-refused', why: 'waiting' });
-    }
-    return state;
-  }
-  if (wait > 0) {
-    // Pressed twice while waiting is still once.
-    return state.waiting.includes(action)
-      ? state
-      : { ...state, waiting: [...state.waiting, action] };
-  }
+  const later = putOff(turn, state, action);
+  if (later) return later;
   switch (action) {
     case 'cast':
       return cast(turn, state, intent);
@@ -109,10 +97,26 @@ export function press(turn: Turn, state: GameState, action: Action, intent: Inte
   }
 }
 
+type Doing = 'cast' | 'sight' | 'roll' | 'heal' | 'use';
+
+/** A press that cannot be used yet is kept for a moment, or forgotten. Null when it can be used. */
+export function putOff(turn: Turn, state: GameState, action: Doing): GameState | null {
+  const wait = ticksUntil(action, state.player);
+  if (wait === 0) return null;
+  if (wait <= PATIENCE_TICKS && !state.waiting.includes(action)) {
+    return { ...state, waiting: [...state.waiting, action] };
+  }
+  // The wait for a cast is too short to be told about.
+  if (wait > PATIENCE_TICKS && action === 'sight') {
+    turn.tell({ type: 'spell-refused', why: 'waiting' });
+  }
+  return state;
+}
+
 /** How long until this may begin, as far as anyone can tell now. */
-function ticksUntil(action: 'cast' | 'sight' | 'roll' | 'heal', player: Player): number {
+function ticksUntil(action: Doing, player: Player): number {
   const { doing, waits } = player;
-  const rested = action === 'heal' ? 0 : waits[action];
+  const rested = action === 'heal' || action === 'use' ? 0 : waits[action];
   if (!doing) return rested;
   const left = doing.length - doing.tick + 1;
   switch (doing.kind) {

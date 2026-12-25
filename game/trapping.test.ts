@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Game } from './game.ts';
 import type { LevelTrap } from './level.ts';
+import { MONSTERS } from './monsters.ts';
 import type { GameState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
 import { aimAt, hold, play, press, still, withPlayer } from './test-play.ts';
@@ -102,7 +103,7 @@ describe('the dart wall', () => {
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'hit', who: 'jaguar', by: 'darts', damage: 20 }),
     );
-    expect(state.monsters).toMatchObject([{ health: 20 }]);
+    expect(state.monsters).toMatchObject([{ health: MONSTERS.jaguar.health - 20 }]);
     expect(play(game, step(-1.5, at(9, 0)), [{}]).events).toMatchObject([{ phase: 'warning' }]);
     const dead = (from: GameState): GameState => ({
       ...from,

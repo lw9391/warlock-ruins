@@ -23,6 +23,9 @@ import {
 import type { Turn } from './turn.ts';
 import type { Moved } from './walker.ts';
 
+/** Lengths that only come from rounding, in metres. */
+const NOTHING = 1e-9;
+
 /** Rested, and standing still. */
 export function startPlayer(at: Standing): Player {
   return {
@@ -78,12 +81,23 @@ export function movePlayer(
       ? walker.walk(from, dx, dz)
       : walker.fall(from, dx, dz, fallSpeed / TICKS_PER_SECOND);
 
-  let moved = go(player, x / TICKS_PER_SECOND, z / TICKS_PER_SECOND);
-  // A roll stops at the edge of a pit. One that leads back from an edge does not.
+  const [dx, dz] = [x / TICKS_PER_SECOND, z / TICKS_PER_SECOND];
   const isPit = (at: Point): boolean => physics.isPit(at, level.fallBelow);
+  let moved = go(player, dx, dz);
   const rolls = player.doing?.kind === 'roll';
-  if (rolls && isPit(moved) && isPit(along(moved, forwards(player.doing.yaw), PLAYER_RADIUS))) {
-    moved = go(player, 0, 0);
+  if (rolls) {
+    // A roll never leads into a pit. It goes on along the edge instead, or stops there.
+    const ahead = forwards(player.doing.yaw);
+    const leadsOut = (to: Moved): boolean =>
+      isPit(to) &&
+      isPit(along(to, ahead, PLAYER_RADIUS)) &&
+      (!to.onGround || walker.overhang(to) > walker.overhang(player) + NOTHING);
+    const ways = [moved, go(player, dx, 0), go(player, 0, dz)].filter((to) => !leadsOut(to));
+    const [first = go(player, 0, 0), ...others] = ways;
+    moved = others.reduce(
+      (best, to) => (distance(player, to) > distance(player, best) + NOTHING ? to : best),
+      first,
+    );
   }
   // It passes through monsters, but nobody else does.
   const out = rolls || !moved.onGround ? null : wayOut(moved, monsters);

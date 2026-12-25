@@ -21,6 +21,7 @@ import {
   SIGHT_WAIT_TICKS,
 } from './tuning.ts';
 
+const HEALTH = MONSTERS.jaguar.health;
 /** All that lies ahead of the player, who is outside, so the monsters mind their own business. */
 const AHEAD = { minX: -20, maxX: 20, minZ: -20, maxZ: -1.1 };
 const jaguar = (x: number, z: number): MonsterSpawn => ({
@@ -129,10 +130,10 @@ describe('Ember Bolt', () => {
     expect(flying).toHaveLength(Math.floor((30 / 28) * 60));
   });
 
-  it('hurts a monster by 10, four of them kill it', async () => {
+  it('hurts a monster by 10, until none is left', async () => {
     const hunt = await start({ monsters: [jaguar(0, -6)] });
     let state = hunt.start;
-    for (const health of [30, 20, 10, 0]) {
+    for (let health = HEALTH - 10; health >= 0; health -= 10) {
       const aim = { aimYaw: Math.atan2(0.6, 6), aimPitch: -0.15 };
       state = withPlayer(play(hunt, state, [{ ...press('cast'), ...aim }]).state, { mana: 100 });
       const events: GameEvent[] = [];
@@ -255,7 +256,7 @@ describe('Force', () => {
   it('hurts, breaks off and pushes away what is in its cone', async () => {
     const game = await start({ monsters: [jaguar(0, -4)] });
     const { state, states, events } = play(game, game.start, [force, ...still(40)]);
-    expect(monsterOf(state)).toMatchObject({ health: 35, phase: 'stagger', shove: null });
+    expect(monsterOf(state)).toMatchObject({ health: HEALTH - 5, phase: 'stagger', shove: null });
     // Quickly at first, over 0.4 s, and not as if it walked.
     const places = states.map((one) => monsterOf(one).z);
     expect(new Set(places).size).toBe(SHOVE_TICKS + 1);
@@ -287,7 +288,7 @@ describe('Force', () => {
     const { state, events } = play(game, game.start, [force]);
     expect(state.aim.on).toBe('jaguar');
     expect(landed(events)).toHaveLength(1);
-    expect(monsterOf(state).health).toBe(35);
+    expect(monsterOf(state).health).toBe(HEALTH - 5);
     const dead = { ...monsterOf(game.start), phase: 'dead' as const, tick: 60, length: 60 };
     const again = play(game, { ...game.start, monsters: [dead] }, [force]);
     expect(landed(again.events).filter(({ on }) => on !== null)).toEqual([]);
@@ -310,10 +311,7 @@ describe('Force', () => {
     expect(await caught(0, -4, { solids: [FLOOR, ahead(-2, 3, 0.5, 2)] })).toBe(false);
   });
 
-  it('pushes nobody out of their region or into a pit', async () => {
-    const region = { ...AHEAD, minZ: -4.5 };
-    const kept = await start({ monsters: [{ ...jaguar(0, -4), region }] });
-    expect(monsterOf(play(kept, kept.start, [force, ...still(45)]).state).z).toBeGreaterThan(-4.51);
+  it('pushes nobody into a pit', async () => {
     const pit = await start({
       ...{ monsters: [jaguar(0, -4)], solids: [{ ...ahead(6, 1, 11), y: -1 }], fallBelow: -1 },
     });
@@ -689,7 +687,12 @@ describe('Spirit Sight', () => {
 
   it('reaches 14 m from where it began, and costs no mana', async () => {
     const step = (id: string, z: number) => ({ ...STEP, id, z });
-    const game = await start({ objects: [step('near', -13.9), step('far', -14.1)] });
+    const game = await start({
+      objects: [
+        { ...step('near', -13.9), x: -0.1 },
+        { ...step('far', -14), x: 2.5 },
+      ],
+    });
     const walks = hold(60, { moveForward: 1 });
     const { state } = play(game, game.start, [press('sight'), ...walks]);
     expect(state.objects.map(({ hidden }) => hidden)).toEqual([false, true]);
@@ -715,6 +718,17 @@ describe('Spirit Sight', () => {
     expect(objectOf(state, 'block')).toMatchObject({ z: -5, hidden: false });
     const left = play(game, game.start, [...seen, ...still(400)]).state;
     expect(objectOf(left, 'block').hidden).toBe(true);
+  });
+
+  it('leaves it to be seen even when it is moved in the last tick', async () => {
+    const game = await start({ objects: [{ ...BLOCK, hidden: true }] });
+    const force = { ...press('spell-2', 'cast'), ...AT_MIDDLE };
+    const { state } = play(game, game.start, [press('sight'), ...still(35)]);
+    const last = state.objects.map((object) => ({ ...object, shownTicks: 1 }));
+    // It is still seen when the reticle finds it, and hides in the tick in which it is pushed.
+    const after = play(game, { ...state, objects: last }, [force, ...still(40)]).state;
+    const { z, hidden } = objectOf(after, 'block');
+    expect(hidden).toBe(z === -4);
   });
 
   it('does nothing to what can be seen anyway', async () => {

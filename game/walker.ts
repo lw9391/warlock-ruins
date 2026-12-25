@@ -46,6 +46,15 @@ export class Walker {
     return high && progress(high) > progress(low) + NOTHING ? high : low;
   }
 
+  /** How far its middle is from the floor that it stands on, in metres. More than 0 is over an edge. */
+  overhang(feet: Point): number {
+    const floors = this.#near(feet, 0, 0).filter((solid) => {
+      const top = topUnder(solid, feet, this.#radius);
+      return top !== null && Math.abs(top - feet.y) <= STEP_HEIGHT;
+    });
+    return Math.min(...floors.map((solid) => apart(feet, areaOf(solid))));
+  }
+
   /** As `walk`, in the air, with `down` metres to fall. */
   fall(feet: Point, x: number, z: number, down: number): Moved {
     const near = this.#near(feet, x, z);

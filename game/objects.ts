@@ -1,11 +1,11 @@
 import type { LevelObject, ObjectKind } from './level.ts';
-import type { Reaction } from './reactions.ts';
+import type { ObjectReaction } from './reactions.ts';
 import type { ObjectState } from './state.ts';
 
 interface ObjectRow {
   /** When nothing can pass through it. `intact` is until it has burnt. */
   readonly solid: 'always' | 'intact' | 'frozen' | 'shown';
-  readonly reactions: readonly Reaction[];
+  readonly reactions: readonly ObjectReaction[];
 }
 
 export const OBJECTS: Readonly<Record<ObjectKind, ObjectRow>> = {

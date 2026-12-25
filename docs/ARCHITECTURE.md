@@ -99,7 +99,7 @@ input -> Intent -> game.step(intent) at a fixed 60 Hz -> GameState + GameEvent[]
 - `game/state.ts` holds everything that can change, as plain data that can be sent as JSON. `game/events.ts` lists what can happen in a tick, for effects, sounds and the HUD. `render/`, `audio/` and `ui/` may load types only, so whatever they need to know, such as the greatest health or the reach of a cone, is in the state, in an event or in the level.
 - Whatever takes time has `tick`, 1 in the state of the tick that began it, and `length`, in ticks, or 0 when it lasts until something happens. What ends in `Ticks` counts down to 0.
 - **A physics world does not fit states that are never changed, so it holds nothing that matters.** `Physics` builds a world of what never changes once, from the level, and never touches it again. Vines, blocks, water, hidden things and monsters are kept apart from it, are put where a state says before that state is asked about (`arrange`), and are asked one by one: a world in which something has moved answers a little differently from a new one. Everything that moves is moved by the rules and lives in the state. A test plays from the middle of a game in a used world and in a new one and compares every state.
-- Order within a tick: time passes for everything that lasts, presses are used, the player moves, the world moves (the ring of Sight, projectiles, monsters, and last what can turn solid), the camera looks at the result.
+- Order within a tick: time passes for everything that lasts, presses are used, the player moves, the world moves (the ring of Sight, projectiles, monsters, the traps that somebody sets off, and last what can turn solid), the camera looks at the result.
 - Two states are blended in `render/blend.ts`. Whatever covers more than 1 m in a tick was put there and does not fly. Of the camera, the point beside the head, the direction and the distance are blended, since a quick turn takes its own place further than that.
 - Bodies and effects go by the time that has passed in the game, so they stand still in hit-stop. Flashes, shaking and dark edges are for the player's eyes and go by the clock. The warlock's movement is set from the `tick` of what the state is `doing`, also when it is first drawn late. `render/play.ts` says which time each part is given. It needs no canvas, so `tests/play.test.ts` hands it made-up states and looks at what is shown.
 - Effects (`render/effects/`) are made once, when the game loads, and used again and again: one pool of particles in one draw call, and a few bolts, waves, marks and lanes. The number of point lights never changes, because Three would compile every shader again; spells borrow up to two of them from the fires for a moment. A browser test plays every moment of `tools/moments.ts` and checks that nothing is compiled.
@@ -113,14 +113,14 @@ This is the central mechanism: one system serves both puzzles and combat.
 
 - A spell hit applies an **element** (`burn`, `reveal`, `push`, `freeze`) with a strength and direction to whatever it touches.
 - Everything in the world, monsters and traps included, lists **reactions** as data: `{ on: 'burn', do: 'light', ... }`.
-- The rows are in `game/objects.ts`, `game/monsters.ts` and `game/traps.ts`, their type in `game/reactions.ts`. A row of an object also says when it is solid. `game/touching.ts` is the only place that reads them, and a test refuses the name of a spell, a thing or a monster in the code of the rules.
+- The rows are in `game/objects.ts`, `game/monsters.ts` and `game/traps.ts`, their types in `game/reactions.ts`: objects, monsters and traps each have their own, so a row that would do nothing does not compile. A row of an object also says when it is solid. `game/touching.ts` is the only place that reads them, and a test refuses the name of a spell, a thing or a monster in the code of the rules.
 - An object can be `hidden`: until revealed it reacts only to `reveal` and cannot be targeted.
 - No code checks for a particular pair such as "Ember Bolt on this vine". A new object or spell is a new row of data.
 - Objects are linked by **signals**: a lit brazier, a block in its place, a pressed plate or a beaten group of monsters turns a signal on, and a door or secret listens for one or several of them. Signals can also be combined as data: `all`, `sequence` (a wrong step resets it) and `pattern` (each block in a given cell). Each puzzle has a reset, used on resting, death and reload until it is solved.
 
 ## 5. Levels
 
-Milestone 1 has a smaller form, `game/level.ts`: solid boxes, ramps and a list each of objects, monsters, traps and shrines, filled by `levels/grey-room.ts`. What follows is the format that task 2.1 replaces it with.
+Milestone 1 has a smaller form, `game/level.ts`: solid boxes, ramps and a list each of objects, monsters, traps and shrines, filled by `levels/grey-room.ts`. `game/check-level.ts` refuses it when it is loaded if two things share a name or a place, a thing is inside of stone, or something hidden can never be revealed. What follows is the format that task 2.1 replaces it with.
 
 - A level is typed data: kit pieces on a 1 m grid with quarter turns, plus objects, monsters, traps, secrets, shrines and lights. Colliders and meshes are both built from the same piece definition, so they cannot drift apart.
 - Repeated pieces are drawn as instanced meshes, grouped by region so that regions out of view are skipped.
@@ -137,7 +137,7 @@ Milestone 1 has a smaller form, `game/level.ts`: solid boxes, ramps and a list e
 
 ## 6. Monsters
 
-State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `stagger`, `dead`) with timings as data (`game/monsters.ts`). What the attack hits is a `lane` in the monster's state from the start of the wind-up on, and the red shape on the ground is drawn from it. A trap's lane is in the level. They steer around what is in the way inside their own region, looking a short way ahead (`game/prowling.ts`); hand-placed waypoints are added when a room needs them. A navigation mesh (`recast-navigation`) is added only if that proves not to be enough.
+State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `stagger`, `dead`) with timings as data (`game/monsters.ts`). What the attack hits is a `lane` in the monster's state from the start of the wind-up on, and the red shape on the ground is drawn from it. A trap's lane is in the level. For the first part of the wind-up it may turn after the player, so it is drawn from the state of every tick. They steer around what is in the way inside their own region, or a little outside of it after somebody who has hurt them (`anger`), looking a short way ahead (`game/prowling.ts`); hand-placed waypoints are added when a room needs them. A navigation mesh (`recast-navigation`) is added only if that proves not to be enough.
 
 ## 7. Saving
 

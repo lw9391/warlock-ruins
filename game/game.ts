@@ -1,4 +1,5 @@
-import { goOn, isLast, press } from './acting.ts';
+import { goOn, isLast, press, putOff } from './acting.ts';
+import { checkLevel } from './check-level.ts';
 import { follow, look } from './camera.ts';
 import { fly, grow, isInReach, reveal } from './casting.ts';
 import type { GameEvent, NewEvent } from './events.ts';
@@ -11,12 +12,13 @@ import { Physics } from './physics.ts';
 import { moveMonsters, passMonsters } from './prowling.ts';
 import { movePlayer, standAt, startPlayer } from './player.ts';
 import { directionTo, distance, type Point } from './shapes.ts';
-import type { GameState, Player } from './state.ts';
-import { passObjects, settleObjects } from './things.ts';
+import type { GameState, MonsterKind, Player } from './state.ts';
+import { makeRoom, passObjects, settleObjects } from './things.ts';
 import { affectedBy } from './touching.ts';
 import { passTraps, springTraps } from './trapping.ts';
 import { startTrap } from './traps.ts';
 import {
+  CAMERA,
   CAST_HEIGHT,
   FALL_DAMAGE,
   HIT_INVULNERABLE_TICKS,
@@ -26,6 +28,7 @@ import {
   SHRINE_REACH,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
+import type { Walker } from './walker.ts';
 
 export interface StepResult {
   readonly state: GameState;
@@ -40,16 +43,20 @@ export class Game {
   readonly #walkers: Turn['walkers'];
 
   static async create(level: Level): Promise<Game> {
+    checkLevel(level);
     return new Game(level, await Physics.create(level));
   }
 
   private constructor(level: Level, physics: Physics) {
     this.#level = level;
     this.#physics = physics;
-    const { radius, height } = MONSTERS.jaguar;
+    const monsters = Object.entries(MONSTERS).map(([kind, { radius, height }]) => [
+      kind,
+      physics.createWalker(radius, height),
+    ]);
     this.#walkers = {
+      ...(Object.fromEntries(monsters) as Record<MonsterKind, Walker>),
       player: physics.createWalker(PLAYER_RADIUS, PLAYER_HEIGHT),
-      jaguar: physics.createWalker(radius, height),
     };
     this.start = this.#begin(0, null);
   }
@@ -107,7 +114,7 @@ export class Game {
     };
     for (const rule of [passMonsters, passTraps, passObjects]) next = rule(turn, next);
     for (const action of [...state.waiting, ...intent.pressed]) {
-      next = action === 'use' ? this.#rest(next, tell) : press(turn, next, action, intent);
+      next = action === 'use' ? this.#rest(turn, next) : press(turn, next, action, intent);
     }
     next = { ...next, player: this.#move(turn, next, intent) };
     // Last what can turn solid, when everybody is where they will be.
@@ -115,7 +122,7 @@ export class Game {
       next = rule(turn, next);
     }
     const { player, camera } = state;
-    const jumped = distance(player, next.player) > 1;
+    const jumped = distance(player, next.player) > CAMERA.jump;
     const feetY = jumped ? next.player.y : follow(camera.feetY, next.player.y);
     return { state: this.#look(next, intent, feetY), events };
   }
@@ -161,14 +168,18 @@ export class Game {
   }
 
   /** Resting refills everything and brings the monsters back. */
-  #rest(state: GameState, tell: (event: NewEvent) => void): GameState {
+  #rest(turn: Turn, state: GameState): GameState {
     const { player, tick } = state;
-    if (player.doing) return state;
+    const later = putOff(turn, state, 'use');
+    if (later) return later;
     const shrine = this.#level.shrines.find((one) => this.#isInReach(player, one));
     if (!shrine || !player.onGround) return state;
-    tell({ type: 'rested', shrine: shrine.id });
+    turn.tell({ type: 'rested', shrine: shrine.id });
     const rested = keep(state, this.#begin(tick, shrine.id));
-    return { ...rested, player: { ...rested.player, ...standAt(player), safe: shrine.stand } };
+    const stands = { ...rested.player, ...standAt(player), safe: shrine.stand };
+    const next = { ...rested, player: stands };
+    // A block that is back in its place may be right here.
+    return { ...next, objects: makeRoom(this.#level, next) };
   }
 
   /** Near enough, and with nothing in between. */

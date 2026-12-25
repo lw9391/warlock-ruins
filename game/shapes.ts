@@ -76,9 +76,11 @@ export const howFar = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y 
 /** Metres over the ground. */
 export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Whether a point lies in an area, or at most `margin` metres outside it. */
-export const inArea = ({ x, z }: Point, { minX, maxX, minZ, maxZ }: Area, margin = 0): boolean =>
-  x >= minX - margin && x <= maxX + margin && z >= minZ - margin && z <= maxZ + margin;
+export const inArea = (point: Point, area: Area): boolean => outside(point, area) === 0;
+
+/** How far a point lies outside of an area, in metres. */
+export const outside = ({ x, z }: Point, { minX, maxX, minZ, maxZ }: Area): number =>
+  Math.hypot(Math.max(0, minX - x, x - maxX), Math.max(0, minZ - z, z - maxZ));
 
 /** How far along a lane a point lies, in metres, or null when it lies beside it. */
 export function alongLane(lane: Lane, point: Point): number | null {
@@ -89,12 +91,13 @@ export function alongLane(lane: Lane, point: Point): number | null {
   return along < 0 || along > lane.length || aside > lane.width / 2 ? null : along;
 }
 
-/** Whether two boxes share any space. Touching is not sharing. */
+/** Whether two boxes share any space. Touching is not sharing, and neither is a rounding error. */
 export function overlaps(a: Box, b: Box): boolean {
+  const none = 1e-9;
   return (
-    Math.abs(a.x - b.x) < (a.width + b.width) / 2 &&
-    Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 &&
-    a.y < b.y + b.height &&
-    b.y < a.y + a.height
+    Math.abs(a.x - b.x) < (a.width + b.width) / 2 - none &&
+    Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 - none &&
+    a.y < b.y + b.height - none &&
+    b.y < a.y + a.height - none
   );
 }

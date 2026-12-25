@@ -1,5 +1,5 @@
 import type { LevelTrap } from './level.ts';
-import type { Reaction } from './reactions.ts';
+import type { TrapReaction } from './reactions.ts';
 import type { TrapKind, TrapPhase, TrapState } from './state.ts';
 
 interface TrapRow {
@@ -7,7 +7,7 @@ interface TrapRow {
   readonly damageToMonsters: number;
   /** Ticks. `ready` lasts until something steps on the plate. */
   readonly lasts: Readonly<Partial<Record<TrapPhase, number>>>;
-  readonly reactions: readonly Reaction[];
+  readonly reactions: readonly TrapReaction[];
 }
 
 /** DESIGN, section 7. */

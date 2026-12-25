@@ -14,9 +14,16 @@ type Things = Pick<GameState, 'monsters'>;
 
 /** Everything that a spell does goes through here, and all of it is written in the rows. */
 export function touch(turn: Turn, state: GameState, on: Who, touch: Touch): GameState {
+  const { monster, trap, object } = find(turn.level, state, on);
   let next = state;
-  for (const row of reactions(turn.level, state, on)) {
-    if (row.on === touch.element) next = react(turn, next, on, row, touch);
+  for (const row of monster ? MONSTERS[monster.kind].reactions : []) {
+    if (row.on === touch.element) next = touchMonster(turn, next, on, row, touch);
+  }
+  for (const row of trap ? TRAPS[trap.kind].reactions : []) {
+    if (row.on === touch.element) next = touchTrap(turn, next, on, row, touch);
+  }
+  for (const row of object ? OBJECTS[object.kind].reactions : []) {
+    if (row.on === touch.element) next = touchObject(turn, next, on, row, touch);
   }
   return next;
 }
@@ -29,22 +36,20 @@ export const reactsTo = (turn: Turn, state: Things, on: Who, element: Element): 
 export function affectedBy(level: Level, state: Things, on: Who | null): readonly Element[] {
   if (on === null) return [];
   const elements = new Set(reactions(level, state, on).map((row) => row.on));
-  if (level.objects.some(({ id }) => id === on)) elements.delete('reveal');
+  if (find(level, state, on).object) elements.delete('reveal');
   return [...elements];
 }
 
 /** Nothing hidden and nothing dead is ever named by a ray, so nobody can ask for those here. */
-function reactions(level: Level, { monsters }: Things, on: Who): readonly Reaction[] {
-  const monster = monsters.find(({ id }) => id === on);
+function reactions(level: Level, state: Things, on: Who): readonly Reaction[] {
+  const { monster, trap, object } = find(level, state, on);
   if (monster) return MONSTERS[monster.kind].reactions;
-  const trap = level.traps.find(({ id }) => id === on);
   if (trap) return TRAPS[trap.kind].reactions;
-  const object = level.objects.find(({ id }) => id === on);
   return object ? OBJECTS[object.kind].reactions : [];
 }
 
-function react(turn: Turn, state: GameState, on: Who, row: Reaction, touch: Touch): GameState {
-  if (state.monsters.some(({ id }) => id === on)) return touchMonster(turn, state, on, row, touch);
-  if (state.traps.some(({ id }) => id === on)) return touchTrap(turn, state, on, row, touch);
-  return touchObject(turn, state, on, row, touch);
-}
+const find = ({ objects, traps }: Level, { monsters }: Things, on: Who) => ({
+  monster: monsters.find(({ id }) => id === on),
+  trap: traps.find(({ id }) => id === on),
+  object: objects.find(({ id }) => id === on),
+});
