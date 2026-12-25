@@ -1,4 +1,12 @@
-import type { BufferGeometry, Camera, Mesh, Scene, Texture, Vector3 } from 'three';
+import {
+  DoubleSide,
+  type BufferGeometry,
+  type Camera,
+  type Mesh,
+  type Scene,
+  type Texture,
+  type Vector3,
+} from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GameEvent } from '../../game/events.ts';
 import type { Level, LevelObject } from '../../game/level.ts';
@@ -78,6 +86,8 @@ export class RoomScene {
     };
 
     const plain = stone();
+    // With only the far sides, as usual, light gets in where two walls meet.
+    plain.shadowSide = DoubleSide;
     const still = [
       ...level.solids.map((solid) => solidGeometry(solid, PALETTE.limestone)),
       ...level.shrines.flatMap((shrine) => [

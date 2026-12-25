@@ -67,6 +67,9 @@ const BY_BLOCK = { x: -7.6, y: 0, z: -12, yaw: 0.05 };
 const BY_STEP = { x: -2.2, y: 0, z: -13, yaw: -0.05 };
 const BY_BRAZIER = { x: 3.9, y: 0, z: -7.8, yaw: 0 };
 const BY_SHRINE = { x: -2.3, y: 0, z: 7.2, yaw: Math.PI - 0.5 };
+/** With so little room behind that the camera comes close. */
+const BY_WALL = { x: 4, y: 0, z: 11.2, yaw: 0 };
+const NEAR_WALL = { x: 4.6, y: 0, z: 7.2, yaw: Math.PI + 0.13 };
 const BY_PILLAR = { x: -4.3, y: 0, z: 2, yaw: -0.15 };
 
 const action =
@@ -319,6 +322,22 @@ export const MOMENTS: readonly Moment[] = [
         events: [hurt('ember', 10), { type: 'monster-phase', who: 'jaguar', phase: 'dead' }],
         ticks: 24,
         state: (tick) => jaguar('dead', tick, { health: 0 }),
+      },
+    ],
+  },
+  {
+    name: 'monster-crumbles',
+    at: FIGHT,
+    given: facing,
+    then: [{ ticks: 90, state: (tick) => jaguar('dead', tick, { health: 0 }) }],
+  },
+  {
+    name: 'back-to-wall',
+    at: BY_WALL,
+    then: [
+      {
+        ticks: 20,
+        state: (tick) => jaguar('windup', tick, { ...NEAR_WALL, lane: { ...LANE, ...NEAR_WALL } }),
       },
     ],
   },

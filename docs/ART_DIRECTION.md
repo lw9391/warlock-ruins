@@ -95,9 +95,9 @@ In order of value:
 ### Hits and danger
 
 - **Danger on the ground:** a red shape of the exact area, filling from the middle; the hit lands when it is full. Each wind-up has its own sound from the same moment.
-- **Roll:** the warlock becomes a flat glowing outline with two afterimages for exactly the invulnerable time. Rolling through an attack makes a soft whoosh.
+- **Roll:** the warlock becomes a flat glowing outline with two afterimages for exactly the invulnerable time. Rolling through an attack makes a soft whoosh, with a few short lines at the feet: the attacker stays in sight.
 - **Player hit:** 5 ticks of hit-stop, white flash, dark edges of the screen for 0.3 s (not red, which is for what is about to hurt), short shake, then blinking while invulnerable.
-- **Monster hit:** 2 ticks of hit-stop, flash, sparks in the spell's colour, a small health bar for 3 s.
+- **Monster hit:** 2 ticks of hit-stop, flash, sparks in the spell's colour, a small health bar for 3 s. A killed one falls, lies for a moment and crumbles to dust.
 
 Shake and flashes follow the sliders in settings.
 

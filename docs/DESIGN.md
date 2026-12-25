@@ -79,7 +79,7 @@ Ice, revealed steps, false walls and cracked tiles all end or give way, so:
 - Everything a spell affects has that spell's shape carved on it, plus a material cue: soot and dry vines (Ember), floor grooves (Force), drips and still water (Frost), a closed eye (Sight).
 - The reticle takes the selected spell's shape when it is over something that spell affects.
 - The wrong spell gives a dull fizzle, never silence.
-- **Hidden things are the exception.** Until Sight reveals them they have no carving, no reticle change, no reaction and no fizzle. Hidden false walls are solid and hidden steps are not. Otherwise sweeping the reticle along a wall would find them.
+- **Hidden things are the exception.** Until Sight reveals them they have no carving, no reticle change, no reaction and no fizzle, but soot, as on any wall. Hidden false walls are solid and hidden steps are not. Otherwise sweeping the reticle along a wall would find them.
 
 ## 5. Secrets
 

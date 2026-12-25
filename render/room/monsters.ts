@@ -26,7 +26,7 @@ const BAR = 3;
 const BAR_FADE = 0.4;
 /** Seconds at the end of its death in which a body falls to dust, and how far it sinks, in metres. */
 const CRUMBLES = 0.28;
-const SINKS = 0.35;
+const SINKS = 0.55;
 const DUST = new Color(PALETTE.limestoneDark);
 /** Metres above the feet, for the bar. */
 const BAR_HEIGHT = 1.35;
