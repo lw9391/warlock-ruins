@@ -126,7 +126,7 @@ const windUp = (ticks: number): Scene => ({
 });
 const pounce = (tick: number) =>
   jaguar('strike', tick, {
-    ...along(FOE, forwards(FOE.yaw), (LANE.length * tick) / 27),
+    ...along(FOE, forwards(FOE.yaw), (LANE.length * tick) / (MONSTERS.jaguar.lasts.strike ?? 1)),
     lane: LANE,
     speed: 10,
   });
