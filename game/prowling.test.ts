@@ -122,7 +122,7 @@ describe('a jaguar notices the player', () => {
     expect(attackAfter(circles)).toBeGreaterThan(110);
     expect(attackAfter(circles, cast)).toBeLessThan(40);
     const looks = withMonster(game.start, { phase: 'notice', length: 36, yaw: Math.PI });
-    expect(attackAfter(looks, cast)).toBeLessThan(40);
+    expect(attackAfter(looks, cast)).toBeLessThan(32);
     const force = { ...cast, pressed: ['spell-2', 'cast'] as const };
     expect(attackAfter(circles, force)).toBeLessThan(40 + (JAGUAR.lasts.stagger ?? 0) + 20);
   });
@@ -227,6 +227,18 @@ describe('a jaguar moves like a cat', () => {
     expect(Math.min(...gaps)).toBeGreaterThan(120);
     expect(Math.max(...gaps)).toBeLessThan(420);
     expect(new Set(gaps).size).toBeGreaterThan(3);
+  });
+
+  it('turns back in a dead end instead of standing there', async () => {
+    const walls = [
+      ...[box([-1.5, -0.7], [0, 3], [-12, -4]), box([0.7, 1.5], [0, 3], [-12, -4])],
+      box([-1.5, 1.5], [0, 3], [-4, -3]),
+    ];
+    const game = await start({ monsters: [jaguar(0, -5)], solids: [FLOOR, ...walls] });
+    const from = withMonster(game.start, { phase: 'approach', yaw: Math.PI });
+    const { states } = play(game, withPlayer(from, { z: 2 }), still(240));
+    const north = Math.min(...states.map((one) => monsterOf(one).z));
+    expect(north).toBeLessThan(-5.1);
   });
 
   it('goes round the way that it looks already', async () => {

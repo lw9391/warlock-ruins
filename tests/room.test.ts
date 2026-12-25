@@ -433,15 +433,21 @@ describe('the fight in the grey room', () => {
     expect(safe).toEqual([]);
   });
 
-  it('a roll along the rim of the pool goes its whole way', () => {
+  it('a roll along the rim of the pool goes on, also when it points a little outwards', () => {
     for (const z of [-13.42, -13.58, -13.7]) {
-      const from = { ...start, player: { ...start.player, x: 9, z } };
-      const { state } = play(game, from, [
-        { ...press('roll'), aimYaw: -Math.PI / 2, moveForward: 1 },
-        ...still(40),
-      ]);
-      expect(state.player.x).toBeCloseTo(9 + 4.5, 0);
-      expect(state.player.onGround).toBe(true);
+      for (const [outwards, least] of [
+        [0, 4.4],
+        [0.4, 3.5],
+      ] as const) {
+        const from = { ...start, player: { ...start.player, x: 9, z } };
+        const roll = { ...press('roll'), aimYaw: outwards - Math.PI / 2, moveForward: 1 };
+        const { state, types } = play(game, from, [roll, ...still(40)]);
+        expect(state.player.x - 9, `${z}, ${outwards}`).toBeGreaterThan(least);
+        expect(state.player.onGround).toBe(true);
+        // Once its middle is over the edge, it goes no further out.
+        expect(state.player.z).toBeGreaterThan(Math.min(z, -13.5) - 0.07);
+        expect(types).not.toContain('fell');
+      }
     }
   });
 
