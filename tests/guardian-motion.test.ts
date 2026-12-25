@@ -60,7 +60,7 @@ const hand = (act: HandAct, more: Partial<HandState> = {}): HandState => ({
 const fight = (left: HandState, more: Partial<GuardianState> = {}): GuardianState => ({
   ...{ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 'approach', seconds: 1, length: 0 },
   hands: [left, HOVER],
-  look: TARGET,
+  looksAt: TARGET,
   ...more,
 });
 function show(guardian: Guardian, seconds: number, state: GuardianState): void {
@@ -152,9 +152,14 @@ describe('a dead head', () => {
       const { guardian } = newGuardian();
       const stones = new Stones(guardian);
       const look = { x: 7 * Math.sin(turned), y: 0, z: -7 * Math.cos(turned) };
-      for (let t = 0; t < 3; t += FRAME) show(guardian, FRAME, fight(HOVER, { look, seconds: t }));
+      for (let t = 0; t < 3; t += FRAME)
+        show(guardian, FRAME, fight(HOVER, { looksAt: look, seconds: t }));
       for (let t = FRAME; t <= 4; t += FRAME) {
-        show(guardian, FRAME, fight(HOVER, { phase: 'dead', length: 4, seconds: t, look }));
+        show(
+          guardian,
+          FRAME,
+          fight(HOVER, { phase: 'dead', length: 4, seconds: t, looksAt: look }),
+        );
         if (t > 3) expect(stones.depth(['head', 'jaw'], NECK), t.toFixed(2)).toBeLessThan(0.05);
       }
     },
@@ -349,7 +354,7 @@ describe('a volley', () => {
         guardian.root.position.set(2, 1, -3);
         const stones = new Stones(guardian);
         const seen = (state: HandState): GuardianState => ({
-          ...fight(HOVER, { ...place, look: aim }),
+          ...fight(HOVER, { ...place, looksAt: aim }),
           hands: side === 0 ? [state, HOVER] : [HOVER, state],
         });
         for (let t = 0; t < 2; t += FRAME) show(guardian, FRAME, seen({ ...HOVER, seconds: t }));
@@ -375,7 +380,9 @@ describe('a volley', () => {
   it('hangs beside the way to whom it aims at, and shows him its palm', () => {
     for (const target of targets) {
       const { guardian } = awake();
-      run(guardian, hand('volley', { length: 1, target }), undefined, { more: { look: target } });
+      run(guardian, hand('volley', { length: 1, target }), undefined, {
+        more: { looksAt: target },
+      });
       const palm = placeOf(guardian, 'palm_l');
       const off = Math.atan2(-palm.x, -palm.z) - Math.atan2(-target.x, -target.z);
       expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off)) - 0.68)).toBeLessThan(0.05);
@@ -441,7 +448,7 @@ describe('a hand that is stuck', () => {
         const stones = new Stones(guardian);
         const target = { x: 0, y: 0, z: -away };
         const only = (state: HandState): GuardianState => ({
-          ...fight(HOVER, { look: target }),
+          ...fight(HOVER, { looksAt: target }),
           hands: side === 0 ? [state, HOVER] : [HOVER, state],
         });
         const names = side === 0 ? LEFT : HANDS.slice(LEFT.length);
@@ -692,7 +699,7 @@ describe('the head', () => {
     };
     const look = { x: 5, y: 0, z: 4 };
     const angles: number[] = [];
-    run(guardian, HOVER, () => angles.push(ahead()), { from: 2, to: 8, more: { look } });
+    run(guardian, HOVER, () => angles.push(ahead()), { from: 2, to: 8, more: { looksAt: look } });
     const there = Math.atan2(5, -4);
     expect(angles[6]).toBeLessThan(0.15);
     expect(Math.abs((angles.at(-1) ?? 0) - there)).toBeLessThan(0.05);
@@ -837,7 +844,7 @@ describe('its hands on their way', () => {
       return { x: away * Math.sin(angle), y: 0, z: -away * Math.cos(angle) };
     };
     const see = (left: HandState, right: HandState): void => {
-      show(guardian, step, { ...fight(left), hands: [left, right], look: player() });
+      show(guardian, step, { ...fight(left), hands: [left, right], looksAt: player() });
       time += step;
       head = Math.max(head, stones.depth([...LEFT, ...RIGHT], HEAD));
       hands = Math.max(hands, stones.depth(LEFT, RIGHT));
@@ -894,7 +901,7 @@ describe('its hands on their way', () => {
       ] as const) {
         for (let t = FRAME; t <= length; t += 2 * FRAME) {
           time += 2 * FRAME;
-          const more = { look: player(time), exposed: act === 'thrown' };
+          const more = { looksAt: player(time), exposed: act === 'thrown' };
           show(guardian, 2 * FRAME, fight(hand(act, { length, seconds: t, target }), more));
           expect(stones.depth(LEFT, HEAD), `${act} at ${t.toFixed(2)}`).toBeLessThan(0.03);
         }
@@ -981,7 +988,7 @@ describe('its hands on their way', () => {
         for (let t = FRAME; t < length + 1e-6; t += FRAME) {
           const at = (state: HandState): HandState => ({ ...state, length, seconds: t });
           const hands = [left, right].map((state) => (state === HOVER ? HOVER : at(state)));
-          const state = fight(HOVER, { look: target });
+          const state = fight(HOVER, { looksAt: target });
           show(guardian, FRAME, { ...state, hands: hands as [HandState, HandState] });
           const hidden = Math.max(...stones.hidden(position, HANDS));
           expect(hidden, `at ${t.toFixed(2)} s`).toBeLessThan(0.15);
@@ -1008,7 +1015,7 @@ describe('its hands on their way', () => {
         const length = LENGTHS[act].windup;
         for (let t = FRAME; t <= length; t += FRAME) {
           const blow = hand(act, { length, seconds: t, target });
-          const state = fight(HOVER, { look: target });
+          const state = fight(HOVER, { looksAt: target });
           show(guardian, FRAME, { ...state, hands: side === 0 ? [blow, HOVER] : [HOVER, blow] });
           const all = (side === 0 ? LEFT : RIGHT).flatMap((name) => stones.outermost(name));
           const outside = all.filter((corner) => {
@@ -1068,7 +1075,7 @@ describe('its fire', () => {
     guardian.root.position.set(4, 1, 2);
     const state = fight(HOVER, { x: 4, y: 1, z: 2, yaw: 0.8 });
     const look = { x: 4 - 7 * Math.sin(0.8), y: 1, z: 2 - 7 * Math.cos(0.8) };
-    for (let t = 0; t < 3; t += FRAME) show(guardian, FRAME, { ...state, look });
+    for (let t = 0; t < 3; t += FRAME) show(guardian, FRAME, { ...state, looksAt: look });
     const at = guardian.glows[0]?.at ?? new Vector3();
     const way = new Vector3(look.x - 4, 0, look.z - 2).normalize();
     expect(new Vector3(at.x - 4, 0, at.z - 2).dot(way)).toBeGreaterThan(2.9);
@@ -1097,7 +1104,7 @@ describe('its fire', () => {
   });
 });
 
-it('tells the rules about its blows in a file that can move to game/ as it is', async () => {
+it('keeps what the rules have to agree with in a file that needs nothing else', async () => {
   const text = await readFile('render/characters/guardian/blows.ts', 'utf8');
   expect(text).not.toMatch(/^import|\bimport\(/m);
   expect(text).not.toMatch(/Math\.random|Date|performance/);

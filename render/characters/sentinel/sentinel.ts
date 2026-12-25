@@ -1,7 +1,6 @@
 import { Color, Group, Quaternion, SkinnedMesh, Vector3, type Object3D, type Texture } from 'three';
 import { left as fading, swing, type Spring } from '../../heroes/spring.ts';
 import { PALETTE } from '../../palette.ts';
-import { smooth } from '../beast/gait.ts';
 import { Collapse, deathClock } from './collapse.ts';
 import { Limb } from './limb.ts';
 import type { Light } from './material.ts';
@@ -20,6 +19,7 @@ import {
 import { Rig } from './rig.ts';
 import { Settling } from './settle.ts';
 import { Steps, type Foot, type Ground } from './steps.ts';
+import { smooth, wrapped } from '../curves.ts';
 
 const DANGER = new Color(PALETTE.danger);
 const PALE = new Color(PALETTE.force);
@@ -311,7 +311,7 @@ export class Sentinel {
       this.#enter(state, before, turned);
     }
     this.#late.surge.speed -= (state.speed - before.speed) * SURGES;
-    if (state.blocked && !before.blocked) this.#block();
+    if ((state.blocked ?? Infinity) < (before.blocked ?? Infinity)) this.#block();
     this.#before = state;
 
     const steps = Math.max(1, Math.ceil(passed / STEP - 1e-6));
@@ -708,9 +708,6 @@ const asleepIn = ({ phase, speed }: SentinelState): number =>
   phase === 'idle' && Math.abs(speed) < 0.05 ? 1 : 0;
 
 /** The same angle between -π and π. */
-function wrapped(angle: number): number {
-  return angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
-}
 
 function skinOf(body: Object3D): SkinnedMesh {
   let skin: SkinnedMesh | undefined;

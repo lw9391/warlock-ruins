@@ -1,8 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
-import { smooth } from '../beast/gait.ts';
 import { HEAP } from './heap.ts';
 import { depthOf, type Outlines } from './outline.ts';
 import { BONE_NAMES, type BoneName, type Rig } from './rig.ts';
+import { smooth } from '../curves.ts';
 
 /** Seconds from the last blow until the last stone lies still, and the most of its phase. */
 const DEATH_TIME = 1.36;

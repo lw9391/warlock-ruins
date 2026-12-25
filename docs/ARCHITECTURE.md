@@ -47,7 +47,7 @@ ui/       HUD, menus, journal, settings (Preact).
 app/      Entry point: loop, input, wiring the parts together.
 tools/    Node scripts: level checks, screenshots, asset processing. The bodies in the folders of tools/assets (heroes, beast, wraith, sentinel, guardian) are built by Python scripts for Blender, run by hand.
 public/   Static files; public/assets holds models and sounds, listed in public/assets/CREDITS.md.
-tests/    Tests that belong to no single folder: folder boundaries, and the built game in a browser (tests/browser).
+tests/    Tests that belong to no single folder: folder boundaries, and the built game in a browser (tests/browser), where `wraith.spec.ts` draws one body by itself.
 docs/
 ```
 

@@ -636,28 +636,37 @@ describe('its body', () => {
     expect(most).toBeLessThan(0.03);
   });
 
-  it('is jolted once when a spell hits the shield, however long it is told so, and calms down', () => {
-    const [long, short, calm] = [statue(), statue(), statue()];
+  it('is jolted once by each spell on the shield, also one that is drawn late, and calms down', () => {
+    const [long, late, twice, calm] = [statue(), statue(), statue(), statue()];
+    let second = 0;
     const away: number[] = [];
     const still: SentinelState = { phase: 'approach', seconds: 1, length: 1, speed: 0, yaw: 0 };
     for (let i = 0; i < 90; i++) {
-      show(long, FRAME, { ...still, blocked: i >= 30 && i < 40 });
-      show(short, FRAME, { ...still, blocked: i === 30 });
+      const since = (tick: number): object => (i >= tick ? { blocked: (i - tick) * FRAME } : {});
+      show(long, FRAME, { ...still, ...since(30) });
+      // The picture with the hit in it was never drawn.
+      show(late, FRAME, { ...still, ...(i === 30 ? { blocked: FRAME / 2 } : since(30)) });
+      show(twice, FRAME, { ...still, ...since(i >= 40 ? 40 : 30) });
       show(calm, FRAME, still);
+      if (i >= 40) {
+        const apart = placeOf(twice, 'shield').distanceTo(placeOf(long, 'shield'));
+        second = Math.max(second, apart);
+      }
       const shield = placeOf(long, 'shield');
-      expect(shield.distanceTo(placeOf(short, 'shield'))).toBe(0);
+      expect(shield.distanceTo(placeOf(late, 'shield'))).toBe(0);
       away.push(shield.distanceTo(placeOf(calm, 'shield')));
     }
     expect(Math.max(...away.slice(0, 30))).toBe(0);
     expect(Math.max(...away.slice(30, 45))).toBeGreaterThan(0.05);
     expect(Math.max(...away.slice(80))).toBeLessThan(0.02);
+    expect(second).toBeGreaterThan(0.05);
   });
 
   it('keeps its shield out of the ground when one that sleeps is hit', () => {
     const sentinel = statue();
     const asleep: SentinelState = { phase: 'idle', seconds: 1, length: 1, speed: 0, yaw: 0 };
     for (let i = 0; i < 60; i++) {
-      show(sentinel, FRAME, { ...asleep, blocked: i % 20 === 5 });
+      show(sentinel, FRAME, { ...asleep, blocked: ((i + 15) % 20) * FRAME });
       expect(heights(sentinel, 3)[0]).toBeGreaterThan(-0.015);
     }
   });

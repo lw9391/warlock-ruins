@@ -33,7 +33,8 @@ class FakeBody implements Character, MonsterFigure {
   readonly textures = [];
   readonly clipNames = [];
   readonly playing = 'idle';
-  whole = true;
+  /** Not said by most bodies: they can always be seen. */
+  whole?: boolean;
   /** Seconds that it was told of in all. */
   moved = 0;
 

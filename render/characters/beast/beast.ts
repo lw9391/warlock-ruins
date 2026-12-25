@@ -1,7 +1,7 @@
 import { Color, Group, Vector3, type Object3D, type Texture } from 'three';
 import { PALETTE } from '../../palette.ts';
 import { swing, type Spring } from '../../heroes/spring.ts';
-import { gaitAt, LEGS, smooth, type Gait, type PerLeg } from './gait.ts';
+import { gaitAt, LEGS, type Gait, type PerLeg } from './gait.ts';
 import { freePaw, type FreePaw } from './leap.ts';
 import { Leg, type PawTarget } from './leg.ts';
 import { Paws } from './paws.ts';
@@ -16,6 +16,7 @@ import {
 import { Rig, type Side } from './rig.ts';
 import { Tail } from './tail.ts';
 import { Trunk } from './trunk.ts';
+import { smooth, wrapped } from '../curves.ts';
 
 const DANGER = new Color(PALETTE.danger);
 /** Brighter than white, so that the glow of the picture catches it. */
@@ -283,6 +284,3 @@ export class Beast {
 }
 
 /** The same angle between -π and π. */
-function wrapped(angle: number): number {
-  return angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
-}

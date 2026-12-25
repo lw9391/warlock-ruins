@@ -1,6 +1,5 @@
-import { curve } from '../beast/posture.ts';
-import { smooth } from '../beast/gait.ts';
 import type { WraithPhase, WraithState } from './state.ts';
+import { curve, smooth } from '../curves.ts';
 
 /** How the wraith holds itself. Metres and radians against its rest, seen from the body. */
 export interface Posture {

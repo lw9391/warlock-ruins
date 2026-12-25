@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { mixed, read, smooth } from '../beast/gait.ts';
+import { mixed, read, smooth } from '../curves.ts';
 
 /** What the feet have to know about the body in this moment. */
 export interface Ground {

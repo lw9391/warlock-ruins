@@ -67,12 +67,12 @@ In order of value:
 | Who | Outline | Made from |
 |---|---|---|
 | Warlock | Tall pointed hood, short uneven cape, staff with a floating orb. Robe `#2B2F5A`, trim `#E8DCC0`, against warm stone | The mage of KayKit's Adventurers pack (CC0), recoloured, with a code-built hood and staff |
-| Jaguar Husk | Low, long, gaunt and dark, shoulder blades above the back, oversized bone-white mask; in the wind-up flat on the ground with the tail straight up | Our own skinned body, sculpted and moved by code (`render/characters/beast/`). The game still shows the older one of rigid parts |
+| Jaguar Husk | Low, long, gaunt and dark, shoulder blades above the back, oversized bone-white mask; in the wind-up flat on the ground with the tail straight up | Our own skinned body, sculpted and moved by code (`render/characters/beast/`). |
 | Obsidian Sentinel | 2.4 m slab, leaning ahead behind a block shield with stepped frets; a small bone-white mask low between spiked shoulders, one long arm that ends in a stone fist; pale cracked core on its back. In the wind-up the shield is swung aside and the fist held high | Our own skinned body of rigid stones, built and moved by code (`render/characters/sentinel/`). Not in the game yet |
 | Mask Wraith | Tall, calm, bone-white mask with a crown of splinters, floating over dark torn cloth that ends in points above the ground; in the wind-up it rises and spreads its long sleeves like a kite | Our own skinned body, made and moved by code (`render/characters/wraith/`). Not in the game yet |
 | Guardian | Giant stone head with a cracked bone-white mask and a crown of spikes above the stones of its neck; two floating hands of separate stones, 2.2 m long; two bowls of fire at its feet | Our own body, sculpted and moved by code (`render/characters/guardian/`). Not in the game yet |
 
-- Each character is one merged mesh, with moving parts driven by bones, so it costs one draw call and one more for its shadow.
+- Each character is one merged mesh, with moving parts driven by bones, so it costs one draw call and one more for its shadow. The wraith takes a third while it is not seen.
 - The orb and the robe's hem glow in the selected spell's colour, so the player can see the choice without looking at the HUD.
 - Pack characters lose their own textures and use the world's material and palette, with a light rim and slightly larger heads and hands.
 - Only assets with a clear free licence, listed with source and licence in `public/assets/CREDITS.md`.
@@ -112,7 +112,7 @@ One inscription-like typeface with an open licence for titles, a plain sans-seri
 | | Limit |
 |---|---|
 | Kit piece / prop / plant cluster | 300 / 500 / 100 triangles |
-| Warlock / monster / guardian | 5,000 / 8,000 / 12,000 triangles. The builders of our own monsters make lighter ones on demand, if the measurements of task 0.8 ask for it |
+| Warlock / monster / guardian | 5,000 / 8,000 / 12,000 triangles. These numbers are for now: task 0.8 decides. The builders of our own monsters make lighter ones on demand |
 | In view, from every review camera | 350,000 triangles, 150 draw calls, shadows included |
 | Texture memory: textures and the shadow map | 128 MB |
 | First download | 15 MB compressed |

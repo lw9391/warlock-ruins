@@ -148,7 +148,7 @@ export class Play {
       seconds: passed,
       speed: this.#from + (speed - this.#from) * share,
       yaw: this.state.yaw + (passed <= turnFor + 1e-6 ? turn * seconds : 0),
-      blocked: passed >= blockedAt && passed < blockedAt + 0.05,
+      ...(passed >= blockedAt ? { blocked: passed - blockedAt } : {}),
     };
   }
 }

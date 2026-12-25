@@ -1,8 +1,8 @@
 import { Vector3 } from 'three';
-import { smooth } from './gait.ts';
 import type { PawTarget } from './leg.ts';
-import { curve, fallen, type BeastState } from './posture.ts';
+import { fallen, type BeastState } from './posture.ts';
 import type { Rig } from './rig.ts';
+import { curve, smooth } from '../curves.ts';
 
 /** Where a paw is when the ground does not hold it, and how much this counts, from 0 to 1. */
 export interface FreePaw extends PawTarget {

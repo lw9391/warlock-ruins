@@ -1,3 +1,5 @@
+import { read, smooth } from '../curves.ts';
+
 /** The legs, in the order of all lists: left and right in front, left and right behind. */
 export const LEGS = ['front_l', 'front_r', 'hind_l', 'hind_r'] as const;
 export type LegName = (typeof LEGS)[number];
@@ -64,23 +66,6 @@ const DUTY = [
   [7, 0.22],
   [12, 0.15],
 ] as const;
-
-export const smooth = (low: number, high: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - low) / (high - low)));
-  return t * t * (3 - 2 * t);
-};
-
-export const mixed = (a: number, b: number, share: number): number => a + (b - a) * share;
-
-/** Reads a table of (x, y), rising in x, with straight lines between its rows. */
-export function read(table: readonly (readonly [number, number])[], x: number): number {
-  let [fromX, fromY] = table[0] ?? [0, 0];
-  for (const [toX, toY] of table) {
-    if (x <= toX) return toX === fromX ? toY : mixed(fromY, toY, (x - fromX) / (toX - fromX));
-    [fromX, fromY] = [toX, toY];
-  }
-  return fromY;
-}
 
 export function gaitAt(speed: number): Gait {
   const v = Math.max(0, speed);

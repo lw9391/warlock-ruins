@@ -1,6 +1,6 @@
 /**
  * What the picture of the Guardian needs to know, and nothing else. What concerns its hands and its
- * blows is in blows.ts, for the rules as well.
+ * blows is in blows.ts.
  */
 import type { Point } from '../../../game/shapes.ts';
 import type { ShownMonster } from '../../blend.ts';
@@ -16,7 +16,7 @@ export interface GuardianState extends ShownMonster {
   /** Its left hand, then its right one. Not read while it sleeps, wakes up or is dead. */
   readonly hands?: readonly [HandState, HandState];
   /** Whom it looks at, in the world. */
-  readonly look?: Point | null;
+  readonly looksAt?: Point | null;
   /** The mask is open and Ember burns the pale stone behind it. */
   readonly exposed?: boolean;
   /** Below half health. */

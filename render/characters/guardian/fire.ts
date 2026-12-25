@@ -2,11 +2,11 @@ import { Color, Euler, Quaternion, Vector3, type Object3D } from 'three';
 import type { Glow } from '../../atmosphere.ts';
 import { swing, type Spring } from '../../heroes/spring.ts';
 import { PALETTE } from '../../palette.ts';
-import { curve } from '../beast/posture.ts';
 import { shareOf } from './blows.ts';
 import { onAxes } from './pose.ts';
 import { FLAMES, type Rig } from './rig.ts';
 import type { GuardianState } from './state.ts';
+import { curve } from '../curves.ts';
 
 /** How it catches fire while the head wakes up: pairs of a share and how far it burns. */
 const WAKES = [0, 0, 0.3, 0, 0.34, 0.45, 0.42, 0.2, 0.5, 0.3, 0.56, 1.5, 0.7, 1.05, 1, 1];

@@ -124,7 +124,7 @@ export class Guardian {
     const step = passed / steps;
     const warning = hands.filter(warns);
     const head = { warns: warning.length > 0, blow: Math.max(0, ...warning.map(shareOf)) };
-    const look = state.look ? this.#seen(state.look, state, this.#look) : null;
+    const look = state.looksAt ? this.#seen(state.looksAt, state, this.#look) : null;
     for (let i = 1; i <= steps; i++) {
       const left = (steps - i) / steps;
       const then = { ...state, seconds: earlier(state, before, left) };

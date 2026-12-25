@@ -1,6 +1,5 @@
 import type { ShownMonster } from '../../blend.ts';
-import { smooth } from '../beast/gait.ts';
-import { curve } from '../beast/posture.ts';
+import { curve, smooth } from '../curves.ts';
 
 /** What the rules say about a sentinel at one moment. The last two are optional. */
 export interface SentinelState extends Pick<
@@ -9,8 +8,11 @@ export interface SentinelState extends Pick<
 > {
   /** The core can be hurt just now: it shines brighter. */
   readonly exposed?: boolean;
-  /** A spell has hit the shield. It counts once, in the first picture in which it is true. */
-  readonly blocked?: boolean;
+  /**
+   * Seconds since a spell last hit the shield. Whenever this gets smaller, the shield is jolted: a
+   * mark for one tick would be missed by pictures that are drawn less often.
+   */
+  readonly blocked?: number;
 }
 
 export type Phase = SentinelState['phase'];

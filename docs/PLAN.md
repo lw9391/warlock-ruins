@@ -111,7 +111,7 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | It feels floaty, which screenshots cannot show | The M1 gate: nothing is built until the owner likes the grey room |
 | It looks like grey boxes | The look test in M2, before the area is built; the checklist in ART_DIRECTION, section 4 |
 | Secrets are invisible or obvious | Three clues for each, scripts that prove they can be solved, playtests in 3.2 and 3.8 |
-| No fitting free characters | Decided in 0.6: the warlock comes from a pack, the other four are rigid parts |
+| No fitting free characters | Decided in 0.6: the warlock comes from a pack, the other four are our own bodies, built by code |
 | Too slow on ordinary laptops | Measured in 0.8, before any content exists |
 
 ## Decided by the owner (2026-12-24)
@@ -142,10 +142,13 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | 1.7 | Shaking, flashes and dark edges have no sliders yet, and sounds no captions (DESIGN, section 10) | 4.5, 5.1 |
 | 1.7 | Force should ripple the air (ART_DIRECTION, section 1). It has rings and dust instead, since bending the picture needs a pass of its own | 4.4 |
 | 1.7 | An event `spell-landed` does not say which way the surface faces, so sparks fly in all directions from a wall | 2.8 |
-| 4.2 | The bodies of the sentinel, the wraith and the guardian are ready ahead of their rules, and the game does not show them yet. What each needs from its rules is in the three rows below | 2.5, 3.5 |
-| 4.2 | Sentinel: its fist lands at the very end of `strike`, 3 m ahead. Force only turns it round, since a shove (`pushOn`) would slide its feet, and it turns by at most about 1.5 rad/s | 2.5 |
-| 4.2 | Wraith: `revealed` has to rise and fall over about 0.3 s when Spirit Sight begins and ends, and its bolt starts at `BOLT_FROM`. `whole` already hides rime, flash and health while it cannot be seen | 2.5 |
-| 4.2 | Guardian: what it needs to be told (`state.ts`) and where its blows land (`blows.ts`) are in `render/` for now. They move to `game/` with its rules, and its fire takes one of the four point lights | 3.5 |
-| 4.2 | The bar of health hangs 1.35 m above the ground (`render/room/monsters.ts`), which is right for the jaguar only. Every body has to say how tall it is | 2.5 |
+| 4.2 | The bodies of the sentinel, the wraith and the guardian are ready ahead of their rules, and the game does not show them yet. What they need from the rules is in the rows below | 2.5, 3.5 |
+| 4.2 | Sentinel: its fist lands at the very end of `strike`, 3 m ahead. It turns by at most about 1.5 rad/s by itself. Force swings it half a turn round in about 0.45 s, during `stagger`, but must not shove it (`pushOn`), or its feet slide. `exposed` says that its core can be hurt, and `blocked` counts the seconds since a spell hit its shield | 2.5 |
+| 4.2 | Wraith: `revealed` has to rise and fall over about 0.3 s when Spirit Sight begins and ends, and its bolt starts at `BOLT_FROM`. `whole` already hides rime, flash and health while it cannot be seen, but not the dust and the rings of `Effects` at its feet, which would give it away | 2.5 |
+| 4.2 | Guardian: `state.ts` says what it needs to be told, `blows.ts` where its blows land. `game/` may not load `render/`, nor the other way round but for types: the rules get their own copy of such numbers, and a test compares the two, as for `TICK_SECONDS`. The same goes for the wraith's `BOLT_FROM`. Its fire (`glows`) has to be handed through `Monsters`, `RoomScene` and `Play` to `Lighting.update`, and takes one of the four point lights | 3.5 |
+| 4.2 | `blendMonster` copies a fixed list of fields. `revealed`, `exposed`, `blocked`, `hands`, `looksAt`, `hurt` and `worn` have to be added there. All are optional, so nothing warns of one that is missing: without `revealed`, a wraith can always be seen | 2.5, 3.5 |
+| 4.2 | What `render/room/monsters.ts` and `Effects` do around a monster is measured for the jaguar: the bar of health 1.35 m above the ground, how far a dead one sinks and how large its dust is, and dust at the start of `strike`, while the sentinel's fist lands at its end and the wraith floats. Every body has to say how large it is and when it hits the ground | 2.5 |
 | 4.2 | A point light that changes hands jumps to its new place at full strength within one picture: seen when the fire of the dead guardian goes out, and it can happen after any spell. Fade it (`Lighting.update`) | 2.8 |
+| 4.2 | `Lighting.configure` puts its own `customDepthMaterial` on all that casts a shadow, also on the wraith, which has one so that nobody sees the shadow of an unseen one. Only the speed test calls it today | 2.5 |
+| 4.2 | The tests of the four monsters read their files with four copies of nearly the same code (`tests/real-*.ts`, `tools/assets/sentinel/file.ts`), the tools that draw their strips are alike too, and the unit tests now take twice as long (about 85 s instead of 40). Share and shorten them before the next monster | 2.5 |
 | 4.2 | The warning of an unseen wraith and the flares of the guardian were counted by our own measure of flashes only, for one monster at a time. Check fights with a real tool for photosensitivity | 5.3 |

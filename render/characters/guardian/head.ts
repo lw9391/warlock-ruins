@@ -1,11 +1,11 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { swing, type Spring } from '../../heroes/spring.ts';
-import { curve } from '../beast/posture.ts';
 import { heave, nearest, within } from './pose.ts';
 import { CRACKS, CREST, NECK, PLATES, type Joint, type Rig } from './rig.ts';
 import { Ruin } from './ruin.ts';
 import { shareOf } from './blows.ts';
 import type { GuardianState } from './state.ts';
+import { curve } from '../curves.ts';
 
 /**
  * The head is this much larger than the one that its movement was first made for, and so is every way

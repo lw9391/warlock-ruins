@@ -20,6 +20,7 @@ import {
 } from './posture.ts';
 import { HOVER, Rig, SIDES, type Held } from './rig.ts';
 import type { WraithPhase, WraithState } from './state.ts';
+import { wrapped } from '../curves.ts';
 
 const [X, Y, Z] = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)];
 const DANGER = new Color(PALETTE.danger);
@@ -446,6 +447,3 @@ function frameAt(pivot: Vector3): Frame {
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** The same angle between -π and π. */
-function wrapped(angle: number): number {
-  return angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
-}

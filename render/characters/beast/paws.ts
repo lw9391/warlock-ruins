@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
-import { smooth, type Gait } from './gait.ts';
+import type { Gait } from './gait.ts';
 import type { PawTarget } from './leg.ts';
+import { smooth } from '../curves.ts';
 
 /** What the paws have to know about the body in this moment. */
 export interface Ground {

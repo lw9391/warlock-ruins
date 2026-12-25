@@ -248,7 +248,7 @@ export class Play {
       seconds: this.time - this.#started,
       length: part.phase === undefined ? 0 : part.length,
       hands: this.#hands,
-      look: { ...this.player },
+      looksAt: { ...this.player },
       exposed: part.exposed ?? false,
       worn: part.worn ?? false,
       hurt: this.time - this.#hurtAt,

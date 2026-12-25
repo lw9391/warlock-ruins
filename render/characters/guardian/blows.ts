@@ -1,7 +1,8 @@
 /**
  * What the rules of the Guardian and its picture have to agree about: what a hand can do, what a blow
- * covers on the floor, and where a shot starts. This file imports nothing, so that it can move to
- * game/ as it is when the rules are written (task 3.5).
+ * covers on the floor, and where a shot starts. `game/` may not load it and `render/` may load only
+ * types from there. So the rules of task 3.5 get numbers of their own, and a test compares the two,
+ * as for `TICK_SECONDS`. This file imports nothing, so that such a test is easy.
  *
  * The rules own when a blow happens and whom it hits. What they have to keep to:
  *
