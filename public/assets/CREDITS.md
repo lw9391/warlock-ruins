@@ -12,5 +12,6 @@ Every file in this folder, where it comes from and its licence.
 | `characters/jaguar.glb` | Our own: sculpted, painted and given its skeleton by code, without any model, picture or clip of others | Our own | Made by `tools/assets/beast/build.py` |
 | `characters/wraith.glb` | Our own: sewn, carved, painted and given its bones by code, without any model, picture or clip of others | Our own | Made by `tools/assets/wraith/build.py` |
 | `characters/sentinel.glb` | Our own: built of stones, painted and given its skeleton by code, without any model, picture or clip of others | Our own | Made by `tools/assets/sentinel/build.py` |
+| `characters/guardian.glb` | Our own: head, mask and hands sculpted, painted and given their skeleton by code, without any model, picture or clip of others | Our own | Made by `tools/assets/guardian/build.py` |
 
 Everything else that is seen so far is built by code.

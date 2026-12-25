@@ -23,7 +23,8 @@
     "sounds": "node tools/sounds.ts",
     "strips:beast": "node tools/beast-strips.ts",
     "strips:wraith": "node tools/wraith-strips.ts",
-    "strips:sentinel": "node tools/sentinel-strips.ts"
+    "strips:sentinel": "node tools/sentinel-strips.ts",
+    "strips:guardian": "node tools/guardian-strips.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
