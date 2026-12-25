@@ -24,10 +24,14 @@ const FLASH = 0.11;
 /** Seconds that its health is shown after a hit (ART_DIRECTION, section 6). */
 const BAR = 3;
 const BAR_FADE = 0.4;
-/** Seconds at the end of its death in which a body falls to dust, and how far it sinks, in metres. */
-const CRUMBLES = 0.28;
+/** Seconds before the end of its death from which dust hides a body, and in which it sinks into it. */
+const CRUMBLES = { dust: 0.45, sinks: 0.25 };
+/** Metres that it sinks, and its length on the ground. */
 const SINKS = 0.55;
-const DUST = new Color(PALETTE.limestoneDark);
+const LENGTH = 1.3;
+/** Of a body of basalt and a mask of bone. */
+const DUST = new Color(PALETTE.basalt).lerp(new Color(PALETTE.limestone), 0.45);
+const CHIPS = new Color(PALETTE.bone);
 /** Metres above the feet, for the bar. */
 const BAR_HEIGHT = 1.35;
 
@@ -45,6 +49,7 @@ class Monster {
   readonly #flash = new Color();
   readonly #particles: Particles;
   readonly #dust = new Rate();
+  readonly #chips = new Rate();
   #flashFor = 0;
   #barFor = 0;
 
@@ -105,26 +110,45 @@ class Monster {
   }
 
   /** It lies for a moment, and then nothing of it is left. */
-  #fallToDust({ x, y, z, seconds, length }: ShownMonster, world: number): void {
+  #fallToDust({ x, y, z, yaw, seconds, length }: ShownMonster, world: number): void {
     // Of the dead nobody needs to know the health.
     this.#barFor = Math.min(this.#barFor, BAR_FADE);
     const left = length - seconds;
-    if (left > CRUMBLES) return;
-    this.figure.root.position.y -= SINKS * (1 - left / CRUMBLES);
-    this.#particles.emit({
-      at: { x, y: y + 0.2, z },
-      count: this.#dust.take(world, 90),
-      sign: 'smoke',
-      colour: DUST,
-      light: 0.8,
-      solid: 0.6,
-      size: 0.45,
-      life: 0.7,
-      spread: 0.6,
-      room: 0.55,
-      grows: 2,
-      weight: -0.3,
-    });
+    if (left > CRUMBLES.dust) return;
+    this.figure.root.position.y -= SINKS * Math.max(0, 1 - left / CRUMBLES.sinks);
+    // From the front, the middle and the back, or it would be one ball.
+    for (const part of [-0.5, 0, 0.5]) {
+      const at = {
+        x: x + Math.sin(yaw) * part * LENGTH,
+        y: y + 0.25,
+        z: z + Math.cos(yaw) * part * LENGTH,
+      };
+      this.#particles.emit({
+        at,
+        count: this.#dust.take(world / 3, 200),
+        sign: 'smoke',
+        colour: DUST,
+        solid: 1,
+        size: 0.6,
+        life: 0.8,
+        spread: 0.7,
+        room: 0.3,
+        grows: 1.9,
+        weight: -0.4,
+      });
+      this.#particles.emit({
+        at,
+        count: this.#chips.take(world / 3, 70),
+        sign: 'triangle',
+        colour: CHIPS,
+        solid: 1,
+        size: 0.09,
+        life: 0.6,
+        spread: 1.6,
+        room: 0.3,
+        weight: 5,
+      });
+    }
   }
 
   /** Forgets everything, for monsters that are new again. */

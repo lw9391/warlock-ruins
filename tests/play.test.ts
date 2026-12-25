@@ -204,11 +204,13 @@ describe('what spells change', () => {
     const room = stage();
     const sheet = room.find('sheet');
     const [frozen, events] = [{ frozenTicks: 400, solid: true }, [touched('pool', 'freeze')]];
+    const thawing = { frozenTicks: 200, solid: true };
     room.show({});
     room.show({ objects: { pool: frozen } }, { events });
     expect(sheet.scale.x).toBeLessThan(0.5);
-    room.show({ objects: { pool: frozen } }, { ticks: 60 });
+    room.show({ objects: { pool: thawing } }, { ticks: 60 });
     expect(sheet.scale.x).toBe(1);
+    // A second Frost: it lasts longer again, but it is there already.
     room.show({ objects: { pool: frozen } }, { events });
     expect(sheet.scale.x).toBe(1);
     room.show({ objects: { pool: { solid: false } } });
@@ -268,14 +270,18 @@ describe('a dead monster', () => {
     const room = stage();
     const { root } = room.jaguar;
     const dead = (tick: number): Change => ({ jaguar: { phase: 'dead', tick, length: 96 } });
-    room.show(dead(76));
+    room.show(dead(68));
     expect(isSeen(root)).toBe(true);
     expect(root.position.y).toBe(0);
     const before = room.effects.particles.alive;
-    for (let tick = 77; tick < 96; tick++) room.show(dead(tick));
+    // The dust is there before the body goes.
+    for (let tick = 69; tick < 80; tick++) room.show(dead(tick));
+    expect(room.effects.particles.alive).toBeGreaterThan(before + 10);
+    expect(root.position.y).toBe(0);
+    for (let tick = 80; tick < 96; tick++) room.show(dead(tick));
     expect(isSeen(root)).toBe(true);
     expect(root.position.y).toBeLessThan(-0.2);
-    expect(room.effects.particles.alive).toBeGreaterThan(before + 10);
+    expect(room.effects.particles.alive).toBeGreaterThan(before + 60);
     room.show(dead(96));
     expect(isSeen(root)).toBe(false);
   });

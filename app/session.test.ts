@@ -135,6 +135,25 @@ describe('when the game runs', () => {
     }
   });
 
+  it('gives back a mouse that arrives after the focus was lost', async () => {
+    let answer: (held: boolean) => void = () => undefined;
+    const capture = {
+      held: false,
+      take: () => new Promise<boolean>((resolve) => (answer = resolve)),
+      release: () => {
+        capture.held = false;
+      },
+    };
+    const session = new Session(capture, () => undefined);
+    const playing = session.play();
+    session.lost();
+    capture.held = true;
+    answer(true);
+    await playing;
+    expect(session.mode).toBe('paused');
+    expect(capture.held).toBe(false);
+  });
+
   it('says so when the browser keeps the mouse', async () => {
     const { session } = openPage(Array.from({ length: 99 }, () => 'refuse' as const));
     await session.play();
