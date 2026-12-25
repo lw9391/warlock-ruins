@@ -78,11 +78,20 @@ test('the picture lies between two ticks', async ({ page }) => {
   });
 });
 
-test('pressing Space shows the roll', async ({ page }) => {
-  await openGame(page, '?test');
-  await page.keyboard.press('Space');
-  await page.waitForFunction(() => window.warlockTest?.drawn().movement === 'roll');
-});
+for (const [how, key, movement] of [
+  ['backwards when standing', null, 'roll-back'],
+  ['forwards when walking', 'KeyW', 'roll'],
+] as const) {
+  test(`pressing Space shows a roll ${how}`, async ({ page }) => {
+    await openGame(page, '?test');
+    if (key) {
+      await page.keyboard.down(key);
+      await waitTicks(page, 20);
+    }
+    await page.keyboard.press('Space');
+    await page.waitForFunction((name) => window.warlockTest?.drawn().movement === name, movement);
+  });
+}
 
 test('the picture follows the size of the window, also while the game is held', async ({
   page,

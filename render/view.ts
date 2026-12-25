@@ -15,7 +15,7 @@ import type { GameState, Player } from '../game/state.ts';
 import { Lighting, type ZoneName } from './atmosphere.ts';
 import { blendCamera, blendPlayer, isJump, TICK_SECONDS, type Moment } from './blend.ts';
 import { CameraRig } from './camera-rig.ts';
-import type { Character } from './characters/character.ts';
+import type { Act, Character } from './characters/character.ts';
 import { Warlock } from './characters/warlock.ts';
 import { Effects } from './effects/effects.ts';
 import { GLOW_OF, LIGHT_OF } from './effects/signs.ts';
@@ -74,6 +74,13 @@ const FIELD_OF_VIEW = 60;
  * In the room the rules say where the camera is.
  */
 const STRESS_CAMERA = { height: 1.5, behind: 4.5, right: 0.6 };
+/** The stress scene has no `PlayerFigure`, but the bodies are compared there while they act. */
+const STRESS_ACTS: Partial<Record<GameEvent['type'], Act>> = {
+  'spell-cast': 'cast',
+  'sight-pulse': 'sight',
+  rolled: 'roll',
+  'heal-started': 'heal',
+};
 
 export interface ViewOptions {
   readonly canvas: HTMLCanvasElement;
@@ -248,7 +255,16 @@ export class View {
 
   /** `state` is that after the tick of these events. */
   handle(events: readonly GameEvent[], state: GameState): void {
-    if (!this.#play || events.length === 0) return;
+    if (events.length === 0) return;
+    if (!this.#play) {
+      for (const event of events) {
+        const act = STRESS_ACTS[event.type];
+        const still = event.type === 'rolled' && event.backwards;
+        if (act) this.warlock.act(act, still ? 0 : Math.max(1, state.player.speed));
+        if (event.type === 'returned') this.warlock.startAfresh();
+      }
+      return;
+    }
     const { room, effects, figure } = this.#play;
     figure.handle(events, state);
     effects.handle(events, state);

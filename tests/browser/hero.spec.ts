@@ -6,7 +6,8 @@ test('without ?hero= nothing of the bodies being compared is downloaded', async 
   page.on('request', (request) => files.push(new URL(request.url()).pathname));
   await openGame(page, '?test');
   expect(files.filter((file) => /heroes|load-/.test(file))).toEqual([]);
-  expect(files.filter((file) => file.endsWith('.glb'))).toHaveLength(1);
+  const models = files.filter((file) => file.endsWith('.glb')).map((file) => file.split('/').pop());
+  expect(models.sort()).toEqual(['jaguar.glb', 'warlock.glb']);
 });
 
 for (const hero of ['own', 'makehuman', 'quaternius']) {
