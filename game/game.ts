@@ -1,6 +1,6 @@
 import { goOn, isLast, press } from './acting.ts';
 import { follow, look } from './camera.ts';
-import { fly, grow, reveal } from './casting.ts';
+import { fly, grow, isInReach, reveal } from './casting.ts';
 import type { GameEvent, NewEvent } from './events.ts';
 import { breakOffDrink, loseHealth } from './hurt.ts';
 import type { Intent } from './intent.ts';
@@ -152,7 +152,11 @@ export class Game {
     return {
       ...state,
       camera,
-      aim: { ...aim, affectedBy: affectedBy(this.#level, state, aim.on) },
+      aim: {
+        ...aim,
+        affectedBy: affectedBy(this.#level, state, aim.on),
+        inReach: isInReach(this.#physics, state, camera, aim),
+      },
     };
   }
 

@@ -113,10 +113,12 @@ export interface Aim extends Point {
   /** Its `id`, or null for plain stone, thin air and everything hidden. */
   readonly on: string | null;
   /**
-   * What it reacts to, even if there is nothing left to do, for the shape of the reticle and the carvings. Empty for plain stone and
-   * for everything hidden, which must not be told apart.
+   * What it reacts to, even if there is nothing left to do, for the shape of the reticle and the
+   * carvings. Empty for plain stone and for everything hidden, which must not be told apart.
    */
   readonly affectedBy: readonly Element[];
+  /** Whether the chosen spell, cast now, would touch what is there. */
+  readonly inReach: boolean;
 }
 
 export interface Projectile extends Point {

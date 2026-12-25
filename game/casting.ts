@@ -1,4 +1,4 @@
-import { look } from './camera.ts';
+import { look, type Seen } from './camera.ts';
 import type { Who } from './events.ts';
 import type { Intent } from './intent.ts';
 import { MONSTERS } from './monsters.ts';
@@ -13,9 +13,10 @@ import {
   yawTo,
   type Point,
 } from './shapes.ts';
-import { SPELLS, type Spell } from './spells.ts';
-import type { GameState, MonsterState, Projectile, Pulse } from './state.ts';
+import { SPELLS, type Cone, type Spell } from './spells.ts';
+import type { Camera, GameState, MonsterState, Player, Projectile, Pulse } from './state.ts';
 import { waitFor } from './player.ts';
+import type { Physics } from './physics.ts';
 import { reactsTo, touch } from './touching.ts';
 import {
   BEND,
@@ -29,6 +30,8 @@ import {
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
 
+/** Two rays that end so near to each other, in metres, have found the same spot of a wall. */
+const SAME_PLACE = 0.05;
 const NOWHERE: Point = { x: 0, y: 0, z: 0 };
 
 /**
@@ -46,7 +49,7 @@ export function cast(turn: Turn, state: GameState, { aimYaw, aimPitch }: Intent)
   }
   const { aim, camera } = look(turn.physics, player, aimYaw, aimPitch, state.camera.feetY);
   const { on, ...to } = aim;
-  const from: Point = { x: player.x, y: player.y + CAST_HEIGHT, z: player.z };
+  const from = handOf(player);
   turn.tell({ type: 'spell-cast', spell, from, to, cone });
   let next: GameState = {
     ...state,
@@ -58,9 +61,7 @@ export function cast(turn: Turn, state: GameState, { aimYaw, aimPitch }: Intent)
     },
   };
   if (flight) {
-    const ahead = forwards(camera.yaw, camera.pitch);
-    const straight = directionTo(from, to);
-    const direction = angleBetween(straight, ahead) > MOST_ASIDE ? ahead : straight;
+    const direction = wayOf(from, to, camera);
     const isMonster = state.monsters.some(({ id }) => id === on);
     const bolt: Projectile = {
       ...from,
@@ -75,23 +76,60 @@ export function cast(turn: Turn, state: GameState, { aimYaw, aimPitch }: Intent)
   }
   if (!cone) return next;
 
-  const caught = state.monsters.filter((monster) => {
-    const { radius } = MONSTERS[monster.kind];
-    const apart = distance(from, monster);
-    const aside = Math.abs(turnTo(aimYaw, yawTo(from, monster)));
-    return (
-      monster.phase !== 'dead' &&
-      apart - radius <= cone.reach &&
-      aside <= cone.angle / 2 + Math.atan2(radius, apart) &&
-      turn.physics.isClear(from, middleOf(monster))
-    );
-  });
+  const caught = state.monsters.filter((one) => isInCone(turn.physics, from, aimYaw, cone, one));
   for (const monster of caught) {
     next = land(turn, next, spell, middleOf(monster), monster.id, yawTo(from, monster));
   }
-  const isCaught = state.monsters.some(({ id }) => id === on);
-  if (isCaught || howFar(from, to) > cone.reach) return next;
+  const isMonster = state.monsters.some(({ id }) => id === on);
+  if (isMonster || !isInReach(turn.physics, state, camera, aim)) return next;
   return land(turn, next, spell, to, on, aimYaw);
+}
+
+const handOf = ({ x, y, z }: Player): Point => ({ x, y: y + CAST_HEIGHT, z });
+
+/** The way a bolt flies: to the reticle, unless that lies almost sideways. */
+function wayOf(from: Point, to: Point, { yaw, pitch }: Camera): Point {
+  const ahead = forwards(yaw, pitch);
+  const straight = directionTo(from, to);
+  return angleBetween(straight, ahead) > MOST_ASIDE ? ahead : straight;
+}
+
+function isInCone(
+  physics: Physics,
+  from: Point,
+  aimYaw: number,
+  { reach, angle }: Cone,
+  monster: MonsterState,
+): boolean {
+  const { radius } = MONSTERS[monster.kind];
+  const apart = distance(from, monster);
+  const aside = Math.abs(turnTo(aimYaw, yawTo(from, monster)));
+  return (
+    monster.phase !== 'dead' &&
+    apart - radius <= reach &&
+    aside <= angle / 2 + Math.atan2(radius, apart) &&
+    physics.isClear(from, middleOf(monster))
+  );
+}
+
+/** Whether the chosen spell, cast now, touches what is under the reticle. */
+export function isInReach(
+  physics: Physics,
+  { player, monsters }: Pick<GameState, 'player' | 'monsters'>,
+  camera: Camera,
+  { on, ...to }: Seen,
+): boolean {
+  const { flight, cone } = SPELLS[player.spell];
+  const from = handOf(player);
+  if (cone) {
+    const monster = monsters.find(({ id }) => id === on);
+    if (monster) return isInCone(physics, from, camera.yaw, cone, monster);
+    return howFar(from, to) <= cone.reach;
+  }
+  if (!flight) return false;
+  const hit = physics.castRay(from, wayOf(from, to, camera), flight.reach);
+  // Stone has no name, so there the place has to be the right one.
+  return hit !== null && hit.id === on && (on !== null || howFar(hit, to) < SAME_PLACE);
 }
 
 /** Everything that flies goes on for a tick. */

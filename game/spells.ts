@@ -2,6 +2,11 @@ import type { Element } from './reactions.ts';
 
 export type Spell = 'ember' | 'force' | 'frost';
 
+export interface Cone {
+  readonly reach: number;
+  readonly angle: number;
+}
+
 interface SpellRow {
   readonly element: Element;
   readonly damage: number;
@@ -13,7 +18,7 @@ interface SpellRow {
   /** Metres per second, and metres until it goes out. Null for a spell that does not fly. */
   readonly flight: { readonly speed: number; readonly reach: number } | null;
   /** What it covers at once, or null for a spell that flies. */
-  readonly cone: { readonly reach: number; readonly angle: number } | null;
+  readonly cone: Cone | null;
 }
 
 /** DESIGN, section 4. Angles are of the whole cone, in radians. */

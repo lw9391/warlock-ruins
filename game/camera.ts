@@ -3,6 +3,9 @@ import { along, forwards, type Point } from './shapes.ts';
 import type { Aim, Camera } from './state.ts';
 import { AIM_REACH, CAMERA } from './tuning.ts';
 
+/** What a ray finds, before anybody asks what it means for a spell. */
+export type Seen = Omit<Aim, 'affectedBy' | 'inReach'>;
+
 const UP: Point = { x: 0, y: 1, z: 0 };
 const DOWN: Point = { x: 0, y: -1, z: 0 };
 
@@ -27,7 +30,7 @@ export function look(
   yaw: number,
   aimPitch: number,
   feetY = feet.y,
-): { readonly camera: Camera; readonly aim: Omit<Aim, 'affectedBy'> } {
+): { readonly camera: Camera; readonly aim: Seen } {
   const pitch = Math.min(CAMERA.highestPitch, Math.max(CAMERA.lowestPitch, aimPitch));
   const above = { ...feet, y: feet.y + CAMERA.pivotHeight };
   const lag = feetY - feet.y;
