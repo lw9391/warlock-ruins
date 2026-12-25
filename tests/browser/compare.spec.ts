@@ -181,7 +181,8 @@ test('without a GPU timer the table says what frame times cannot show', async ({
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const errors = collectErrors(page);
   await page.goto('./?test&perf=compare&zone=pyramid');
-  await expect(page.locator('.progress')).toContainText('Without');
+  // Loading the page comes first, which is slow while another test keeps the processor busy.
+  await expect(page.locator('.progress')).toContainText('Without', { timeout: LONG });
   // Another window comes to the front, such as the one for screenshots.
   await page.evaluate(() => {
     document.hasFocus = () => false;
