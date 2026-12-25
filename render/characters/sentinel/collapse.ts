@@ -28,6 +28,9 @@ const LETS: Readonly<Record<BoneName, number>> = {
   ...{ tasset_r: 0.54, thigh_r: 0.6, shin_r: 0.62, foot_r: 0.64 },
 };
 
+/** Seconds on the clock of its death at which the first stone lets go. */
+export const BREAKS = Math.min(...Object.values(LETS)) + KNEELS;
+
 interface Falling {
   readonly name: BoneName;
   readonly lets: number;

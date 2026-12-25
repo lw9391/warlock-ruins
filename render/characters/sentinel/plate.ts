@@ -34,14 +34,18 @@ export function missingFold(rig: Rig, hand: Vector3, facing: Vector3): number {
   const beside = Math.sqrt(Math.max(0, way.lengthSq() - ahead * ahead)) / FOLDS.beside;
   const missing = FOLDS.ahead * Math.exp(-beside * beside) - ahead;
   // Without a corner where it begins, and only as far as the shoulder is really in the way.
-  return Math.exp(-beside * beside) * SOFT * Math.log1p(Math.exp(missing / SOFT));
+  return Math.exp(-beside * beside) * eased(missing, 0.03);
 }
-const SOFT = 0.03;
 
-/** Metres by which the plate has to go ahead, so that no arm or shoulder comes out of its front. */
+/** Never less than 0 or `missing`, and without a corner where that begins, in `metres`. */
+export const eased = (missing: number, metres: number): number =>
+  missing > metres * 30 ? missing : metres * Math.log1p(Math.exp(missing / metres));
+
+/** Metres by which the plate has to go ahead, so that no arm or shoulder comes out of its front; less
+ * than 0 if there is room left. */
 export function missingAhead(rig: Rig, outlines: Outlines): number {
   const shield = rig.joint('shield');
-  let most = 0;
+  let most = -Infinity;
   for (const name of BEHIND) {
     most = Math.max(most, aheadOf(shield, rig.joint(name), outlines[name]));
   }
@@ -66,7 +70,7 @@ function aheadOf(shield: Joint, { place, turn }: Joint, corners: readonly Vector
   const across = dx + aw * tx + ay * tz - az * ty;
   const up = dy + aw * ty + az * tx - ax * tz;
   const ahead = dz + aw * tz + ax * ty - ay * tx;
-  let most = 0;
+  let most = -Infinity;
   for (const corner of corners) {
     const side =
       across +

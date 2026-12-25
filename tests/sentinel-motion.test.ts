@@ -1,6 +1,7 @@
-import { Color, Vector3 } from 'three';
+import { Color, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { describe, expect, it } from 'vitest';
+import { BREAKS, deathClock } from '../render/characters/sentinel/collapse.ts';
 import { sentinelFrom } from '../render/characters/sentinel/load.ts';
 import type { Light } from '../render/characters/sentinel/material.ts';
 import type { SentinelState } from '../render/characters/sentinel/posture.ts';
@@ -257,7 +258,7 @@ describe('no jumps', () => {
    * needs only two or three of them, and one that slams, or stones that hit the ground, still fewer.
    */
   const JERK = { 30: 26, 60: 18, 144: 16 } as const;
-  const SLAMS = { 30: 38, 60: 28, 144: 18 } as const;
+  const SLAMS = { 30: 38, 60: 28, 144: 17 } as const;
 
   const phases: readonly Part[] = [
     { phase: 'idle', length: 0.7 },
@@ -289,7 +290,71 @@ describe('no jumps', () => {
     }),
   );
 
-  it.each([FIGHT, everyChange, ...deaths])(
+  /** The moments in which it is hit most: stuck, with its fist up, and swung round. */
+  const killed = (
+    [
+      ...[0.05, 0.3, 0.45, 0.6].map((cut) => [WINDUP, STRIKE, { ...RECOVER, cut }]),
+      ...[0.3, 0.8].map((cut) => [{ ...WINDUP, cut }]),
+      ...[0.3, 0.6].flatMap((cut) =>
+        [7, -7].map((turn) => [{ ...STAGGER, turn, turnFor: 0.4, cut }]),
+      ),
+    ] satisfies Part[][]
+  ).map((parts) => {
+    const last = parts.at(-1);
+    return scene(
+      `death ${last?.cut ?? 0} s into ${last?.phase ?? ''}, turned by ${last?.turn ?? 0}`,
+      ...[going(0, 0, 0.8), ...parts, { phase: 'dead', length: 1.6 } as const],
+    );
+  });
+
+  it.each(killed)('its arms do not whirl in a $name', (story) => {
+    const sentinel = statue();
+    const names = ['upperarm_l', 'forearm_l', 'upperarm_r', 'forearm_r'];
+    const turnOf = (name: string): Quaternion =>
+      sentinel.root.getObjectByName(name)?.getWorldQuaternion(new Quaternion()) ?? new Quaternion();
+    let last = names.map(turnOf);
+    play(sentinel, story, 60, ({ phase, seconds, length }) => {
+      const now = names.map(turnOf);
+      if (phase === 'dead' && deathClock(seconds, length) < BREAKS) {
+        now.forEach((turned, i) => {
+          const angle = turned.angleTo(last[i] ?? turned);
+          expect(angle, `${names[i] ?? ''} at ${seconds.toFixed(2)}`).toBeLessThan(0.42);
+        });
+      }
+      last = now;
+    });
+  });
+
+  it.each([0.05, 0.3, 0.45])('dies out of its bow without standing up, %s s stuck', (cut) => {
+    const sentinel = statue();
+    let [bowed, highest] = [0, 0];
+    const parts: Part[] = [WINDUP, STRIKE, { ...RECOVER, cut }, { phase: 'dead', length: 1.6 }];
+    play(sentinel, scene('', going(0, 0, 0.8), ...parts), 60, ({ phase }) => {
+      const { y } = placeOf(sentinel, 'head');
+      if (phase === 'recover') bowed = y;
+      if (phase === 'dead') highest = Math.max(highest, y);
+    });
+    expect(bowed).toBeGreaterThan(0.9);
+    expect(highest - bowed).toBeLessThan(0.1);
+  });
+
+  it.each([1.5, 1, 0.5])('the shield floats ahead evenly at %s m/s', (speed) => {
+    const sentinel = statue();
+    let [before, pace, most]: (number | undefined)[] = [undefined, undefined, 0];
+    play(sentinel, scene('', going(speed, 0, 8)), 60, (_, __, time) => {
+      const { z } = placeOf(sentinel, 'shield');
+      const now = before === undefined ? undefined : (z - before) * 60;
+      // Metres per second that it gains from one picture to the next.
+      if (now !== undefined && pace !== undefined && time > 3) {
+        most = Math.max(most ?? 0, Math.abs(now - pace));
+      }
+      [before, pace] = [z, now];
+    });
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThan(0.25);
+  });
+
+  it.each([FIGHT, everyChange, ...deaths, ...killed])(
     '$name',
     (story) => {
       for (const rate of RATES) {
@@ -301,7 +366,9 @@ describe('no jumps', () => {
         play(sentinel, story, rate, (state, before, time) => {
           sinceSlam = state.phase === 'strike' ? 0 : sinceSlam + 1 / rate;
           // The ground stops a slam also just after its end.
-          const falls = state.phase === 'dead' || sinceSlam <= Math.max(1 / rate, 0.05) + 1e-6;
+          const breaks =
+            state.phase === 'dead' && deathClock(state.seconds, state.length) >= BREAKS;
+          const falls = breaks || sinceSlam <= Math.max(1 / rate, 0.05) + 1e-6;
           BONE_NAMES.forEach((name, i) => {
             const place = placeOf(sentinel, name);
             const speed = place

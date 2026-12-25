@@ -157,6 +157,8 @@ describe('its stones', () => {
   const CUTS = 0.1;
   /** Shins brush past each other when it is flung round with one leg already in the air. */
   const BRUSH = 0.05;
+  /** It has no neck: the head sits in a hollow of the chest, and goes deeper when it bows. */
+  const SITS = 0.09;
   const APART: readonly (readonly [BoneName, BoneName])[] = [
     ['fist', 'shin_r'],
     ['fist', 'thigh_r'],
@@ -168,6 +170,7 @@ describe('its stones', () => {
     ['shield', 'head'],
     ['shield', 'shin_l'],
     ['shield', 'foot_l'],
+    ['head', 'chest'],
   ];
 
   it.each(FIGHTS)('do not cut through each other in %s', (_, parts) => {
@@ -176,7 +179,10 @@ describe('its stones', () => {
     play(parts, 20, (sentinel, at) => {
       for (const [one, other] of APART.flatMap(([a, b]) => [[a, b] as const, [b, a] as const])) {
         const way = between(sentinel, one, other);
-        const allowed = one.startsWith('shin') && at.startsWith('stagger') ? BRUSH : 0;
+        const sits =
+          one === 'head' || other === 'head' ? one === 'chest' || other === 'chest' : false;
+        const brushes = one.startsWith('shin') && at.startsWith('stagger');
+        const allowed = sits ? SITS : brushes ? BRUSH : 0;
         for (const { corners } of of(one)) {
           for (const corner of corners) {
             point.copy(corner).applyMatrix4(way);

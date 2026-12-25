@@ -1,4 +1,5 @@
 import type { ShownMonster } from '../../blend.ts';
+import { smooth } from '../beast/gait.ts';
 import { curve } from '../beast/posture.ts';
 
 /** What the rules say about a sentinel at one moment. The last two are optional. */
@@ -82,7 +83,7 @@ export const PACE: Readonly<Record<Phase, number>> = {
   strike: 24,
   recover: 16,
   stagger: 14,
-  dead: 18,
+  dead: 10,
 };
 
 type Curves = Partial<Record<Trait, readonly number[]>>;
@@ -228,6 +229,42 @@ const DEATH: Curves = {
   core: [0, 0.6, 0.06, 3.4, 0.2, 2.2, 0.36, 2.8, 0.58, 2.2, 0.9, 0],
   crack: [0, 0.26, 0.08, 0.5, 0.42, 1.12],
 };
+
+/**
+ * Killed in the middle of something, it does not take up another posture first. What it was doing
+ * comes to nothing while it goes to its knees, until `by`. Bowed deep, as when its fist is stuck, it
+ * goes down as it is, and this share of each trait is left when the stones let go; 1 for the others.
+ */
+const LEAVES = {
+  from: 0,
+  by: 0.42,
+  bowed: [0.3, 0.8],
+  keeps: { down: 0, ahead: 0.5, lean: 0.95, twist: 0.6, sy: 0, gz: 0.6, core: 0, crack: 0 },
+} as const satisfies {
+  readonly keeps: Partial<Posture>;
+  readonly [key: string]: unknown;
+};
+
+/** What is left of the posture `held` in which it was killed, seconds later on the clock of its
+ * death. Goes over a posture that `holdTo` has written. */
+export function dieFrom(posture: Posture, held: Readonly<Posture>, death: number): void {
+  const [some, all] = LEAVES.bowed;
+  const bowed = smooth(some, all, held.lean);
+  const gone = smooth(LEAVES.from, LEAVES.by, death);
+  const keeps: Partial<Posture> = LEAVES.keeps;
+  for (const name of Object.keys(posture) as Trait[]) {
+    const own = DEATH[name];
+    const begins = own ? curve(own, 0) : GUARD[name];
+    // A body that hangs down already has nothing to throw back.
+    const thrown = (posture[name] - begins) * (LIGHTS.has(name) ? 0 : bowed * RECOILS.less);
+    const recoils = thrown * (1 - smooth(RECOILS.from, RECOILS.until, death));
+    const left = 1 - gone * (1 - bowed * (keeps[name] ?? 1));
+    posture[name] += (held[name] - begins) * left - recoils;
+  }
+}
+const LIGHTS: ReadonlySet<Trait> = new Set(['core', 'crack'] as const);
+/** The share of the recoil that a bowed body leaves out, and when it is over. */
+const RECOILS = { less: 1, from: 0.15, until: 0.35 };
 
 /** The light of a core that can be hurt, and how it beats. */
 const EXPOSED = { core: 1.9, beat: 0.45, pace: 7, crack: 0.42 };

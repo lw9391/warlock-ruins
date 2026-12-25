@@ -40,5 +40,8 @@ a point. `node tools/assets/sentinel/heap.ts` drops them one after the other wit
 game and writes `render/characters/sentinel/heap.ts`. Run it again when the stones have changed;
 `tests/sentinel-stones.test.ts` fails when one of them no longer lies on something.
 
+**For its rules**: let it turn by at most about 1.5 radians a second, or its feet grind on the ground,
+and never shove it: Force only turns it round.
+
 **Movement** is in `render/characters/sentinel/`. `npm run strips:sentinel` saves strips of all
 movements, `npm run strips:sentinel -- film` a film of a fight; both go to `shots/`.

@@ -6,8 +6,9 @@ import { Collapse, deathClock } from './collapse.ts';
 import { Limb } from './limb.ts';
 import type { Light } from './material.ts';
 import { depthOf, outlinesOf, type Outlines } from './outline.ts';
-import { missingAhead, missingFold } from './plate.ts';
+import { eased, missingAhead, missingFold } from './plate.ts';
 import {
+  dieFrom,
   GUARD,
   holdTo,
   PACE,
@@ -45,7 +46,8 @@ const FOLLOW = {
   turning: 0.08,
   walks: 0.07,
   beat: 0.035,
-  covers: 0.025,
+  shield: 0.06,
+  covers: 0.035,
 };
 
 /** What walking does to the body. Metres and radians at full walking speed. */
@@ -70,6 +72,8 @@ const WALK = {
   clears: 0.16,
   /** The shield swings ahead of the body and comes back to it. */
   shield: 0.035,
+  /** It is held further ahead, so that the swinging shoulder has room behind it. */
+  guards: 0.15,
 };
 /** Everything heavy that comes after the hips, in radians per second. */
 const LATE = {
@@ -187,6 +191,8 @@ export class Sentinel {
   readonly #wanted: Posture = { ...GUARD };
   readonly #shown: Posture = { ...GUARD };
   readonly #speeds: Posture = { ...GUARD };
+  /** How it was held when it was killed. */
+  readonly #held: Posture = { ...GUARD };
   /** What is still left of the posture before this phase. */
   readonly #rest: Readonly<Record<Trait, Spring>>;
   readonly #late: Readonly<Record<Late, Spring>>;
@@ -395,6 +401,11 @@ export class Sentinel {
       exposed: this.#exposed,
     });
     const first = this.#age <= seconds;
+    if (state.phase === 'dead') {
+      if (first) Object.assign(this.#held, GUARD);
+      else if (this.#entered) Object.assign(this.#held, shown);
+      dieFrom(wanted, this.#held, death);
+    }
     const { phase, length } = state;
     const t = length > 0 ? state.seconds / length : 1;
     const pace = Math.max(PACE[phase], length > 0 && phase !== 'recover' ? 5 / length : 0);
@@ -457,7 +468,9 @@ export class Sentinel {
     now.rises += (WALK.rises * Math.sin(beat / 2) * walks - now.rises) * follow;
     now.lurch += (WALK.lurch * Math.sin(beat - 0.38) * walks - now.lurch) * follow;
     now.heaves += (WALK.heaves * Math.sin(beat + 0.35) * walks - now.heaves) * follow;
-    now.shield += (WALK.shield * Math.sin(beat - 1.26) * walks - now.shield) * follow;
+    now.shield +=
+      (WALK.shield * Math.sin(beat - 1.02) * walks - now.shield) *
+      (1 - fading(seconds, FOLLOW.shield));
     for (const name in LATE) {
       const { pace, damping } = LATE[name as Late];
       let target = 0;
@@ -583,19 +596,21 @@ export class Sentinel {
     place.set(
       posture.sx + sway.value * 0.6,
       posture.sy + shield.value,
-      posture.sz + push.value + this.#beat.shield,
+      posture.sz + push.value + this.#beat.shield + WALK.guards * walks,
     );
     place.sub(slide.copy(this.#shieldMiddle).applyQuaternion(turn));
     lying.copy(turn);
     grip.set(0, 0, 1).applyQuaternion(lying);
     // Whatever the arm or the leaning body does, the plate stays ahead of it.
-    let needs = missingFold(rig, place, grip);
-    for (let again = 0; again < COVERS_TRIES; again++) {
-      this.#holdShield(needs);
+    const folds = missingFold(rig, place, grip);
+    let more = 0;
+    for (let again = 0; again < COVERS.tries; again++) {
+      this.#holdShield(folds + more);
       const missing = missingAhead(rig, this.#outlines);
-      if (missing <= 0) break;
-      needs += missing;
+      more = Math.max(-COVERS.room, more + missing);
+      if (Math.abs(missing) < 0.002 || more === -COVERS.room) break;
     }
+    const needs = folds + eased(more, COVERS.eases);
     const first = this.#age <= seconds;
     this.#covers += (needs - this.#covers) * (first ? 1 : 1 - fading(seconds, FOLLOW.covers));
     this.#holdShield(this.#covers);
@@ -669,8 +684,9 @@ const HURRIES = 2.4;
 const SHIELD_MIDDLE = new Vector3(0.2, 0.945, 0.8);
 /** Metres above the ground below which the legs never pull the hips, and in which that begins. */
 const SQUATS = { least: 0.52, eases: 0.05 };
-/** How often it is tried how far ahead the plate has to be. */
-const COVERS_TRIES = 5;
+/** How often it is tried how far ahead the plate has to be, how much room is looked for behind it, and
+ * the metres before it is needed in which it begins to give way. */
+const COVERS = { tries: 5, room: 0.12, eases: 0.02 };
 const ON_CHEST = ['core', 'crest', 'slab_l', 'slab_r', 'ribs_l', 'ribs_r'] as const;
 const LEGS = [
   ['thigh_l', 'foot_l', 'tasset_l'],
