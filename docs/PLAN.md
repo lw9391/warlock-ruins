@@ -135,3 +135,4 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | T.6 | After a roll, and most of all after one backwards, the front of the skirt stands out flat like a table until 0.7 s. The skirt of `makehuman` has a slit at the back left that shows its dark inside | T.7, for the body that is chosen |
 | T.6 | There is no clip for a backward roll: the forward one is played backwards | 1.9 |
 | T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |
+| 1.6 | Jaguars keep apart while they circle, but one that pounces passes through another and may end inside of it for up to a second. With one in the grey room this does not happen; decide on it before a room has a group | The first room with a group |
