@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Game } from '../game/game.ts';
-import { IDLE, type Intent } from '../game/intent.ts';
+import { IDLE, type Action, type Intent } from '../game/intent.ts';
 import type { Area, Box, Point, Standing } from '../game/shapes.ts';
 import type { GameState } from '../game/state.ts';
+import { aimAt, play, press, still } from '../game/test-play.ts';
 import { AIM_REACH, CAMERA, STEP_HEIGHT, TICKS_PER_SECOND } from '../game/tuning.ts';
 import { GREY_ROOM } from '../levels/grey-room.ts';
 import { TICK_SECONDS } from '../render/blend.ts';
@@ -298,4 +299,78 @@ describe('the camera never shows the inside of a wall', () => {
 
 it('the picture counts ticks as long as the rules do', () => {
   expect(TICK_SECONDS).toBe(1 / TICKS_PER_SECOND);
+});
+
+describe('the grey room can be solved with the spells', () => {
+  /** Turns to something, casts, and waits until the spell has done its work. */
+  const castAt = (from: GameState, spell: Action, at: Point, wait = 60): GameState => {
+    const aim = aimAt(from, at);
+    const { state } = play(game, from, [{ ...press(spell, 'cast'), ...aim }, ...still(wait)]);
+    return state;
+  };
+  const objectOf = (state: GameState, id: string) => state.objects.find((one) => one.id === id);
+  const middleOf = ({ x, y, z, height }: Box): Point => ({ x, y: y + height / 2, z });
+  const to = (places: readonly (readonly [number, number])[], from: GameState): GameState =>
+    runTo(places, from).states.at(-1) ?? from;
+
+  it('Ember opens the corridor and lights the brazier behind it', () => {
+    const inside = to(
+      [
+        [-10, 9],
+        [-12.75, 7.2],
+        [-12.75, -2],
+      ],
+      start,
+    );
+    const burnt = castAt(inside, 'spell-1', middleOf(objectBox('vines')));
+    expect(objectOf(burnt, 'vines')?.burnt).toBe(true);
+    const out = to([[-12.75, -6.5]], burnt);
+    const lit = castAt(out, 'spell-1', middleOf(objectBox('brazier-corridor')));
+    expect(objectOf(lit, 'brazier-corridor')?.lit).toBe(true);
+  });
+
+  it('Frost makes a way across the pool, there and back', () => {
+    const bank = to([[11, -12.5]], start);
+    const { z } = objectBox('pool');
+    const frozen = castAt(bank, 'spell-3', { x: 11, y: -0.15, z: z + 1 });
+    const back = to(
+      [
+        [11, -18.5],
+        [11, -12.5],
+      ],
+      frozen,
+    );
+    expect(back.player.health).toBe(5);
+  });
+
+  it('Sight shows the step to the ledge', () => {
+    const before = to([[-1, -15]], start);
+    const { state } = play(game, before, [press('sight'), ...still(30)]);
+    expect(to([[-1, -18.5]], state).player.y).toBeCloseTo(0.7);
+  });
+
+  it('Force moves the block along its groove and back', () => {
+    let state = to(
+      [
+        [-5.2, -14],
+        [-5.2, -16],
+      ],
+      start,
+    );
+    for (const x of [-9, -10]) {
+      const now = objectOf(state, 'block')?.x ?? 0;
+      state = castAt(state, 'spell-2', { x: now, y: 0.6, z: -16 });
+      expect(objectOf(state, 'block')?.x).toBeCloseTo(x);
+    }
+    const west = to(
+      [
+        [-8, -14.4],
+        [-12, -14.4],
+        [-12, -16],
+      ],
+      state,
+    );
+    const back = castAt(west, 'spell-2', { x: -10, y: 0.6, z: -16 });
+    expect(objectOf(back, 'block')?.x).toBeCloseTo(-9);
+  });
 });

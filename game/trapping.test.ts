@@ -72,6 +72,14 @@ describe('the dart wall', () => {
     }
   });
 
+  it('does not feel who is still in the air above its plate', () => {
+    const above = withPlayer(at(0, -1.5), { y: 0.4, onGround: false });
+    const { states, events } = play(game, above, still(20));
+    const lands = states.findIndex(({ player }) => player.onGround);
+    expect(lands).toBeGreaterThan(5);
+    expect(events).toMatchObject([{ type: 'trap-phase', phase: 'warning', tick: lands }]);
+  });
+
   it('flies under whoever stands high enough', async () => {
     const step = await Game.create(
       testLevel({ solids: [FLOOR, { ...ahead(-3, 1.6, 2) }], traps: [DARTS] }),
@@ -96,6 +104,12 @@ describe('the dart wall', () => {
     );
     expect(state.monsters).toMatchObject([{ health: 20 }]);
     expect(play(game, step(-1.5, at(9, 0)), [{}]).events).toMatchObject([{ phase: 'warning' }]);
+    const dead = (from: GameState): GameState => ({
+      ...from,
+      monsters: from.monsters.map((one) => ({ ...one, phase: 'dead', tick: 60, length: 60 })),
+    });
+    expect(play(game, dead(step(-1.5, at(9, 0))), [{}]).events).toEqual([]);
+    expect(play(game, dead(step(-4, armed(9, 0))), [{}]).types).not.toContain('hit');
   });
 
   it('does nothing while it is frozen, not even what it was about to do', () => {

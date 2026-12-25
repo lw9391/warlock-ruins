@@ -11,6 +11,7 @@ import {
   HEAL_TICKS,
   HIT_INVULNERABLE_TICKS,
   RETURN_TICKS,
+  ROLL_TICKS,
   TICKS_PER_SECOND,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
@@ -117,6 +118,15 @@ describe('drinking', () => {
 describe('falling', () => {
   const edge = async () =>
     Game.create(testLevel({ solids: [{ ...ahead(3, 1, 6), y: -1 }], fallBelow: -1 }));
+
+  it('ends a roll', async () => {
+    const pit = await edge();
+    const rolls = { kind: 'roll', tick: 8, length: ROLL_TICKS, yaw: 0, spell: null } as const;
+    const over = { z: -6, y: -0.95, onGround: false, fallSpeed: 5, doing: rolls };
+    const { states } = play(pit, withPlayer(pit.start, over), still(30));
+    const back = states.find(({ player }) => player.doing?.kind === 'return');
+    expect(back?.player.rollInvulnerable).toBe(false);
+  });
 
   it('is followed by half a second without control', async () => {
     const pit = await edge();

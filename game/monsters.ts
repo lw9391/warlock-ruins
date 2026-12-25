@@ -15,8 +15,16 @@ interface MonsterRow {
   readonly turning: number;
   /** How far away it notices the player, in metres. */
   readonly notices: number;
-  /** How far from the player it circles, and how long before it attacks, in ticks. */
-  readonly circle: { readonly radius: number; readonly least: number; readonly most: number };
+  /**
+   * How far from the player it circles, and how long before it attacks, in ticks. Beyond `chases`
+   * metres it runs after them instead.
+   */
+  readonly circle: {
+    readonly radius: number;
+    readonly chases: number;
+    readonly least: number;
+    readonly most: number;
+  };
   /** It attacks from at most this far away, and only when it nearly faces the player. */
   readonly attack: { readonly distance: number; readonly facing: number };
   readonly damage: number;
@@ -49,7 +57,7 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterRow>> = {
     braking: 24,
     turning: 4,
     notices: 10,
-    circle: { radius: 3.8, least: 50, most: 130 },
+    circle: { radius: 3.8, chases: 5.7, least: 50, most: 130 },
     attack: { distance: 4.2, facing: 0.15 },
     damage: 1,
     radius: 0.5,

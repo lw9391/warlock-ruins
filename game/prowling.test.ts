@@ -4,7 +4,16 @@ import { Game } from './game.ts';
 import type { Intent } from './intent.ts';
 import type { Level, MonsterSpawn } from './level.ts';
 import { MONSTERS } from './monsters.ts';
-import { alongLane, distance, forwards, inArea, turnTo, yawTo, type Lane } from './shapes.ts';
+import {
+  along,
+  alongLane,
+  distance,
+  forwards,
+  inArea,
+  turnTo,
+  yawTo,
+  type Lane,
+} from './shapes.ts';
 import type { GameState, MonsterPhase, MonsterState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
 import { hold, play, press, still, withPlayer } from './test-play.ts';
@@ -62,6 +71,17 @@ describe('a jaguar notices the player', () => {
     const game = await start({ monsters: [jaguar(0, -15, { yaw: 0, region: wide })] });
     const cast = { ...press('cast'), aimYaw: Math.atan2(0.6, 15), aimPitch: -0.06 };
     expect(phases(play(game, game.start, [cast, ...still(50)]).events)).toEqual(['notice']);
+  });
+
+  it('and does not lose interest at once when they step out of its region', async () => {
+    const region = { ...REGION, maxZ: 2 };
+    const game = await start({ monsters: [jaguar(3, -6, { region })] });
+    const hunts = play(game, game.start, still(60)).state;
+    expect(monsterOf(hunts).phase).toBe('approach');
+    const phaseAt = (z: number) =>
+      monsterOf(play(game, withPlayer(hunts, { z }), [{}]).state).phase;
+    expect(phaseAt(2.9)).toBe('approach');
+    expect(phaseAt(3.1)).toBe('idle');
   });
 
   it('and loses interest when they leave, or die, and goes home', async () => {
@@ -143,6 +163,51 @@ describe('a jaguar moves like a cat', () => {
     expect(Math.min(...gaps)).toBeGreaterThan(120);
     expect(Math.max(...gaps)).toBeLessThan(420);
     expect(new Set(gaps).size).toBeGreaterThan(3);
+  });
+
+  it('goes round the way that it looks already', async () => {
+    const game = await start({ monsters: [jaguar(0, -4)] });
+    const sideFrom = (yaw: number) => {
+      const wakes = { phase: 'notice', tick: 9, length: 9, yaw } as const;
+      return monsterOf(play(game, withMonster(game.start, wakes), [{}]).state).side;
+    };
+    expect(sideFrom(Math.PI - 1)).toBe(-sideFrom(Math.PI + 1));
+    const { states } = play(
+      game,
+      withMonster(game.start, { phase: 'notice', tick: 9, length: 9, yaw: Math.PI - 1 }),
+      still(40),
+    );
+    // So it never has to turn on the spot.
+    expect(turnTo(Math.PI, monsterOf(states.at(-1) ?? game.start).yaw)).toBeLessThan(-0.5);
+  });
+
+  it('turns round when its way is blocked', async () => {
+    const wall = box([1.5, 2.5], [0, 3], [-12, 12]);
+    for (const x of [0, 0.4]) {
+      const game = await start({ solids: [FLOOR, wall], monsters: [jaguar(x, -4)] });
+      const sides = [1, -1].map((side) => {
+        const from = withMonster(game.start, {
+          ...{ phase: 'approach', side: side === 1 ? 1 : -1, circleTicks: 900 },
+        });
+        return play(game, from, still(200)).states.map((state) => monsterOf(state).side);
+      });
+      expect(sides.some((all) => new Set(all).size === 2)).toBe(true);
+    }
+  });
+
+  it('is half as fast while it is slow, in turning, too', async () => {
+    const game = await start({ monsters: [jaguar(0, -9.5, { yaw: 0 })] });
+    const after = (change: Partial<MonsterState>) => {
+      const from = withMonster(game.start, { phase: 'approach', ...change });
+      return play(game, from, still(15)).states.map(monsterOf);
+    };
+    const slow = { slowTicks: 240, pace: 0.5 };
+    const turned = (all: readonly MonsterState[]) => Math.abs(turnTo(0, all[10]?.yaw ?? 0));
+    expect(turned(after(slow))).toBeCloseTo(turned(after({})) / 2);
+    const fastest = (all: readonly MonsterState[]) => Math.max(...all.map(({ speed }) => speed));
+    const runs = { yaw: Math.PI };
+    expect(fastest(after({ ...runs, ...slow }))).toBeCloseTo(JAGUAR.speed / 2);
+    expect(fastest(after(runs))).toBeGreaterThan(JAGUAR.speed * 0.8);
   });
 
   it('finds its way round a pillar', async () => {
@@ -240,6 +305,36 @@ describe('the pounce', () => {
     expect(alongLane(lane, monsterOf(end))).toBeCloseTo(lane.length - JAGUAR.radius);
   });
 
+  it('covers no ground that is not there', async () => {
+    // A pit behind the player.
+    const floor = box([-9, 9], [-1, 0], [-9, 0.1]);
+    const game = await start({ solids: [floor], monsters: [jaguar(0, -4)], fallBelow: -1 });
+    const { state } = play(game, withMonster(game.start, { phase: 'approach' }), [{}]);
+    const lane = laneOf(state);
+    expect(alongLane(lane, state.player)).not.toBeNull();
+    const end = along(lane, forwards(lane.yaw), lane.length - JAGUAR.radius);
+    expect(end.z).toBeLessThan(0.11);
+    expect(lane.length).toBeLessThan(JAGUAR.lane.length);
+  });
+
+  it('does not begin with something in the way', async () => {
+    const low = [FLOOR, box([-9, 9], [0, 0.9], [-2, -1.5])];
+    const game = await start({ solids: low, monsters: [jaguar(0, -4)] });
+    const from = withMonster(game.start, { phase: 'approach', yaw: Math.PI });
+    expect(phases(play(game, from, still(300)).events)).not.toContain('windup');
+  });
+
+  it('goes under whoever stands high enough', async () => {
+    const { game, state } = await windUp();
+    const last = play(game, state, still(29)).state;
+    const high = withPlayer(last, { y: JAGUAR.height + 1.2, onGround: false });
+    const { states, types } = play(game, high, still(18));
+    const passed = states.some(({ player, monsters: [one] }) => one && distance(one, player) < 0.7);
+    expect(states.map(({ player }) => player.y).every((y) => y >= JAGUAR.height)).toBe(true);
+    expect(passed).toBe(true);
+    expect(types).not.toContain('hit');
+  });
+
   it('hurts once, by 1', async () => {
     const { game, state } = await windUp();
     const { events, state: after } = play(game, state, still(70));
@@ -297,6 +392,13 @@ describe('several jaguars', () => {
         monsters.filter(({ phase }) => phase === 'windup' || phase === 'strike').length,
     );
     expect(Math.max(...attacking)).toBe(MOST_ATTACKERS);
+    // They keep out of each other's way, except when one pounces past another.
+    const isNear = (one: MonsterState, other: MonsterState): boolean =>
+      one.phase === 'approach' && other.phase === 'approach' && distance(one, other) < 0.9;
+    const crowded = states.filter(({ monsters }) =>
+      monsters.some((one, i) => monsters.slice(i + 1).some((other) => isNear(one, other))),
+    );
+    expect(crowded.length).toBeLessThan(states.length / 50);
     for (const { id } of places) {
       const attacks = events.filter(
         (event) => event.type === 'monster-phase' && event.who === id && event.phase === 'windup',
@@ -323,6 +425,14 @@ describe('the body of a jaguar', () => {
     const inside = withPlayer(game.start, { z: -3.9 });
     const { state: out } = play(game, inside, hold(60, { moveForward: -1 }));
     expect(out.player.z).toBeGreaterThan(-1);
+  });
+
+  it('pushes nobody into a pit', async () => {
+    const floor = { ...ahead(3, 1, 6), y: -1 };
+    const region = { minX: -1, maxX: 1, minZ: -2.9, maxZ: -2.8 };
+    const game = await start({ solids: [floor], monsters: [jaguar(0, -2.85, { region })] });
+    const between = withPlayer(game.start, { z: -3.05 });
+    expect(play(game, between, still(60)).types).not.toContain('fell');
   });
 });
 
