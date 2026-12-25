@@ -96,8 +96,9 @@ function draw(hero: Hero, scene: Scene, side: Vector3, onto: CanvasRenderingCont
     }
     if (scene.act && Math.abs(time - scene.act[1]) < STEP / 2) hero.play(scene.act[0]);
     const [speed, yaw] = [scene.speed(time + STEP), scene.yaw?.(time + STEP) ?? 0];
-    place.x -= Math.sin(yaw) * speed * STEP;
-    place.z -= Math.cos(yaw) * speed * STEP;
+    const step = speed * STEP * (scene.backwards ? -1 : 1);
+    place.x -= Math.sin(yaw) * step;
+    place.z -= Math.cos(yaw) * step;
     root.position.copy(place);
     root.rotation.y = yaw + Math.PI;
     hero.update(i === 0 ? 0 : STEP, speed);

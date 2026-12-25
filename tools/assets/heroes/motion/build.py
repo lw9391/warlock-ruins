@@ -6,7 +6,8 @@
 `--list` only shows the bones and clips of a file, and which names of its table it lacks.
 A new pack needs only a new table in sources.py. Its resting pose, size and proportions may differ:
 limbs and back are first turned to point as the pack's do at rest, and feet are flat where they are
-flat in its standing clip. What cannot be used stops the script and says why.
+flat in its standing clip. What cannot be used stops the script and says why. The roll backwards comes
+from no pack, but from roll_back.py.
 """
 
 import math
@@ -19,6 +20,7 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 from common import OUTPUT, activate, load_skeleton, new_scene
+from roll_back import RollBack
 from sources import FINGERS, SOURCES
 
 FPS = 60
@@ -642,6 +644,9 @@ def main(arguments):
             print(f"{name}: {(len(made[name][0]) - 1) / FPS:.2f} s, hips lowered by up to {work.dropped * 100:.0f} cm")
     if only_list:
         return
+    # Ours begins and ends in the pose in which `idle` begins.
+    turns, hips = made["idle"]
+    made["roll-back"] = RollBack(work.ours, (turns[0], hips[0])).clip()
     for action in list(bpy.data.actions):
         bpy.data.actions.remove(action)
     export(armature, [work.key(name, *made[name]) for name in sorted(made)])

@@ -128,7 +128,8 @@ export class Hero implements Character {
 
   update(seconds: number, speed: number): void {
     if (this.#frozen) return;
-    this.#carriage.update(seconds, speed);
+    // The speed of a roll backwards is no running: nobody leans, steps or is blown back by it.
+    this.#carriage.update(seconds, this.#acts.playing === 'roll-back' ? 0 : speed);
     this.#standing += seconds;
     this.#steps.advance(seconds, this.#carriage.speed);
     this.#show(seconds);

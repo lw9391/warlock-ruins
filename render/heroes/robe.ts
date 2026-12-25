@@ -1,6 +1,6 @@
 import { Quaternion, Vector3, type Object3D } from 'three';
 import { boneOf, placeIn } from './pose.ts';
-import { swing, type Spring } from './spring.ts';
+import { left, swing, type Spring } from './spring.ts';
 
 /** In order around the body, from the left front. */
 const PLACES = ['front_l', 'side_l', 'back_l', 'back_r', 'side_r', 'front_r'] as const;
@@ -21,6 +21,19 @@ const INWARDS = 0.14;
 const HIGHEST = 1.9;
 /** Fastest swing, in radians per second, that a leg can give to the cloth. */
 const KICK = 1.2;
+/**
+ * Where both thighs go one way, as in a crouch or a roll, the whole skirt goes with them. It keeps
+ * this many radians behind them, so that walking and running, whose legs go against each other,
+ * never tilt it. It swings as above.
+ */
+const BEHIND_LEGS = 0.9;
+const TILT = { pace: 24, damping: 0.8 } as const;
+/**
+ * A skirt that was tilted falls back as one heavy piece: its strips swing faster by this share for
+ * each radian, and are calm again after about so many seconds. Else its front stays up like a table.
+ */
+const FALL = 4;
+const CALM = 0.5;
 
 /**
  * Points along each leg that must stay inside: bone, next bone, share of the way, thickness. The
@@ -60,8 +73,10 @@ interface Strip {
   readonly outwards: Vector3;
   /** Turning around this lifts the strip outwards. */
   readonly axis: Vector3;
-  /** Metres from the middle of the body to where the strip hangs. */
-  readonly radius: number;
+  /** Where the strip hangs, seen from the hips. */
+  readonly top: Vector3;
+  /** The same as the skirt is lifted now: metres outwards and up. */
+  readonly hung: { out: number; up: number };
   readonly halves: readonly [Half, Half];
 }
 
@@ -81,6 +96,7 @@ interface Place {
 }
 
 const DOWN = new Vector3(0, -1, 0);
+const LEFT = new Vector3(1, 0, 0);
 /** Lifting is worked out from angles, which are not quite even over the cloth: repeated so often. */
 const ROUNDS = 5;
 
@@ -98,8 +114,11 @@ export class Robe {
   readonly #pelvisRest: Quaternion;
   readonly #strips: readonly Strip[];
   readonly #legs: readonly (readonly [Object3D, Object3D, number, number])[];
-  /** Height of the strips' upper ends above the start of the hip bone. */
-  readonly #top: number;
+  readonly #thighs: readonly (readonly [Object3D, Object3D])[];
+  /** Radians that the whole skirt is lifted forwards, with the legs. */
+  readonly #tilt: Spring = { value: 0, speed: 0 };
+  /** How far it was lifted a moment ago. */
+  #tilted = 0;
 
   /** `space` is the body in its resting pose. */
   constructor(space: Object3D) {
@@ -108,9 +127,11 @@ export class Robe {
     this.#pelvis = boneOf(space, 'pelvis');
     this.#pelvisRest = this.#turnIn(this.#pelvis);
     const hips = placeIn(space, this.#pelvis, new Vector3());
-    const strips = PLACES.map((place) => this.#strip(place, hips));
-    this.#strips = strips.map(({ strip }) => strip);
-    this.#top = strips[0]?.top ?? 0;
+    this.#strips = PLACES.map((place) => this.#strip(place, hips));
+    this.#thighs = ['l', 'r'].map((side) => [
+      boneOf(space, `thigh_${side}`),
+      boneOf(space, `calf_${side}`),
+    ]);
     this.#legs = ['l', 'r'].flatMap((side) =>
       LEG.map(
         ([from, to, share, thick]) =>
@@ -121,6 +142,7 @@ export class Robe {
 
   /** Lets the cloth hang still. */
   reset(): void {
+    this.#tilt.value = this.#tilt.speed = this.#tilted = 0;
     for (const { halves } of this.#strips) {
       for (const { spring, restAngle } of halves) {
         spring.value = restAngle;
@@ -136,6 +158,17 @@ export class Robe {
     // From here on everything is seen from the hips, as if they were upright.
     const hips = placeIn(this.#space, this.#pelvis, new Vector3());
     const upright = this.#turnIn(this.#pelvis).multiply(this.#pelvisRest.clone().invert()).invert();
+    swing(this.#tilt, this.#withLegs(upright), TILT.pace, TILT.damping, seconds);
+    this.#tilted = Math.max(Math.abs(this.#tilt.value), this.#tilted * left(seconds, CALM));
+    const pace = PACE * (1 + FALL * this.#tilted);
+    // And as if the skirt had not been lifted.
+    const lifted = this.#lifted().invert();
+    upright.premultiply(lifted);
+    for (const { top, outwards, hung } of this.#strips) {
+      const place = top.clone().applyQuaternion(lifted);
+      hung.out = place.dot(outwards);
+      hung.up = place.y;
+    }
     const down = DOWN.clone().applyQuaternion(upright);
     const seen = (bone: Object3D): Vector3 =>
       placeIn(this.#space, bone, new Vector3()).sub(hips).applyQuaternion(upright);
@@ -146,9 +179,9 @@ export class Robe {
       const hang = limit(down.dot(outwards) * HANG, MOST_HANG);
       const wind = WIND.map((share) => -outwards.z * Math.min(MOST_WIND, share * speed));
       const lift = upper.spring.value - upper.restAngle;
-      swing(upper.spring, upper.restAngle + hang + (wind[0] ?? 0), PACE, DAMPING, seconds);
+      swing(upper.spring, upper.restAngle + hang + (wind[0] ?? 0), pace, DAMPING, seconds);
       const target = lower.restAngle + hang + (wind[1] ?? 0) + lift * FOLLOW;
-      swing(lower.spring, target, PACE, DAMPING, seconds);
+      swing(lower.spring, target, pace, DAMPING, seconds);
       for (const { spring, restAngle } of halves) {
         const inside = Math.min(HIGHEST, Math.max(restAngle - INWARDS, spring.value));
         if (inside !== spring.value) spring.speed = 0;
@@ -174,6 +207,23 @@ export class Robe {
     this.#write();
   }
 
+  /** How far the skirt goes with the legs. `upright` turns the hips back to rest. */
+  #withLegs(upright: Quaternion): number {
+    const [one = 0, other = 0] = this.#thighs.map(([hip, knee]) => {
+      const along = placeIn(this.#space, knee, new Vector3())
+        .sub(placeIn(this.#space, hip, new Vector3()))
+        .applyQuaternion(upright);
+      return Math.atan2(along.z, -along.y);
+    });
+    if (one * other <= 0) return 0;
+    return Math.sign(one) * Math.max(0, Math.min(Math.abs(one), Math.abs(other)) - BEHIND_LEGS);
+  }
+
+  /** The turn of the whole skirt with the legs. */
+  #lifted(): Quaternion {
+    return new Quaternion().setFromAxisAngle(LEFT, -this.#tilt.value);
+  }
+
   /**
    * Lifts one half of the cloth until a point of a leg lies inside of it. Three directions are
    * looked at, because a leg is wide, and because the cloth also shifts sideways as it is lifted.
@@ -183,8 +233,9 @@ export class Robe {
     const wide = Math.min(0.5, WIDTH / Math.max(away, 1e-6));
     for (const turn of [-wide, 0, wide]) {
       const sides = this.#sides(Math.atan2(point.x, point.z) + turn);
-      const radius = sum(sides, ({ strip, share }) => share * strip.radius);
-      const seen = { out: away - radius, down: this.#top - point.y };
+      const radius = sum(sides, ({ strip, share }) => share * strip.hung.out);
+      const top = sum(sides, ({ strip, share }) => share * strip.hung.up);
+      const seen = { out: away - radius, down: top - point.y };
       // What lies beyond the knee is the business of the lower half.
       const upper = Math.hypot(seen.out, seen.down) <= this.#upperLength(sides) + thick;
       if (upper === (half === 0)) this.#lift(sides, half, seen, thick);
@@ -245,11 +296,13 @@ export class Robe {
   }
 
   #write(): void {
+    const lifted = this.#lifted();
     for (const { axis, halves } of this.#strips) {
       let above = this.#pelvisRest;
       for (const { bone, rest, restAngle, spring } of halves) {
         const turn = new Quaternion()
           .setFromAxisAngle(axis, spring.value - restAngle)
+          .premultiply(lifted)
           .multiply(rest);
         bone.quaternion.copy(above).invert().multiply(turn);
         above = turn;
@@ -257,13 +310,13 @@ export class Robe {
     }
   }
 
-  #strip(place: string, hips: Vector3): { readonly strip: Strip; readonly top: number } {
+  #strip(place: string, hips: Vector3): Strip {
     const bones = [boneOf(this.#space, `robe_${place}_1`), boneOf(this.#space, `robe_${place}_2`)];
     const [start, knee] = bones.map((bone) => placeIn(this.#space, bone, new Vector3()).sub(hips));
     const [first, second] = bones;
     if (!start || !knee || !first || !second) throw new Error(`No robe at ${place}`);
     const outwards = new Vector3(start.x, 0, start.z);
-    const radius = outwards.length();
+    const hung = { out: outwards.length(), up: start.y };
     outwards.normalize();
     const along = knee.clone().sub(start);
     const angle = Math.atan2(along.dot(outwards), -along.y);
@@ -275,14 +328,12 @@ export class Robe {
       spring: { value: angle, speed: 0 },
     });
     return {
-      strip: {
-        angle: Math.atan2(outwards.x, outwards.z),
-        outwards,
-        axis: DOWN.clone().cross(outwards),
-        radius,
-        halves: [half(first), half(second)],
-      },
-      top: start.y,
+      angle: Math.atan2(outwards.x, outwards.z),
+      outwards,
+      axis: DOWN.clone().cross(outwards),
+      top: start,
+      hung,
+      halves: [half(first), half(second)],
     };
   }
 

@@ -420,10 +420,12 @@ describe('spells and rolls', () => {
       advance(hero, FRAME, speed);
       shown += FRAME;
       if (shown < 0.1 || shown > 0.59) continue;
+      // The clip backwards goes on after the roll, until the body stands.
+      const past = ACTS[name].goesOn ? shown : (shown / 0.6) * clip.duration;
       for (const bone of [...LEGS, 'pelvis', 'spine_02', 'upperarm_r', 'head']) {
         const track = clip.tracks.find((other) => other.name === `${bone}.quaternion`);
         const read = track as unknown as { createInterpolant(): { evaluate(t: number): number[] } };
-        const wanted = read.createInterpolant().evaluate((shown / 0.6) * clip.duration);
+        const wanted = read.createInterpolant().evaluate(past);
         const angle = turnOf(hero, bone).angleTo(new Quaternion().fromArray(wanted));
         expect(angle, `${bone} at ${shown}`).toBeLessThan(0.02);
       }

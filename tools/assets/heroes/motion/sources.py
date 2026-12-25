@@ -1,4 +1,5 @@
-"""Where the movements come from: for each pack, the names of its bones and clips.
+"""Where the movements come from: for each pack, the names of its bones and clips. No pack has a roll
+backwards: roll_back.py makes it.
 
 `bones`   Which bone of the pack drives a bone of ours. Names are compared without regard to case,
           spaces, dots, dashes and underscores.
@@ -69,9 +70,6 @@ SOURCES = {
         # next movement from the crouch. The body is over from 0.1 to 0.35 s.
         "roll": {"from": "Roll", "ground": "free", "leap": 0.4, **_STAND, **_LEVEL,
                  "times": [(0, 0.12), (0.1, 0.32), (0.35, 0.64), (0.47, 0.8), (0.6, 0.92)]},
-        # There is none backwards. Played backwards, this one goes over the back just as well.
-        "roll-back": {"from": "Roll", "ground": "free", "leap": 0.4, **_STAND, **_LEVEL,
-                      "times": [(0, 0.92), (0.12, 0.72), (0.37, 0.35), (0.5, 0.12), (0.6, 0)]},
         # The spell leaves the staff, so the pack's left hand becomes the right.
         "cast": {"from": ["Spell_Simple_Enter", "Spell_Simple_Shoot", "Spell_Simple_Exit"], "swap": True,
                  "times": [(0, 0.1), (0.14, 0.45), (0.3, 0.75), (0.45, 1.1), (0.8, 1.46)], **_STAND,
