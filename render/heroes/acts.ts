@@ -13,6 +13,8 @@ interface Act {
   readonly out: number;
   /** Seconds that it lasts, when not as long as its clip. */
   readonly seconds?: number;
+  /** The clip is longer than that and goes on, as fast as it is, while it fades out. */
+  readonly goesOn?: boolean;
   /** Keeps its last moment until `stop`. */
   readonly stays?: boolean;
   /** Spells and rolls pressed while it lasts do not show. */
@@ -27,7 +29,8 @@ export const ACTS: Readonly<Record<ActName, Act>> = {
   // DESIGN, section 2: a roll lasts 0.6 s. It is shown whole, and fades out after its end, in the
   // time in which the body gets up from its crouch.
   roll: { whole: true, in: 0.06, out: 0.22, seconds: 0.6, alone: true },
-  'roll-back': { whole: true, in: 0.06, out: 0.22, seconds: 0.6, alone: true },
+  // Its feet land where they stand afterwards, so the clip lasts until the body stands over them.
+  'roll-back': { whole: true, in: 0.06, out: 0.22, seconds: 0.6, alone: true, goesOn: true },
   hit: { whole: true, in: 0.05, out: 0.18 },
   death: { whole: true, in: 0.1, out: 0.3, stays: true, alone: true },
 };
@@ -106,7 +109,8 @@ export class Acts {
     const share = ease(shareOf(act));
     if (share <= 0) return;
     const { movement, seconds, time } = act;
-    movement.sample(Math.min(1, time / seconds) * movement.seconds, this.#sample);
+    const past = ACTS[act.name].goesOn ? time : (time / seconds) * movement.seconds;
+    movement.sample(Math.min(past, movement.seconds), this.#sample);
     if (ACTS[act.name].whole) {
       mix(pose, this.#sample, share);
       mixHips(pose, this.#sample, share);

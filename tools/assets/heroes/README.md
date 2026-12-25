@@ -49,7 +49,14 @@ They are run by hand and are no part of `npm run check` or of the game:
 `motion.glb` is made in the same way by `motion/build.py`, from packs of clips that are not in the
 repository. For each pack, `motion/sources.py` names its bones and says which clips become ours and
 what is changed in them. The script moves them to our skeleton, keeps the carrying foot in its place
-and closes the right hand around the staff. `npm run strips -- own` then shows every movement as a
+and closes the right hand around the staff.
+
+The roll backwards comes from no pack. `motion/roll_back.py` makes it from curves through a few keys,
+and works out the rest: hips as high as the back on the ground wants them, feet and hand that stay
+where they push, knees and elbows that bend around their hinges. It counts on the length and speed of
+a roll in `game/tuning.ts`, so change them together; `tests/roll-back.test.ts` fails otherwise.
+
+`npm run strips -- own` then shows every movement as a
 row of pictures.
 
 The skeleton comes from MakeHuman's `game_engine` rig: `make_skeleton.py`, which needs MPFB (commit

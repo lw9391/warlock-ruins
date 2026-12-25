@@ -130,8 +130,8 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 |---|---|---|
 | 0.7 | If the `check` job is made a required status, confirm that a failing push run blocks the merge: its copy for pull requests from this repository is skipped, which GitHub counts as passed | 1.8 |
 | 0.7, T.6 | Lights, stress scene and the robe (`render/heroes/robe.ts`, about 30 KB) make small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |
-| T.6 | After a roll, and most of all after one backwards, the front of the skirt stands out flat like a table until 0.7 s. The skirt of `makehuman` has a slit at the back left that shows its dark inside, and at walking speed a leg shows through its front now and then | T.7, for the body that is chosen |
-| T.6 | There is no clip for a backward roll: the forward one is played backwards | 1.9 |
+| T.6 | In the middle of a roll the skirt still opens like a fan, and after one backwards its front hangs down only from 0.8 s on. The skirt of `makehuman` has a slit at the back left that shows its dark inside, and at walking speed a leg shows through its front now and then | T.7, for the body that is chosen |
+| T.6 | The roll backwards is now our own (`tools/assets/heroes/motion/roll_back.py`). The head skims the ground after the shoulder, and on `own` the left sleeve sinks up to 9 cm into it. How it feels to play is for the owner to judge | 1.9 (owner) |
 | T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |
 | 1.6 | Jaguars keep apart while they circle, but one that pounces passes through another and may end inside of it for up to a second. With one in the grey room this does not happen; decide on it before a room has a group | The first room with a group |
 | 1.2 | The mouse was tested in a test browser only. Try Esc, switching windows and raw mouse movement in Chrome, Firefox and Safari | 1.9 (owner) |
