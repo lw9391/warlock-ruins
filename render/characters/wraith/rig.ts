@@ -44,13 +44,25 @@ export function facing(down: Vector3, side: Vector3, result: Quaternion): Quater
 
 const [spot, turned] = [new Vector3(), new Quaternion()];
 
+/** A bone, and where the last two steps of the movement had it. */
+export interface Held {
+  readonly bone: Object3D;
+  readonly rest: Vector3;
+  readonly place: Vector3;
+  readonly turn: Quaternion;
+  readonly placeBefore: Vector3;
+  readonly turnBefore: Quaternion;
+}
+
 /**
  * All bones hang side by side in the body's own space, unturned at rest, so each is simply put
  * where it belongs. Everything that moves is worked out with the axes of the world and the root as
- * its middle, and only comes back into the body's turn here.
+ * its middle, and only comes back into the body's turn here. The movement goes on in steps that are
+ * always equally long, whatever the screen does, so what is shown lies between two of them.
  */
 export class Rig {
-  readonly #bones: ReadonlyMap<string, { readonly bone: Object3D; readonly rest: Vector3 }>;
+  readonly #bones: ReadonlyMap<string, Held>;
+  readonly #all: readonly Held[];
   readonly #back = new Quaternion();
 
   /** `body` is in its resting pose. */
@@ -58,27 +70,48 @@ export class Rig {
     this.#bones = new Map(
       BONE_NAMES.map((name) => {
         const bone = boneOf(body, name);
-        return [name, { bone, rest: bone.position.clone() }];
+        const held = {
+          bone,
+          rest: bone.position.clone(),
+          place: new Vector3(),
+          turn: new Quaternion(),
+          placeBefore: new Vector3(),
+          turnBefore: new Quaternion(),
+        };
+        return [name, held];
       }),
     );
+    this.#all = [...this.#bones.values()];
   }
 
   /** Where a bone is at rest, seen from the body, and hanging as high as in the game. */
   rest(name: string): Vector3 {
-    const rest = this.#bones.get(name)?.rest;
-    if (!rest) throw new Error(`There is no bone "${name}"`);
+    const { rest } = this.held(name);
     return rest.clone().setY(rest.y + HOVER);
   }
 
-  /** `turn` is that of the root. */
-  begin(turn: Quaternion): void {
-    this.#back.copy(turn).invert();
+  held(name: string): Held {
+    const held = this.#bones.get(name);
+    if (!held) throw new Error(`There is no bone "${name}"`);
+    return held;
   }
 
-  put(name: string, place: Vector3, turn: Quaternion): void {
-    const bone = this.#bones.get(name)?.bone;
-    if (!bone) return;
-    bone.position.copy(spot.copy(place).applyQuaternion(this.#back));
-    bone.quaternion.copy(turned.copy(this.#back).multiply(turn));
+  /** What has been put so far is the step before from now on. */
+  keep(): void {
+    for (const { place, turn, placeBefore, turnBefore } of this.#all) {
+      placeBefore.copy(place);
+      turnBefore.copy(turn);
+    }
+  }
+
+  /** Moves the bones to between the last two steps. `root` is the turn of the root. */
+  show(root: Quaternion, share: number): void {
+    const back = this.#back.copy(root).invert();
+    for (const { bone, place, turn, placeBefore, turnBefore } of this.#all) {
+      bone.position.copy(spot.lerpVectors(placeBefore, place, share).applyQuaternion(back));
+      turned.copy(turnBefore);
+      if (share > 0) turned.slerp(turn, share);
+      bone.quaternion.copy(back).multiply(turned);
+    }
   }
 }

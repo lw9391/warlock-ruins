@@ -35,7 +35,7 @@ export function meshesOf(wraith: Wraith): {
 /** Looking a bone up by its name goes through all of them, and tests ask for each in every picture. */
 const known = new WeakMap<Wraith, Map<string, Object3D>>();
 
-function boneOf(wraith: Wraith, name: string): Object3D {
+export function boneOf(wraith: Wraith, name: string): Object3D {
   const bones = known.get(wraith) ?? new Map<string, Object3D>();
   known.set(wraith, bones);
   const bone = bones.get(name) ?? wraith.root.getObjectByName(name);

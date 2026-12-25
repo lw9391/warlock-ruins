@@ -23,6 +23,8 @@ export interface Veil {
   readonly revealed: IUniform<number>;
   /** How strongly it shimmers, from 0 to 1. */
   readonly charge: IUniform<number>;
+  /** How red the eyes are, from 0 to 1. They are gone before they turn black. */
+  readonly warning: IUniform<number>;
   /** Seconds, for what drifts. */
   readonly age: IUniform<number>;
 }
@@ -30,6 +32,7 @@ export interface Veil {
 export const newVeil = (): Veil => ({
   revealed: { value: 1 },
   charge: { value: 0 },
+  warning: { value: 0 },
   age: { value: 0 },
 });
 
@@ -46,14 +49,21 @@ const LOOK = {
   drifting: { share: 0.022, seconds: 0.8 },
   /** The light that falls on the inside of the cloth. */
   inside: 0.38,
+  /** Eyes that are less red than this do not warn any more. */
+  warns: 0.35,
+  /** The light that they throw on the inside of the hood: how strong, and metres that it reaches. */
+  hood: { strong: 0.06, reaches: 0.13 },
 } as const;
 
 /** The haze that an unseen body leaves in the air. */
 const HAZE = {
   /** What its outline adds to the light behind it, and takes from it. */
-  outline: { adds: 0.035, takes: 0.34 },
-  /** The same all over the body while it charges. */
-  charge: { adds: 0.36, takes: 0.55 },
+  outline: { adds: 0.06, takes: 0.34 },
+  /**
+   * While it charges, half of its shards only add light and the others only take it, and they change
+   * places all the time. So on bright stone and in the dark one half always stands out.
+   */
+  charge: { adds: 0.55, takes: 1.25, changes: 1.3 },
   tint: '#C9CBE8',
 } as const;
 
@@ -66,8 +76,11 @@ const PRESSED = 0.03;
 /** Metres that the picture of the body is wide: see PICTURE in tools/assets/wraith/build.py. */
 const PICTURE = 2.2;
 /** Below this many metres lie the strips that all splinters share: there every one would show the
- * same shard at the same moment. */
+ * same shard at the same moment. The first metres of that are the inside of the mask. */
 const STRIPS = 0.37;
+const MASK_INSIDE = 0.29;
+/** Between the eyes, in the resting body. */
+const EYES = [0, 1.66, 0.12] as const;
 
 const number = (value: number): string => value.toFixed(4);
 
@@ -146,8 +159,12 @@ export function clothMaterial(
           vec2 skin = vMapUv * ${number(PICTURE)};
           float appears = turnOf(skin, vGrainPlace.y);
           // Who is about to be hurt sees at least the eyes.
-          bool warns = vGlow > 0.5 && charge > 0.02;
+          bool warns = gl_FrontFacing && vGlow > 0.5 && warning > ${number(LOOK.warns)};
           if (appears > revealed && !warns && drifts(skin) < 0.5) discard;
+          // Whoever looks into the hood from behind sees no second face, only the light of the eyes.
+          bool within = !gl_FrontFacing || (skin.y < ${number(STRIPS)} && skin.x < ${number(MASK_INSIDE)});
+          float far = distance(vGrainPlace, vec3(${EYES.map(number).join(', ')})) / ${number(LOOK.hood.reaches)};
+          float glows = within ? ${number(LOOK.hood.strong)} * exp(-far * far) : vGlow;
           // Nobody is in there: the inside is dark.
           if (!gl_FrontFacing) diffuseColor.rgb *= ${number(LOOK.inside)};`,
       ],
@@ -160,7 +177,11 @@ export function clothMaterial(
           }
           #include <lights_lambert_fragment>`,
       ],
-    ]).replace('void main() {', `${SHARDS}\nuniform vec3 sight;\nvoid main() {`);
+      ['spellColour * vGlow', 'spellColour * glows'],
+    ]).replace(
+      'void main() {',
+      `${SHARDS}\nuniform vec3 sight;\nuniform float warning;\nvoid main() {`,
+    );
   };
   material.customProgramCacheKey = () => 'world-wraith';
   return material;
@@ -254,10 +275,12 @@ export function hazeMaterial(veil: Veil): ShaderMaterial {
         float outline = rim * rim * rim * (0.35 + 0.65 * wave);
         // While it charges, streaks run up to the mask, quicker and quicker.
         vec2 shard = shardAt(vSkin.xy * vec2(1.0, 0.45) - vec2(0.0, age * 0.55));
-        float flicker = 0.35 + 0.65 * smoothstep(0.35, 0.95, fract(shard.x + age * 2.6));
+        float flicker = 0.55 + 0.45 * smoothstep(0.35, 0.95, fract(shard.x + age * 2.6));
+        float turns = sin(6.2832 * (shard.x * 5.0 + age * ${number(HAZE.charge.changes)}));
+        float bright = clamp(0.5 + 2.5 * turns, 0.0, 1.0);
         float streak = charge * (0.35 + 0.65 * rim) * flicker;
-        float adds = outline * ${number(HAZE.outline.adds)} + streak * ${number(HAZE.charge.adds)};
-        float takes = outline * ${number(HAZE.outline.takes)} + streak * ${number(HAZE.charge.takes)};
+        float adds = outline * ${number(HAZE.outline.adds)} + streak * bright * ${number(HAZE.charge.adds)};
+        float takes = outline * ${number(HAZE.outline.takes)} + streak * (1.0 - bright) * ${number(HAZE.charge.takes)};
         float unseen = 1.0 - revealed;
         #ifdef USE_FOG
           unseen *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);

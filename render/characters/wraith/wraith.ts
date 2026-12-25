@@ -6,8 +6,19 @@ import { Arm } from './arm.ts';
 import { Cloth, type Frame, type Pull } from './cloth.ts';
 import { Fall } from './fall.ts';
 import type { Veil } from './look.ts';
-import { MASK_QUICKER, MASK_TRAITS, PACE, postureOf, type Posture, type Trait } from './posture.ts';
-import { HOVER, Rig, SIDES } from './rig.ts';
+import {
+  MASK_QUICKER,
+  MASK_TRAITS,
+  PACE,
+  postureOf,
+  resting,
+  TRAIT_DAMPING,
+  TRAITS,
+  type Course,
+  type Posture,
+  type Trait,
+} from './posture.ts';
+import { HOVER, Rig, SIDES, type Held } from './rig.ts';
 import type { WraithPhase, WraithState } from './state.ts';
 
 const [X, Y, Z] = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)];
@@ -16,14 +27,13 @@ const DANGER = new Color(PALETTE.danger);
 const EYES_BRIGHT = 0.36;
 /** Seconds in which the shimmer goes after the wind-up. */
 const SHIMMERS = 0.13;
-/** The longest step in which the movement is worked out, in seconds. */
+/** Seconds of each step in which the movement is worked out. */
 const STEP = 1 / 120;
 /** A step that ends this close to the start of a phase, in seconds, ends before it: else rounding
  * would decide, and the picture would depend on the frame rate. */
 const TIE = 1e-6;
 /** After a longer pause than this the wraith goes on from where it was. */
 const LONGEST_PAUSE = 0.25;
-const TRAIT_DAMPING = 0.9;
 /** The mask looks a little ahead of the turning: seconds, and radians at most. */
 const LEADS = { time: 0.12, most: 0.5 } as const;
 /** The shoulders follow the mask: how fast they turn, and how far they can stay behind it. */
@@ -84,19 +94,32 @@ export class Wraith {
   readonly textures: readonly Texture[];
   readonly #rig: Rig;
   readonly #cloth: Cloth;
+  readonly #heap = (x: number, z: number): number => this.#cloth.heapAt(x, z);
   readonly #arms: readonly Arm[];
   readonly #eyes: Color;
   readonly #veil: Veil;
   readonly #haze: Object3D;
   readonly #twin: () => Wraith;
-  readonly #traits = new Map<Trait, Spring>();
+  readonly #maskBone: Held;
+  readonly #traits: Readonly<Record<Trait, Spring>>;
+  /** What the traits are now, and what the phase wants of them. */
+  readonly #posture = resting();
+  readonly #wanted = resting();
+  readonly #course: Course = { ahead: 0, aside: 0, turning: 0 };
   readonly #mask: Frame;
   readonly #shoulders: Frame;
   readonly #sway: readonly [Spring, Spring, Spring] = [calm(), calm(), calm()];
   readonly #turned: Spring = calm();
   readonly #last = new Vector3();
   readonly #speed = new Vector3();
+  readonly #pace = new Vector3();
   readonly #moved = new Vector3();
+  /** Metres that the root went after the last step, and radians that it turned. */
+  readonly #carried = new Vector3();
+  #owed = 0;
+  /** Seconds between the last step and the picture. */
+  #behind = 0;
+  readonly #now = {} as Mutable<WraithState>;
   readonly #wind = new Vector3();
   readonly #towards = new Vector3();
   #fall = new Fall();
@@ -130,6 +153,11 @@ export class Wraith {
     this.#twin = twin;
     this.root.add(body);
     this.#rig = new Rig(body);
+    this.#maskBone = this.#rig.held('mask');
+    this.#traits = Object.fromEntries(TRAITS.map((name) => [name, calm()])) as Record<
+      Trait,
+      Spring
+    >;
     this.#cloth = new Cloth(this.#rig);
     this.#arms = SIDES.map((side) => new Arm(this.#rig, side));
     this.#mask = frameAt(this.#rig.rest('mask'));
@@ -152,7 +180,9 @@ export class Wraith {
   /** Forgets everything that swings, as after a jump to another place. */
   startAfresh(): void {
     this.#before = undefined;
-    this.#traits.clear();
+    this.#behind = 0;
+    this.#owed = 0;
+    this.#carried.set(0, 0, 0);
     this.#cloth.reset();
     for (const arm of this.#arms) arm.reset();
     this.#fall = new Fall();
@@ -163,9 +193,18 @@ export class Wraith {
     this.#speed.set(0, 0, 0);
   }
 
+  /** True only when all of it can be seen: rime, flashes and a health bar would show the rest. */
+  get whole(): boolean {
+    return this.#veil.revealed.value >= 1;
+  }
+
   /**
    * Shows the next picture, `seconds` after the last one. The caller has put `root.position` on the
    * ground; `root` turns by itself.
+   *
+   * The movement is worked out in steps that are always equally long, and what is left of the time
+   * is kept for the next picture. So the same cloth hangs there on every screen. What is shown lies
+   * between the last two steps, and is always one step old.
    */
   update(seconds: number, state: WraithState): void {
     if (this.#before?.phase === 'dead' && state.phase !== 'dead') this.startAfresh();
@@ -173,7 +212,6 @@ export class Wraith {
     const before = this.#before ?? state;
     const passed = Math.min(LONGEST_PAUSE, Math.max(0, seconds));
     const angle = wrapped(state.yaw - before.yaw);
-    this.#yaw = first ? state.yaw : this.#yaw + angle;
     this.root.rotation.y = state.yaw + Math.PI;
     if (state.phase === 'stagger' && (before.phase !== 'stagger' || state.seconds < before.seconds))
       this.#side = -this.#side;
@@ -181,42 +219,69 @@ export class Wraith {
 
     // What it does by itself and where it is carried both drag the cloth, but no jump does.
     const { position } = this.root;
-    const moved = this.#moved.copy(position).sub(this.#last);
-    if (first || passed === 0 || isJump(this.#last, position)) moved.set(0, 0, 0);
+    const pace = this.#pace.copy(position).sub(this.#last);
+    if (first || passed === 0 || isJump(this.#last, position)) pace.set(0, 0, 0);
+    else pace.divideScalar(passed);
     this.#last.copy(position);
 
-    const steps = Math.max(1, Math.ceil(passed / STEP - 1e-6));
-    const step = passed / steps;
-    moved.divideScalar(steps);
-    const turning = passed > 0 ? angle / passed : 0;
-    if (first) this.#start(state);
-    let pull = this.#pull(0, state, turning);
-    for (let i = 1; i <= steps; i++) {
-      // A phase that began since the last picture began then, and not one picture ago.
-      const since = state.seconds - (steps - i) * step;
-      const now =
-        since < TIE && before.phase !== state.phase
-          ? { ...before, seconds: before.seconds + i * step }
-          : { ...state, seconds: Math.max(0, since) };
-      pull = this.#pull(step, now, turning);
-      this.#cloth.step(step, pull);
-      const posture = this.#posture;
-      this.#arms.forEach((arm, k) => {
-        this.#cloth.point(SEAMS.columns[k] ?? 0, SEAMS.row, seam);
-        arm.step(step, pull, posture, FOLLOWS[now.phase] * 1.25, seam);
-      });
+    if (first) {
+      this.#yaw = state.yaw;
+      this.#start(state);
+      this.#step(0, state, 0);
+      this.#rig.keep();
     }
-    if (first) this.#cloth.settle();
+    const from = this.#yaw + this.#owed;
+    const turning = passed > 0 ? angle / passed : 0;
+    let since = passed;
+    this.#behind += passed;
+    while (this.#behind >= STEP - TIE) {
+      this.#behind -= STEP;
+      // From the step before, or from the last picture if that came later.
+      const share = since - this.#behind;
+      since = this.#behind;
+      this.#moved.copy(this.#carried).addScaledVector(pace, share);
+      this.#carried.set(0, 0, 0);
+      this.#yaw = from + turning * (passed - this.#behind);
+      this.#rig.keep();
+      this.#step(STEP, this.#stateAt(state, before, passed), turning);
+    }
+    this.#behind = Math.max(0, this.#behind);
+    this.#carried.addScaledVector(pace, since);
+    this.#owed = from + angle - this.#yaw;
 
-    this.#rig.begin(turn.setFromAxisAngle(Y, this.root.rotation.y));
-    this.#rig.put('mask', this.#mask.place, this.#mask.turn);
-    this.#cloth.write(passed);
-    for (const arm of this.#arms) arm.write(pull);
+    this.#rig.show(turn.setFromAxisAngle(Y, this.root.rotation.y), this.#behind / STEP);
     this.#show(passed, state);
+  }
+
+  /** The state at the step that is worked out now, `#behind` seconds before the picture. */
+  #stateAt(state: WraithState, before: WraithState, passed: number): WraithState {
+    const since = state.seconds - this.#behind;
+    // A phase that began since the last picture began then, and not one picture ago.
+    const old = since < TIE && before.phase !== state.phase;
+    const now = Object.assign(this.#now, old ? before : state);
+    now.seconds = Math.max(0, old ? before.seconds + passed - this.#behind : since);
+    return now;
+  }
+
+  /** One step of everything. */
+  #step(seconds: number, state: WraithState, turning: number): void {
+    const pull = this.#pull(seconds, state, turning);
+    this.#cloth.step(seconds, pull);
+    this.#arms.forEach((arm, k) => {
+      this.#cloth.point(SEAMS.columns[k] ?? 0, SEAMS.row, seam);
+      arm.step(seconds, pull, this.#posture, FOLLOWS[state.phase] * 1.25, seam);
+    });
+    this.#maskBone.place.copy(this.#mask.place);
+    this.#maskBone.turn.copy(this.#mask.turn);
+    this.#cloth.write(seconds);
+    for (const arm of this.#arms) arm.write(pull);
   }
 
   /** The body as it hangs, before anything has moved. */
   #start(state: WraithState): void {
+    this.#aim(state);
+    for (const name of TRAITS)
+      Object.assign(this.#traits[name], { value: this.#wanted[name], speed: 0 });
     Object.assign(this.#turned, { value: this.#yaw, speed: 0 });
     for (const axis of this.#sway) Object.assign(axis, { value: 0, speed: 0 });
     this.#follow(0, state);
@@ -280,29 +345,29 @@ export class Wraith {
     };
   }
 
-  /** The posture as it is now. */
-  get #posture(): Posture {
-    const posture = {} as Posture;
-    for (const [name, { value }] of this.#traits) posture[name] = value;
-    return posture;
+  /** What the phase wants now. */
+  #aim(state: WraithState): void {
+    const yaw = this.#yaw + Math.PI;
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    this.#course.ahead = this.#speed.x * sin + this.#speed.z * cos;
+    this.#course.aside = this.#speed.x * cos - this.#speed.z * sin;
+    this.#course.turning = this.#turning;
+    postureOf(state, this.#age, this.#course, this.#side, this.#wanted);
   }
 
   /** Every trait is pulled to where the phase wants it, and never jumps. */
   #follow(seconds: number, state: WraithState): void {
-    const yaw = this.#yaw + Math.PI;
-    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-    const speeds = [
-      this.#speed.x * sin + this.#speed.z * cos,
-      this.#speed.x * cos - this.#speed.z * sin,
-    ] as const;
-    const wanted = postureOf(state, this.#age, speeds, this.#side);
-    for (const name of Object.keys(wanted) as Trait[]) {
-      const spring = this.#traits.get(name);
-      if (!spring) this.#traits.set(name, { value: wanted[name], speed: 0 });
-      else if (seconds > 0) {
-        const pace = PACE[state.phase] * (MASK_TRAITS.has(name) ? MASK_QUICKER : 1);
-        swing(spring, wanted[name], pace, TRAIT_DAMPING, seconds);
+    this.#aim(state);
+    const calmly = state.phase === 'idle' || state.phase === 'approach';
+    for (const name of TRAITS) {
+      const spring = this.#traits[name];
+      if (seconds > 0) {
+        const ofMask = MASK_TRAITS.has(name);
+        const pace = PACE[state.phase] * (ofMask ? MASK_QUICKER : 1);
+        const damping = TRAIT_DAMPING[calmly && !ofMask ? 'calm' : 'tense'];
+        swing(spring, this.#wanted[name], pace, damping, seconds);
       }
+      this.#posture[name] = spring.value;
     }
   }
 
@@ -316,7 +381,9 @@ export class Wraith {
     place.set(pivot.x + posture.aside, 0, forwards).applyAxisAngle(Y, this.#yaw + Math.PI);
     const height = pivot.y + posture.rise;
     if (!dead) this.#hung = height;
-    place.y = dead ? fall.step(seconds, this.#dying, this.#hung, turned) : height;
+    if (dead) {
+      place.y = fall.step(seconds, this.#dying, this.#hung, this.#mask, this.#heap);
+    } else place.y = height;
   }
 
   /** Where the shoulders would hang if they did not lag behind. */
@@ -353,14 +420,15 @@ export class Wraith {
   }
 
   #show(passed: number, state: WraithState): void {
-    const eyes = Math.max(0, Math.min(1, this.#traits.get('eyes')?.value ?? 0));
+    const eyes = Math.max(0, Math.min(1, this.#traits.eyes.value));
     this.#eyes.copy(DANGER).multiplyScalar(eyes * EYES_BRIGHT);
-    const { revealed, charge, age } = this.#veil;
+    const { revealed, charge, warning, age } = this.#veil;
     revealed.value = Math.max(0, Math.min(1, state.revealed ?? 1));
     // The shimmer outlives the red of the eyes a little: the body that throws can be seen.
     this.#charge = Math.max(eyes, this.#charge * Math.exp(-passed / SHIMMERS));
     charge.value = this.#charge;
-    age.value = this.#age;
+    warning.value = eyes;
+    age.value += passed;
     this.#haze.visible = revealed.value < 1;
   }
 }
@@ -374,6 +442,8 @@ function calm(): Spring {
 function frameAt(pivot: Vector3): Frame {
   return { pivot: pivot.clone(), place: pivot.clone(), turn: new Quaternion() };
 }
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** The same angle between -π and π. */
 function wrapped(angle: number): number {

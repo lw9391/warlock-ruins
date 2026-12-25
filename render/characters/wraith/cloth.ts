@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { clothBone, CLOSED, COLUMNS, facing, ROWS, type Rig } from './rig.ts';
+import { clothBone, CLOSED, COLUMNS, facing, ROWS, type Held, type Rig } from './rig.ts';
 
 /** A piece that holds the cloth: places of the resting body turn around `pivot` and go to `place`. */
 export interface Frame {
@@ -80,8 +80,11 @@ const UPRIGHT = 0.35;
 const RISES_MOST = 0.12;
 /** Metres above the floor below which it is pushed up, how hard (1/s²), and where it stops. */
 const FLOOR = { cushion: 0.13, push: 55, least: 0.035 } as const;
-/** On the floor the rows lie on each other, the hood on top. Metres. */
-const HEAP = { least: 0.016, row: 0.011, friction: 0.35 } as const;
+/** On the floor the rows lie on each other, the hood on top, and between folds that stand up to so
+ * high. Metres. */
+const HEAP = { least: 0.016, row: 0.017, folds: 0.09, friction: 0.35 } as const;
+/** What lies on the heap is carried by points so near, and lies so much above them. Metres. */
+const CARRIES = { around: 0.2, thick: 0.02 } as const;
 /** Metres per second that no point gets over. */
 const FASTEST = 14;
 const ROUNDS = 4;
@@ -97,7 +100,8 @@ const halfOf = (column: number): number => (column < 5 ? 4 - column : column - 5
 
 const [place, other, down, side] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 const middle = new Vector3();
-const [wanted, turnOfRow, bends] = [new Quaternion(), new Quaternion(), new Quaternion()];
+const downAbove = new Vector3();
+const [turnOfRow, bends] = [new Quaternion(), new Quaternion()];
 const UP = new Vector3(0, 1, 0);
 
 /**
@@ -107,7 +111,7 @@ const UP = new Vector3(0, 1, 0);
  * row stays around its own middle. Steps are short and never longer, whatever the frame rate.
  */
 export class Cloth {
-  readonly #rig: Rig;
+  readonly #bones: readonly Held[];
   readonly #rest: readonly Vector3[];
   /** Outwards from the middle of its row, at rest: a level vector of length one, and metres. */
   readonly #out: readonly Vector3[];
@@ -118,7 +122,8 @@ export class Cloth {
   readonly #long = new Float64Array(COUNT);
   readonly #wide = new Float64Array(COUNT);
   readonly #restTurns: readonly Quaternion[];
-  readonly #turns: readonly Quaternion[];
+  /** The turn of the cloth around each point, without that of its rest. */
+  readonly #wanted: readonly Quaternion[];
   /** Places against the root, and speeds in the world. Three numbers for each point. */
   readonly #place = new Float64Array(COUNT * 3);
   readonly #next = new Float64Array(COUNT * 3);
@@ -127,10 +132,9 @@ export class Cloth {
   #fresh = true;
 
   constructor(rig: Rig) {
-    this.#rig = rig;
-    this.#rest = Array.from({ length: COUNT }, (_, i) =>
-      rig.rest(clothBone(Math.floor(i / ROWS), i % ROWS)),
-    );
+    const nameOf = (i: number): string => clothBone(Math.floor(i / ROWS), i % ROWS);
+    this.#bones = Array.from({ length: COUNT }, (_, i) => rig.held(nameOf(i)));
+    this.#rest = this.#bones.map((_, i) => rig.rest(nameOf(i)));
     const middles = Array.from({ length: ROWS }, (_, row) => {
       const middle = new Vector3();
       for (let column = 0; column < COLUMNS; column++) middle.add(this.#restAt(column, row));
@@ -155,8 +159,9 @@ export class Cloth {
       }
     }
     this.#rest.forEach((point, i) => point.toArray(this.#place, i * 3));
-    this.#restTurns = this.#rest.map((_, i) => this.#turnAt(i, new Quaternion()).invert());
-    this.#turns = this.#rest.map(() => new Quaternion());
+    this.#wanted = this.#rest.map(() => new Quaternion());
+    this.#turnAll();
+    this.#restTurns = this.#wanted.map((turn) => turn.clone().invert());
   }
 
   /** The next step puts the cloth where it hangs by itself. */
@@ -167,6 +172,17 @@ export class Cloth {
   /** Where a point is, against the root and with the axes of the world: for tests. */
   point(column: number, row: number, result: Vector3): Vector3 {
     return result.fromArray(this.#place, at(column, row) * 3);
+  }
+
+  /** How high the cloth lies around a place, as something would feel that lies on it. */
+  heapAt(x: number, z: number): number {
+    let high = 0;
+    for (let i = 0; i < COUNT * 3; i += 3) {
+      const far = Math.hypot((this.#place[i] ?? 0) - x, (this.#place[i + 2] ?? 0) - z);
+      const share = 1 - (far / CARRIES.around) ** 2;
+      if (share > 0) high = Math.max(high, share * ((this.#place[i + 1] ?? 0) + CARRIES.thick));
+    }
+    return high;
   }
 
   step(seconds: number, pull: Pull): void {
@@ -195,27 +211,16 @@ export class Cloth {
     now.set(next);
   }
 
-  /** Puts the bones where the points are. `seconds` since the last picture. */
+  /** Puts the bones where the points are, after a step of so many seconds. After 0 they turn at once. */
   write(seconds: number): void {
-    const share = 1 - Math.exp(-seconds / TURN_TIME);
+    const share = seconds > 0 ? 1 - Math.exp(-seconds / TURN_TIME) : 1;
+    this.#turnAll();
     for (let i = 0; i < COUNT; i++) {
-      const [turn, rest] = [this.#turns[i], this.#restTurns[i]];
-      if (!turn || !rest) continue;
-      this.#turnAt(i, wanted).multiply(rest);
-      if (seconds > 0) turn.slerp(wanted, share);
-      this.#rig.put(
-        clothBone(Math.floor(i / ROWS), i % ROWS),
-        place.fromArray(this.#place, i * 3),
-        turn,
-      );
+      const [bone, turn, rest] = [this.#bones[i], this.#wanted[i], this.#restTurns[i]];
+      if (!bone || !turn || !rest) continue;
+      bone.place.fromArray(this.#place, i * 3);
+      bone.turn.slerp(turn.multiply(rest), share);
     }
-  }
-
-  /** Turns the bones at once, after a new start. */
-  settle(): void {
-    this.#turns.forEach((turn, i) =>
-      this.#turnAt(i, turn).multiply(this.#restTurns[i] ?? new Quaternion()),
-    );
   }
 
   #restAt(column: number, row: number): Vector3 {
@@ -351,8 +356,10 @@ export class Cloth {
           (speed[i + 1] ?? 0) + ay * seconds,
           (speed[i + 2] ?? 0) + az * seconds,
         ];
-        const fast = Math.hypot(vx, vy, vz);
-        if (fast > FASTEST) [vx, vy, vz] = [vx, vy, vz].map((v) => (v * FASTEST) / fast) as Triple;
+        const slower = Math.min(1, FASTEST / Math.max(1e-6, Math.hypot(vx, vy, vz)));
+        vx *= slower;
+        vy *= slower;
+        vz *= slower;
         next[i] = x + vx * seconds - moved.x;
         next[i + 1] = y + vy * seconds - moved.y;
         next[i + 2] = z + vz * seconds - moved.z;
@@ -474,8 +481,11 @@ export class Cloth {
   #keepAbove(row: number, hold: number): void {
     const [now, next] = [this.#place, this.#next];
     const lies = HEAP.least + HEAP.row * (ROWS - 1 - row);
-    const least = lies + (FLOOR.least - lies) * hold;
     for (let column = 0; column < COLUMNS; column++) {
+      // The torn ends lie flat.
+      const stands = row < WHOLE ? 0.5 + 0.5 * Math.sin(column * 2.6 + row * 1.3) : 0;
+      const heap = lies + HEAP.folds * stands * stands;
+      const least = heap + (FLOOR.least - heap) * hold;
       const n = at(column, row);
       const i = n * 3;
       if (row > 0) {
@@ -490,22 +500,31 @@ export class Cloth {
     }
   }
 
-  /** The turn of the cloth around a point, worked out from its neighbours. */
-  #turnAt(i: number, result: Quaternion): Quaternion {
-    const [column, row] = [Math.floor(i / ROWS), i % ROWS];
+  /**
+   * The turn of the cloth around each point. In the rows that are held it is worked out from the
+   * neighbours of the point. Cloth that hangs freely can stream away level, and then has them above
+   * and below it instead of beside it, which says nothing about its turn. So there each point takes
+   * the turn of the one above, bent by the shortest way to its own direction.
+   */
+  #turnAll(): void {
     const points = this.#place;
-    down.fromArray(points, at(column, Math.min(row + 1, ROWS - 1)) * 3);
-    down.sub(other.fromArray(points, at(column, Math.max(row - 1, 0)) * 3));
-    // Rags do not know their neighbours, so they turn like the last row that is one piece.
-    const whole = Math.min(row, WHOLE);
-    const [before, after] =
-      row < CLOSED
-        ? [Math.max(column - 1, 0), Math.min(column + 1, COLUMNS - 1)]
-        : [column - 1, column + 1];
-    side.fromArray(points, at(after, whole) * 3);
-    side.sub(other.fromArray(points, at(before, whole) * 3));
-    return facing(down, side, result);
+    for (let column = 0; column < COLUMNS; column++) {
+      for (let row = 0; row < ROWS; row++) {
+        const i = at(column, row);
+        const [result, above] = [this.#wanted[i], this.#wanted[i - 1]];
+        if (!result) continue;
+        down.fromArray(points, at(column, Math.min(row + 1, ROWS - 1)) * 3);
+        down.sub(other.fromArray(points, at(column, Math.max(row - 1, 0)) * 3)).normalize();
+        if (row >= FREE && above) {
+          result.setFromUnitVectors(downAbove, down).multiply(above);
+        } else {
+          // The back of the hood is torn open, so its first and last column are no neighbours.
+          side.fromArray(points, at(Math.min(column + 1, COLUMNS - 1), row) * 3);
+          side.sub(other.fromArray(points, at(Math.max(column - 1, 0), row) * 3));
+          facing(down, side, result);
+        }
+        downAbove.copy(down);
+      }
+    }
   }
 }
-
-type Triple = [number, number, number];

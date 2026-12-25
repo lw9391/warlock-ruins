@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { swing, type Spring } from '../../heroes/spring.ts';
 import type { Pull } from './cloth.ts';
 import type { Posture } from './posture.ts';
-import { ARM, type Rig, type Side } from './rig.ts';
+import { ARM, type Held, type Rig, type Side } from './rig.ts';
 
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
@@ -17,11 +17,18 @@ const LONGEST = 0.97;
 const BOW = { share: 0.44, way: new Vector3(0.75, -0.5, -0.45).normalize() } as const;
 /** How strongly the joints between are pulled there (1/s²), and how the air holds them (1/s). */
 const JOINTS = { pull: 260, drag: 9 } as const;
+/**
+ * Air makes waves in an empty sleeve too, that run from the shoulder to the hand: m/s² in still air
+ * and in a wind of `full` metres per second, radians per second, and radians from joint to joint.
+ */
+const WAVES = { calm: 8, strong: 38, full: 3, slow: 2.3, pace: 7.4, later: 0.95 } as const;
+/** The same for the rag, which is held less. */
+const RAG_WAVES = 0.42;
 /** The rag below the sleeve: the same, and m/s² of its weight and of the stream in the wind-up. */
 const RAG = { pull: 30, drag: 2.8, weight: 5, stream: 7, fastest: 14 } as const;
 const DEAD = { weight: 10.5, drag: 1, friction: 0.35 } as const;
-/** Metres above the floor of a sleeve that lies on it, and of one that hangs. */
-const FLOOR = { dead: 0.06, held: 0.07 } as const;
+/** Metres above the floor of a sleeve that lies on it, of one that hangs, and of its long rag. */
+const FLOOR = { dead: 0.06, held: 0.07, rag: 0.24 } as const;
 /** Wrist to finger ends, as a share of wrist to knuckles; and metres above the floor when they lie. */
 const FINGERS = 2.5;
 const LYING = 0.035;
@@ -51,7 +58,7 @@ const [one, turn, handTurn, part] = [
 ];
 
 interface Knot {
-  readonly name: string;
+  readonly bone: Held;
   readonly rest: Vector3;
   readonly place: Vector3;
   readonly next: Vector3;
@@ -64,8 +71,6 @@ interface Knot {
  * trails from the wrist.
  */
 export class Arm {
-  readonly #rig: Rig;
-  readonly #side: Side;
   /** 1 on the left, -1 on the right. */
   readonly #sign: number;
   readonly #knots: readonly Knot[];
@@ -78,17 +83,17 @@ export class Arm {
   readonly #clasp = spring();
   readonly #fingers: Vector3;
   readonly #thumb: Vector3;
+  readonly #fingerBone: Held;
+  readonly #thumbBone: Held;
   /** From the wrist to the ends of the fingers, at rest. */
   readonly #tips: Vector3;
   #grip = 0;
   #fresh = true;
 
   constructor(rig: Rig, side: Side) {
-    this.#rig = rig;
-    this.#side = side;
     this.#sign = side === 'l' ? 1 : -1;
     const knot = (name: string): Knot => ({
-      name,
+      bone: rig.held(name),
       rest: rig.rest(name),
       place: rig.rest(name),
       next: new Vector3(),
@@ -105,6 +110,8 @@ export class Arm {
     this.#whole = this.#lengths.reduce((sum, length) => sum + length, 0);
     this.#fingers = rig.rest(`fingers_${side}`).sub(rig.rest(`hand_${side}`));
     this.#tips = this.#fingers.clone().multiplyScalar(FINGERS);
+    this.#fingerBone = rig.held(`fingers_${side}`);
+    this.#thumbBone = rig.held(`thumb_${side}`);
     this.#thumb = rig.rest(`thumb_${side}`).sub(rig.rest(`hand_${side}`));
   }
 
@@ -130,7 +137,8 @@ export class Arm {
     toWorld(shoulder.next, pull);
     // However the shoulders lean, ahead is ahead for the hand.
     goal.copy(hand.rest).sub(shoulders.pivot);
-    goal.add(line.set(sign * posture.apart, posture.lift, posture.reach));
+    const uneven = (sign * posture.uneven) / 2;
+    goal.add(line.set(sign * posture.apart, posture.lift + uneven / 2, posture.reach + uneven));
     goal.applyAxisAngle(Y, pull.yaw + Math.PI).add(shoulders.place);
     line
       .copy(goal)
@@ -165,6 +173,7 @@ export class Arm {
       way.copy(shoulder.next).lerp(hand.place, share).addScaledVector(bow, bowAt(share));
       way.sub(knot.place).multiplyScalar(JOINTS.pull * hold);
       way.y -= DEAD.weight * (1 - hold);
+      if (i < ARM) this.#waves(knot, i, pull, hold * bowAt(share));
       const drag = JOINTS.drag * hold + DEAD.drag * (1 - hold);
       this.#move(knot, way, drag, seconds, pull);
       if (free < 1) {
@@ -179,6 +188,7 @@ export class Arm {
       way.add(above.place).sub(knot.place);
       way.multiplyScalar(RAG.pull * (i === 0 ? 6 : 1) * hold);
       way.y -= RAG.weight * hold + DEAD.weight * (1 - hold);
+      this.#waves(knot, ARM + i, pull, hold * RAG_WAVES);
       if (pull.stream > 0) {
         line
           .copy(pull.towards)
@@ -190,14 +200,14 @@ export class Arm {
     });
 
     for (let round = 0; round < ROUNDS; round++) this.#constrain(hold);
-    for (const knot of [...this.#knots, ...this.#rag]) {
-      const { place, next, speed } = knot;
+    for (const { place, next, speed } of this.#knots) {
       speed.copy(next).sub(place).add(moved).divideScalar(seconds);
-      if (this.#rag.includes(knot) && speed.length() > RAG.fastest) {
-        speed.setLength(RAG.fastest);
-        next.copy(place).sub(moved).addScaledVector(speed, seconds);
-      }
       place.copy(next);
+    }
+    for (const { place, next, speed } of this.#rag) {
+      speed.copy(next).sub(place).add(moved).divideScalar(seconds);
+      speed.clampLength(0, RAG.fastest);
+      place.sub(moved).addScaledVector(speed, seconds);
     }
     if (hold < 1) {
       // It falls with the sleeve now, and would start from there if it were held again.
@@ -210,12 +220,12 @@ export class Arm {
   write(pull: Pull): void {
     const { shoulders, hold } = pull;
     const last = this.#knots.length - 1;
-    this.#knots.forEach(({ name, place }, i) => {
+    this.#knots.forEach(({ bone, place }, i) => {
       const [from, to] = [this.#knots[Math.max(i - 1, 0)], this.#knots[Math.min(i + 1, last)]];
       if (!from || !to) return;
       this.#follow(from, to, shoulders.turn, turn);
       if (i < last) {
-        this.#rig.put(name, place, turn);
+        put(bone, place, turn);
         return;
       }
       handTurn.copy(shoulders.turn);
@@ -223,17 +233,17 @@ export class Arm {
       handTurn.multiply(part.setFromAxisAngle(X, -this.#wrist.value));
       handTurn.slerp(turn, 1 - OWN_TURN * hold);
       this.#layDown(place, shoulders.turn);
-      this.#rig.put(name, place, handTurn);
-      this.#finger('fingers', this.#fingers, place, X, -this.#grip);
-      this.#finger('thumb', this.#thumb, place, X, -this.#grip * 0.6);
+      put(bone, place, handTurn);
+      finger(this.#fingerBone, this.#fingers, place, -this.#grip);
+      finger(this.#thumbBone, this.#thumb, place, -this.#grip * 0.6);
     });
     const [first, second] = this.#rag;
     const before = this.#knots[ARM - 1];
     if (!first || !second || !before) return;
     this.#follow(first, second, shoulders.turn, turn);
-    this.#rig.put(second.name, second.place, turn);
+    put(second.bone, second.place, turn);
     this.#follow(before, second, shoulders.turn, turn);
-    this.#rig.put(first.name, first.place, turn);
+    put(first.bone, first.place, turn);
   }
 
   /** Fingers are hard: a hand that comes near the floor turns up until they lie on it. */
@@ -252,10 +262,14 @@ export class Arm {
     handTurn.premultiply(part.setFromUnitVectors(way.normalize(), line.normalize()));
   }
 
-  #finger(name: string, offset: Vector3, hand: Vector3, axis: Vector3, bends: number): void {
-    way.copy(offset).applyQuaternion(handTurn).add(hand);
-    turn.copy(handTurn).multiply(part.setFromAxisAngle(axis, bends));
-    this.#rig.put(`${name}_${this.#side}`, way, turn);
+  /** Adds to `way` what the air does to a joint. Both sleeves do it in their own time. */
+  #waves(knot: Knot, i: number, { wind, age, shoulders }: Pull, strong: number): void {
+    const air = Math.hypot(wind.x - knot.speed.x, wind.z - knot.speed.z);
+    const own = i * WAVES.later + this.#sign * 1.1;
+    const breeze = WAVES.calm * Math.sin(age * WAVES.slow - own);
+    const wave = WAVES.strong * Math.min(1, air / WAVES.full);
+    line.set(this.#sign * 0.55, 0.8, 0.25).applyQuaternion(shoulders.turn);
+    way.addScaledVector(line, strong * (breeze + wave * Math.sin(age * WAVES.pace - own)));
   }
 
   /** The turn that brings the line between two knots from rest to where it is now. */
@@ -301,12 +315,9 @@ export class Arm {
       apart(hand.next, first.next, first.rest.distanceTo(hand.rest), 1);
       apart(first.next, second.next, this.#ragLengths[0] ?? 0, 1);
     }
-    for (const { place, next } of [...knots, ...rag]) {
-      if (next.y >= least) continue;
-      next.y = least;
-      next.x += (place.x - next.x) * DEAD.friction * (1 - hold);
-      next.z += (place.z - next.z) * DEAD.friction * (1 - hold);
-    }
+    for (const knot of knots) stayAbove(knot, least, DEAD.friction * (1 - hold));
+    const leastRag = FLOOR.dead + (FLOOR.rag - FLOOR.dead) * hold;
+    for (const knot of rag) stayAbove(knot, leastRag, DEAD.friction * (1 - hold));
   }
 
   #hangStill(shoulder: Vector3, hand: Vector3, pull: Pull, posture: Posture): void {
@@ -331,6 +342,25 @@ export class Arm {
     Object.assign(this.#wrist, { value: posture.wrist, speed: 0 });
     Object.assign(this.#clasp, { value: posture.clasp, speed: 0 });
   }
+}
+
+function put(bone: Held, place: Vector3, turned: Quaternion): void {
+  bone.place.copy(place);
+  bone.turn.copy(turned);
+}
+
+/** Fingers bend at the end of the hand, whose turn is `handTurn`. */
+function finger(bone: Held, offset: Vector3, hand: Vector3, bends: number): void {
+  bone.place.copy(offset).applyQuaternion(handTurn).add(hand);
+  bone.turn.copy(handTurn).multiply(part.setFromAxisAngle(X, bends));
+}
+
+/** What touches the floor slides on it with so much friction. */
+function stayAbove({ place, next }: Knot, least: number, friction: number): void {
+  if (next.y >= least) return;
+  next.y = least;
+  next.x += (place.x - next.x) * friction;
+  next.z += (place.z - next.z) * friction;
 }
 
 function spring(): Spring {
