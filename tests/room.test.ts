@@ -374,3 +374,90 @@ describe('the grey room can be solved with the spells', () => {
     expect(objectOf(back, 'block')?.x).toBeCloseTo(-9);
   });
 });
+
+describe('the fight in the grey room', () => {
+  /** Stands somewhere and casts Ember at the jaguar for as long as it lives. */
+  const holdCast = (x: number, z: number) => {
+    let state: GameState = { ...game.start, player: { ...game.start.player, x, z, health: 1e6 } };
+    let strikes = 0;
+    for (let i = 0; i < 1500; i++) {
+      const [jaguar] = state.monsters;
+      if (!jaguar) throw new Error('No jaguar');
+      const aim = aimAt(state, { x: jaguar.x, y: jaguar.y + 0.6, z: jaguar.z });
+      const next = play(game, state, [{ ...press('cast'), ...aim }]);
+      const phases = next.events.flatMap((one) => (one.type === 'monster-phase' ? one.phase : []));
+      if (phases.includes('strike')) strikes++;
+      if (phases.includes('dead')) return { strikes, died: true };
+      state = next.state;
+    }
+    return { strikes, died: false };
+  };
+
+  it.each([
+    ['the start point', GREY_ROOM.start.x, GREY_ROOM.start.z],
+    ['the shrine', -3, 7.3],
+    ['the middle of its region', 0, 0],
+    ['the west of it', -7, -6],
+    ['the north of it', 0, -14],
+    ['a corner', 6, 5],
+  ])('is not won by standing still and casting from %s', (_, x, z) => {
+    expect(holdCast(x, z).strikes).toBeGreaterThan(0);
+  });
+
+  it('has no place in its region that is safe', () => {
+    const safe: string[] = [];
+    for (const [x, z] of [
+      ...[
+        [5.9, -12.7],
+        [5.85, -12.2],
+        [6.3, -13],
+        [-4.5, -3.3],
+        [-3, -4],
+        [-6.8, -14],
+      ],
+      ...[
+        [-10, 4],
+        [-9.5, -15],
+        [6.2, 3.6],
+        [0, 6.3],
+        [-10.6, -6],
+      ],
+    ] as [number, number][]) {
+      const from = { ...game.start, player: { ...game.start.player, x, z, health: 1e6 } };
+      const [jaguar] = from.monsters;
+      if (!jaguar) throw new Error('No jaguar');
+      const hunts = { ...jaguar, phase: 'approach' as const };
+      const { types } = play(game, { ...from, monsters: [hunts] }, still(1500));
+      if (!types.includes('hit')) safe.push(`${x}, ${z}`);
+    }
+    expect(safe).toEqual([]);
+  });
+
+  it('a roll along the rim of the pool goes its whole way', () => {
+    for (const z of [-13.42, -13.58, -13.7]) {
+      const from = { ...start, player: { ...start.player, x: 9, z } };
+      const { state } = play(game, from, [
+        { ...press('roll'), aimYaw: -Math.PI / 2, moveForward: 1 },
+        ...still(40),
+      ]);
+      expect(state.player.x).toBeCloseTo(9 + 4.5, 0);
+      expect(state.player.onGround).toBe(true);
+    }
+  });
+
+  it('nobody comes back to the floor in front of the darts', () => {
+    const { states } = runTo([
+      [-9, 9.5],
+      [-12.75, 9.5],
+      [-12.75, 4],
+    ]);
+    const last = states.at(-1) ?? start;
+    const on = play(
+      game,
+      last,
+      Array.from({ length: 40 }, () => ({ moveForward: 1 })),
+    ).state;
+    expect(on.player.z).toBeLessThan(1);
+    expect(on.player.safe.z).toBeGreaterThan(2);
+  });
+});

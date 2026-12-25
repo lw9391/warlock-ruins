@@ -2,7 +2,7 @@ import type { Who } from './events.ts';
 import type { Level, LevelObject } from './level.ts';
 import { MONSTERS } from './monsters.ts';
 import { wantsSolid } from './objects.ts';
-import type { Reaction, Touch } from './reactions.ts';
+import type { ObjectReaction, Touch } from './reactions.ts';
 import { forwards, overlaps, type Box, type Point } from './shapes.ts';
 import type { GameState, ObjectState } from './state.ts';
 import { CELL, PLAYER_HEIGHT, PLAYER_RADIUS, SLIDE_ALONG, SLIDE_TICKS } from './tuning.ts';
@@ -13,7 +13,7 @@ export function touchObject(
   turn: Turn,
   state: GameState,
   on: Who,
-  row: Reaction,
+  row: ObjectReaction,
   touch: Touch,
 ): GameState {
   const objects = state.objects.map((object) => {
@@ -31,7 +31,7 @@ function change(
   level: Level,
   state: GameState,
   object: ObjectState,
-  row: Reaction,
+  row: ObjectReaction,
   touch: Touch,
 ): ObjectState {
   switch (row.do) {
@@ -47,11 +47,9 @@ function change(
       return { ...object, hidden: false, shownTicks: row.ticks };
     case 'slide': {
       const slidesTo = nextCell(level, state, object, touch);
-      // Once moved, a hidden block stays revealed.
-      return slidesTo === null ? object : { ...object, slidesTo, shownTicks: 0 };
+      // Once moved, a hidden block stays revealed, even if it was just about to hide.
+      return slidesTo === null ? object : { ...object, slidesTo, shownTicks: 0, hidden: false };
     }
-    default:
-      return object;
   }
 }
 
@@ -120,6 +118,14 @@ export function settleObjects(turn: Turn, state: GameState): GameState {
   });
   return { ...state, objects };
 }
+
+/** After somebody was put somewhere, nothing may be solid around them. */
+export const makeRoom = (level: Level, state: GameState): readonly ObjectState[] =>
+  state.objects.map((object, i) => {
+    const spec = level.objects[i];
+    const isFree = !object.solid || !spec || !isInTheWay(boxOf(spec, object), state);
+    return isFree ? object : { ...object, solid: false };
+  });
 
 /** A block waits for whoever stands in its way. */
 function slide(spec: LevelObject, object: ObjectState, state: GameState): ObjectState {

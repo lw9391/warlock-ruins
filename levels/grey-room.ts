@@ -83,9 +83,9 @@ export const GREY_ROOM: Level = {
       kind: 'jaguar',
       x: 0,
       y: 0,
-      z: -11,
+      z: -4,
       yaw: SOUTH,
-      region: { minX: -7.5, maxX: 6.5, minZ: -14.5, maxZ: 4 },
+      region: { minX: -11, maxX: 6.5, minZ: -20, maxZ: 5.5 },
     },
   ],
   traps: [

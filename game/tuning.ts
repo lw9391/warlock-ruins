@@ -80,7 +80,7 @@ export const PUSH_OUT_SPEED = 9;
 /** How monsters find their way. Angles are in radians. */
 export const STEERING = {
   /** What it tries, one after the other, when something is in the way. */
-  detours: [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2],
+  detours: [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI],
   /** How far it looks ahead, as the time until it is there. */
   seconds: 0.25,
   /** How much a circle bends in or out at most when it is too wide or too narrow. */
@@ -89,10 +89,16 @@ export const STEERING = {
   slowest: 0.2,
   /** Near enough to its place at home, in metres. */
   arrived: 0.3,
+  /** How finely it looks at the ground in the way of an attack, in metres. */
+  step: 0.25,
+  /** Where it gets less far than this part of a step, something is in the way. */
+  straight: 0.99,
+  /** The part of its width that has to fit through where it looks ahead. */
+  body: 0.9,
 } as const;
 /** More monsters than this never attack at the same moment. The others circle. */
 export const MOST_ATTACKERS = 2;
-/** How far outside its region a monster still cares about the player, in metres. */
+/** How far out of its region a monster goes for a player whom it has noticed, in metres. */
 export const REGION_MARGIN = 1;
 
 /** How long a monster that is pushed away moves. */
@@ -121,6 +127,8 @@ export const CAMERA = {
   /** The part of the way to the height of the feet that it makes in each tick, and its most lag. */
   following: 0.2,
   mostBehind: 0.45,
+  /** Whoever covers more metres than this in a tick was put there, and it does not fly after them. */
+  jump: 1,
 } as const;
 /**
  * A spell leaves the staff, but the reticle is seen from beside the head. Near a wall the two may

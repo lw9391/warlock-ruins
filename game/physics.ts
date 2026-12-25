@@ -60,11 +60,6 @@ export class Physics {
   private constructor(level: Level) {
     this.#level = level;
     this.#still = new RAPIER.World(RESTING);
-    const ids = new Set<string>();
-    for (const { id } of [...level.objects, ...level.monsters, ...level.traps, ...level.shrines]) {
-      if (ids.has(id)) throw new Error(`Two things in the level are called "${id}"`);
-      ids.add(id);
-    }
     for (const solid of level.solids) {
       const { handle } = this.#addStill(solid, shapeOf(solid), SOLID);
       if (solid.unsafe) this.#unsafe.add(handle);

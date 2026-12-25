@@ -3,7 +3,7 @@ import { strikePlayer } from './hurt.ts';
 import type { LevelTrap } from './level.ts';
 import { MONSTERS } from './monsters.ts';
 import { hurtMonster } from './prowling.ts';
-import type { Reaction, Touch } from './reactions.ts';
+import type { Touch, TrapReaction } from './reactions.ts';
 import { alongLane, inArea, type Point } from './shapes.ts';
 import type { GameState, TrapPhase, TrapState } from './state.ts';
 import { TRAPS } from './traps.ts';
@@ -15,10 +15,9 @@ export function touchTrap(
   turn: Turn,
   state: GameState,
   on: Who,
-  row: Reaction,
+  row: TrapReaction,
   { at }: Touch,
 ): GameState {
-  if (row.do !== 'freeze') return state;
   turn.tell({ type: 'reacted', who: on, did: row.do, at });
   // Whatever it was about to do does not happen any more.
   const traps = state.traps.map((trap) => {

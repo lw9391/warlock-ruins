@@ -149,12 +149,17 @@ export interface MonsterState extends Standing, Timed {
   readonly phase: MonsterPhase;
   /** Metres per second that it really walks or pounces, always the way it faces. */
   readonly speed: number;
-  /** What the attack hits, set at the start of the wind-up and kept until the strike is over. */
+  /**
+   * What the attack hits, from the start of the wind-up until the strike is over. It turns after the
+   * player at first, and stays where it is from then on.
+   */
   readonly lane: Lane | null;
   /** Whom this attack has reached, so that it reaches nobody twice. */
   readonly met: readonly Who[];
   /** Ticks left that it circles around the player before it attacks. */
   readonly circleTicks: number;
+  /** Ticks left that it hunts whoever hurt it, outside of its region, too. */
+  readonly angryTicks: number;
   /** The way round: 1 has the player on its right. */
   readonly side: 1 | -1;
   readonly health: number;

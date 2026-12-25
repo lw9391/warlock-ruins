@@ -135,6 +135,8 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |
 | 1.6 | Jaguars keep apart while they circle, but one that pounces passes through another and may end inside of it for up to a second. With one in the grey room this does not happen; decide on it before a room has a group | The first room with a group |
 | 1.2 | The mouse was tested in a test browser only. Try Esc, switching windows and raw mouse movement in Chrome, Firefox and Safari | 1.9 (owner) |
+| 1.6 | If the jaguar dies too easily: with 90 health instead of 70 it strikes also when it is shot from more than 11 m away inside its region, where it now dies after 169 ticks, on its way over. That takes nine Ember Bolts, more than a full bar of mana | 1.9 (owner) |
+| 1.6 | If running in circles is too safe: with a lane that aims 28 ticks ahead of a runner and turns 3 rad/s, the jaguar hits somebody who never stops circling in 17 of 34 pounces instead of 2 of 54. Rolls still always work, but it then misses whoever stops at the last moment | 1.9 (owner) |
 | 1.7 | Shaking, flashes and dark edges have no sliders yet, and sounds no captions (DESIGN, section 10) | 4.5, 5.1 |
 | 1.7 | Force should ripple the air (ART_DIRECTION, section 1). It has rings and dust instead, since bending the picture needs a pass of its own | 4.4 |
 | 1.7 | An event `spell-landed` does not say which way the surface faces, so sparks fly in all directions from a wall | 2.8 |

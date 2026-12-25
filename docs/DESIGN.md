@@ -134,13 +134,13 @@ All have dark stone bodies and bone-white masks. Eyes turn red only while an att
 
 | Monster | Health* | Speed* | Attack | Wind-up* | Answer |
 |---|---|---|---|---|---|
-| **Jaguar Husk** | 40 | 5.5 m/s | Pounce along a lane, 1 damage | 0.5 s | Roll through; Force interrupts it |
+| **Jaguar Husk** | 70 | 5.5 m/s | Pounce along a lane 5 m long* and 1.4 m wide*, 1 damage. During the first half of the wind-up the lane turns after the player, slowly; then it stays | 0.5 s | Roll through, at any moment, or run aside in time; Force interrupts it |
 | **Obsidian Sentinel** | 80 | 1.5 m/s | Slam in a 3 m cone, 1 damage. Its front blocks damage | 0.9 s | Turn it with Force, or roll behind it; hit the core on its back |
 | **Mask Wraith** | 20 | 3 m/s | Bolt at 14 m/s, 1 damage | 0.7 s | Sight makes it vulnerable. It shimmers while charging, so it is fair without Sight |
 | **The Guardian** | 180 | Stays in place | A stone head and two hands: slam, sweep, volley | 1.0 to 1.2 s | See below |
 
 - At most two monsters attack at the same moment; the others circle.
-- Monsters stay in their own region and lose interest when the player leaves.
+- Monsters stay in their own region and lose interest when the player leaves, unless they are hurt. Then they hunt whoever did it at once, up to 12 m* outside of the region, and attack as soon as they can instead of circling. After 6 s* without a hit or a sight of the player they go home, where they are healthy again.
 - Combat is half of the game, so it cannot simply be run past: each wing's spell room and at least one secret per zone from the Plaza on stay sealed until the monsters guarding them are beaten. Once opened, that seal stays open.
 
 **The Guardian** uses everything the player has learned: Frost slows a slamming hand so it sticks in the floor, Force knocks the stuck hand away, and Ember burns the exposed head. Sight is not needed. A slam comes every 8 to 10 s*, with sweeps and volleys to dodge in between while mana refills, and a stuck hand gives an opening of 4 s*. Frost and Force cost 55 mana, which leaves three Ember Bolts out of 100 mana or five out of 125: six openings, or four. A full fight should take 1.5 to 2.5 minutes*. There is one phase, but the sweeps and volleys come faster below half health.
