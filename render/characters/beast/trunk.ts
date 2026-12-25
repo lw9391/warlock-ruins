@@ -1,8 +1,9 @@
 import { Quaternion, Vector3 } from 'three';
 import { swing, type Spring } from '../../heroes/spring.ts';
-import { mixed, type Gait, type PerLeg } from './gait.ts';
+import type { Gait, PerLeg } from './gait.ts';
 import type { Posture } from './posture.ts';
 import type { BoneName, Rig } from './rig.ts';
+import { mixed } from '../curves.ts';
 
 const TAU = Math.PI * 2;
 const X = new Vector3(1, 0, 0);

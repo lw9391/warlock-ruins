@@ -91,16 +91,17 @@ class Monster {
     this.figure.update(world, shown);
     if (shown.phase === 'dead') this.#fallToDust(shown, world);
 
+    const whole = this.figure.whole !== false;
     // The flash is over before the world moves on, so it follows the player's own time.
-    this.#cover.wear(this.#flashFor > 0 ? this.#flat : null);
+    this.#cover.wear(whole && this.#flashFor > 0 ? this.#flat : null);
     this.#flashFor = Math.max(0, this.#flashFor - seconds);
-    this.#rime.visible = to.slowTicks > 0 && this.#cover.worn === null;
+    this.#rime.visible = whole && to.slowTicks > 0 && this.#cover.worn === null;
 
     const lane = blendLane(from, to, blend);
     if (lane) lanes.add(lane, shown.phase === 'windup' ? progress(shown) : 1);
 
     this.#barFor = Math.max(0, this.#barFor - world);
-    this.#bar.visible = this.#barFor > 0;
+    this.#bar.visible = whole && this.#barFor > 0;
     if (!this.#bar.visible) return;
     this.#bar.position.set(shown.x, shown.y + BAR_HEIGHT, shown.z);
     this.#bar.quaternion.copy(eye.quaternion);
