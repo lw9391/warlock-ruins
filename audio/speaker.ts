@@ -1,16 +1,18 @@
-import { AudioListener, PositionalAudio, Vector3 } from 'three';
+import { Audio, AudioListener, PositionalAudio } from 'three';
 import type { Camera } from '../game/state.ts';
 import type { Cue } from './cues.ts';
 import { SOUND_NAMES, SOUNDS, USUAL_LOUDNESS, type SoundName } from './sounds.ts';
 import { noise, RATE, synthesize } from './synth.ts';
 
-/** Sounds at once. A new one takes the place of the oldest. */
-const VOICES = 24;
+/** Sounds of the player and of the world at once. A new one takes the place of the oldest. */
+const VOICES = { own: 10, placed: 16 };
 /** The ear is at the camera, some metres behind the player: from here on it gets softer. */
 const NEAR = 6;
 const FAR = 60;
-/** Metres in front of the ear for the player's own sounds. */
-const AHEAD = 1;
+/** What a sound right ahead has in each ear. The player's own are as loud, but have no place. */
+const AHEAD = Math.SQRT1_2;
+/** On top of the slider. As loud as it can be without cracking when eight sounds begin at once. */
+const GAIN = 1.4;
 /** Several loud sounds at once are pressed together, in dB and seconds, instead of cracking. */
 const PRESS = { threshold: -14, knee: 8, ratio: 6, attack: 0.002, release: 0.15 };
 /** How many sounds back `heard` goes. */
@@ -28,8 +30,6 @@ export class Speaker {
     ]),
   );
   readonly #random = noise(5);
-  readonly #ear = new Vector3();
-  readonly #ahead = new Vector3();
   #volume = 1;
   #running = true;
   #sound: Playing | undefined;
@@ -37,7 +37,7 @@ export class Speaker {
   /** From 0 to 1, as on the slider. Halfway sounds about half as loud. */
   set volume(volume: number) {
     this.#volume = volume;
-    this.#sound?.listener.setMasterVolume(volume ** 2);
+    this.#sound?.listener.setMasterVolume(GAIN * volume ** 2);
   }
 
   /** Call it in a click. Later calls do nothing. */
@@ -48,7 +48,7 @@ export class Speaker {
     for (const [name, value] of Object.entries(PRESS))
       press[name as keyof typeof PRESS].value = value;
     listener.setFilter(press);
-    listener.gain.gain.value = this.#volume ** 2;
+    listener.gain.gain.value = GAIN * this.#volume ** 2;
     const buffers = new Map(
       [...this.#samples].map(([name, samples]) => {
         const buffer = listener.context.createBuffer(1, samples.length, RATE);
@@ -56,13 +56,14 @@ export class Speaker {
         return [name, buffer];
       }),
     );
-    const voices = Array.from({ length: VOICES }, () => {
+    const own = Array.from({ length: VOICES.own }, () => new Audio(listener));
+    const placed = Array.from({ length: VOICES.placed }, () => {
       const voice = new PositionalAudio(listener);
       // The other way of placing sounds loads its data first, and loses the first of them.
       voice.panner.panningModel = 'equalpower';
       return voice.setRefDistance(NEAR).setMaxDistance(FAR);
     });
-    this.#sound = { listener, buffers, voices, next: 0 };
+    this.#sound = { listener, buffers, own, placed };
     this.running = this.#running;
   }
 
@@ -77,12 +78,9 @@ export class Speaker {
 
   /** The ear is where the picture is seen from. */
   listenFrom({ x, y, z, yaw, pitch }: Camera): void {
-    const level = Math.cos(pitch);
-    this.#ahead.set(-Math.sin(yaw) * level, Math.sin(pitch), -Math.cos(yaw) * level);
-    this.#ear.set(x, y, z);
     const listener = this.#sound?.listener;
     if (!listener) return;
-    listener.position.copy(this.#ear);
+    listener.position.set(x, y, z);
     listener.rotation.set(pitch, yaw, 0, 'YXZ');
     listener.updateMatrixWorld();
   }
@@ -92,28 +90,39 @@ export class Speaker {
     if (this.heard.length > REMEMBERED) this.heard.shift();
     // Nothing piles up for later while the browser holds the sound back.
     if (this.#sound?.listener.context.state !== 'running') return;
-    const { voices, buffers } = this.#sound;
-    const voice = voices[this.#sound.next];
+    const { own, placed, buffers } = this.#sound;
+    const voice = at ? takeOldest(placed) : takeOldest(own);
     const buffer = buffers.get(sound);
     if (!voice || !buffer) return;
-    this.#sound.next = (this.#sound.next + 1) % VOICES;
     if (voice.isPlaying) voice.stop();
     const { varies } = SOUNDS[sound];
-    if (at) voice.position.set(at.x, at.y + 1, at.z);
-    else voice.position.copy(this.#ear).addScaledVector(this.#ahead, AHEAD);
+    if (at && voice instanceof PositionalAudio) {
+      // Three would let it glide here from its last place. A sound stays where it began.
+      const { positionX, positionY, positionZ } = voice.panner;
+      [positionX.value, positionY.value, positionZ.value] = [at.x, at.y + 1, at.z];
+    }
     // Small differences each time, or repeats tire.
     voice.setBuffer(buffer);
     voice.setPlaybackRate(higher * (1 + varies * this.#random()));
-    voice.setVolume(10 ** ((louder + 12 * varies * this.#random()) / 20));
+    const share = 10 ** ((louder + 12 * varies * this.#random()) / 20);
+    // Not `setVolume`, which glides there and blunts the beginning.
+    voice.gain.gain.value = at ? share : share * AHEAD;
     voice.play();
-    voice.updateMatrixWorld();
   }
 }
 
 interface Playing {
   readonly listener: AudioListener;
   readonly buffers: ReadonlyMap<SoundName, AudioBuffer>;
-  readonly voices: readonly PositionalAudio[];
-  /** The voice that has been in use the longest. */
-  next: number;
+  /** For what the player does or feels. It is always near, however far the player gets. */
+  readonly own: Audio[];
+  /** For what happens somewhere. */
+  readonly placed: PositionalAudio[];
+}
+
+/** The one that has been in use the longest, which is now the one in use the shortest. */
+function takeOldest<Voice>(voices: Voice[]): Voice | undefined {
+  const voice = voices.shift();
+  if (voice) voices.push(voice);
+  return voice;
 }

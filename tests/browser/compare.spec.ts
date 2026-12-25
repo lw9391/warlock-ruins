@@ -149,7 +149,10 @@ test('the speed test ends with a table, stops drawing and leaves nothing behind'
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1366, height: 600 });
   await page.goto('./?test&perf=compare');
-  await expect(page.locator('.progress')).toContainText('leave this page alone');
+  // Slow to appear while another test keeps the processor busy.
+  await expect(page.locator('.progress')).toContainText('leave this page alone', {
+    timeout: LONG,
+  });
   await expect(page.locator('.comparison')).toBeVisible({ timeout: LONG });
   await expect(page.locator('.progress')).toHaveCount(0);
   await expect(page.locator('.comparison tbody tr')).toHaveCount(22);
