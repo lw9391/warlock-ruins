@@ -116,8 +116,23 @@ export function blendMonster(from: MonsterState, to: MonsterState, amount: numbe
   };
 }
 
-/** What an attack covers. While the wind-up still follows the player it turns smoothly. */
+/**
+ * What an attack covers. While the wind-up still follows the player it turns smoothly, but only on
+ * flat floor: turned between two ticks, it would dip into the steps of a stair.
+ */
 export function blendLane(from: MonsterState, to: MonsterState, amount: number): Lane | null {
   if (!to.lane || !from.lane || from.phase !== to.phase) return to.lane;
-  return { ...to.lane, yaw: blendYaw(from.lane, to.lane, amount) };
+  // The same shape as in the tick before does not have to be drawn anew.
+  if (from.lane.yaw === to.lane.yaw) return to.lane;
+  const { lane } = to;
+  const { ground } = lane;
+  const yaw = blendYaw(from.lane, lane, amount);
+  if (!ground) return { ...lane, yaw };
+  if (ground.some((piece) => piece.some(({ y }) => y !== ground[0]?.[0]?.y))) return lane;
+  const [sin, cos] = [Math.sin(yaw - lane.yaw), Math.cos(yaw - lane.yaw)];
+  const turned = ({ x, y, z }: Point): Point => {
+    const [toX, toZ] = [x - lane.x, z - lane.z];
+    return { x: lane.x + toX * cos + toZ * sin, y, z: lane.z + toZ * cos - toX * sin };
+  };
+  return { ...lane, yaw, ground: ground.map((piece) => piece.map(turned)) };
 }

@@ -1,4 +1,5 @@
 import type { Who } from './events.ts';
+import { isOnGround } from './ground.ts';
 import { strikePlayer } from './hurt.ts';
 import type { Level } from './level.ts';
 import { MONSTERS, startMonster } from './monsters.ts';
@@ -171,7 +172,7 @@ export function moveMonsters(turn: Turn, state: GameState): GameState {
     const monster = next.monsters.find((one) => one.id === id);
     if (!monster) continue;
     const acts = monster.onGround ? move(turn, next, monster) : fallOn(turn, monster);
-    const moved = backHome(turn, settle(turn, pushOn(turn, acts)));
+    const moved = backHome(turn, breakOff(turn, settle(turn, pushOn(turn, acts))));
     next = { ...next, monsters: next.monsters.map((one) => (one.id === id ? moved : one)) };
     if (moved.phase === 'strike') next = strike(turn, next, monster, moved);
   }
@@ -218,6 +219,12 @@ function settle({ level, walkers }: Turn, monster: MonsterState): MonsterState {
   if (!monster.onGround || monster.y <= level.fallBelow) return monster;
   const { y, onGround } = walkers[monster.kind].walk(monster, 0, 0);
   return onGround ? { ...monster, y } : { ...monster, onGround };
+}
+
+/** Nobody attacks in the air. */
+function breakOff(turn: Turn, monster: MonsterState): MonsterState {
+  const attacks = monster.phase === 'windup' || monster.phase === 'strike';
+  return attacks && !monster.onGround ? enter(turn, monster, 'recover') : monster;
 }
 
 function move(turn: Turn, state: GameState, before: MonsterState): MonsterState {
@@ -303,7 +310,7 @@ function prowl(turn: Turn, state: GameState, monster: MonsterState): MonsterStat
   if (
     monster.circleTicks === 0 &&
     attackers.length < MOST_ATTACKERS &&
-    isFreeFor(turn, monster, there, far)
+    isFreeFor(turn, monster, player)
   ) {
     if (far > attack.distance) return steer(turn, state, monster, there, speed);
     const faces = head(turn, monster, there, 0);
@@ -391,14 +398,20 @@ function laneFor(turn: Turn, monster: MonsterState, yaw: number): Lane {
   const { lane, radius } = MONSTERS[monster.kind];
   const { x, y, z } = monster;
   const length = wayFor(turn, monster, yaw, lane.length - radius) + radius;
-  return { x, y, z, yaw, width: lane.width, length };
+  const strip = { x, y, z, yaw, width: lane.width, length };
+  return { ...strip, ground: turn.physics.groundOf(strip) };
 }
 
-/** Whether nothing keeps an attack from the player, who is so far away. */
-function isFreeFor(turn: Turn, monster: MonsterState, yaw: number, far: number): boolean {
-  const { lane, radius } = MONSTERS[monster.kind];
+/**
+ * Whether nothing keeps an attack from the player, who is so far away. From where it would attack,
+ * they have to stand on the floor that it covers, too.
+ */
+function isFreeFor(turn: Turn, monster: MonsterState, player: Player): boolean {
+  const { lane, radius, attack } = MONSTERS[monster.kind];
+  const [far, yaw] = [distance(monster, player), yawTo(monster, player)];
   const needed = Math.min(far, lane.length) - radius;
-  return needed <= 0 || wayFor(turn, monster, yaw, needed) >= needed;
+  if (needed > 0 && wayFor(turn, monster, yaw, needed) < needed) return false;
+  return far > attack.distance || isOnGround(laneFor(turn, monster, yaw), player);
 }
 
 /** How far it could go straight on, at most `most` metres. */
@@ -452,7 +465,7 @@ function strike(
   const { player } = state;
   const { radius, height, damage } = MONSTERS[kind];
   const at = lane && alongLane(lane, player);
-  if (!lane || at === null || met.includes('player')) return state;
+  if (!lane || at === null || met.includes('player') || !isOnGround(lane, player)) return state;
   const [tail, nose] = [distance(lane, before) - radius, distance(lane, { x, y, z }) + radius];
   if (at < tail || at > nose) return state;
   if (player.y >= y + height || y >= player.y + PLAYER_HEIGHT) return state;

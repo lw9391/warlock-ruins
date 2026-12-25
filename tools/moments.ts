@@ -1,5 +1,6 @@
 import type { TestHook } from '../app/test-hook.ts';
-import { along, forwards, type Lane, type Point } from '../game/shapes.ts';
+import { groundOf } from '../game/ground.ts';
+import { along, forwards, yawTo, type Lane, type Point } from '../game/shapes.ts';
 import type { NewEvent } from '../game/events.ts';
 import { SPELLS, type Spell } from '../game/spells.ts';
 import type {
@@ -171,7 +172,26 @@ const PILLAR = { x: -2.55, y: 1.4, z: -2.4 };
 const POOL = { x: 11, y: -0.15, z: -15.25 };
 const BLOCK = { x: -8, y: 0.6, z: -16 };
 
+/** A wind-up on uneven ground, where the red shape has to follow the floor. */
+const uneven = (name: string, from: Point, to: Point): Moment => {
+  const foe = { ...from, yaw: yawTo(from, to) };
+  const lane = { ...foe, length: LANE.length, width: LANE.width };
+  const ground = groundOf(GREY_ROOM.solids, lane);
+  return {
+    name,
+    at: { ...to, yaw: yawTo(to, from) },
+    pitch: -0.1,
+    then: [
+      { ticks: 18, state: (tick) => jaguar('windup', tick, { ...foe, lane: { ...lane, ground } }) },
+    ],
+  };
+};
+
 export const MOMENTS: readonly Moment[] = [
+  uneven('windup-stairs-up', { x: 6.6, y: 0, z: 3.7 }, { x: 9.9, y: 1.2, z: 3.9 }),
+  uneven('windup-stairs-down', { x: 10.4, y: 1.2, z: 3.75 }, { x: 7.2, y: 0, z: 3.6 }),
+  uneven('windup-ramp', { x: 10.4, y: 1.2, z: -0.3 }, { x: 7.3, y: 0.22, z: -0.2 }),
+  uneven('windup-edge', { x: 13.2, y: 1.2, z: 8.6 }, { x: 10.7, y: 1.2, z: 8.6 }),
   { name: 'cast-ember', at: FIGHT, given: facing, then: [cast('ember', FIGHT, 5)] },
   { name: 'cast-ember-flight', at: FIGHT, given: facing, then: [cast('ember', FIGHT, 9)] },
   {

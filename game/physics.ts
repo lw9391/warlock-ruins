@@ -1,7 +1,8 @@
 import RAPIER, { type Collider, type Shape, type World } from '@dimforge/rapier3d-compat';
+import { groundOf } from './ground.ts';
 import type { Level, Solid } from './level.ts';
 import { MONSTERS } from './monsters.ts';
-import { along, type Box, type Point } from './shapes.ts';
+import { along, type Box, type Lane, type Point } from './shapes.ts';
 import type { GameState } from './state.ts';
 import { STEP_HEIGHT } from './tuning.ts';
 import { Walker } from './walker.ts';
@@ -217,6 +218,11 @@ export class Physics {
   isPit(at: Point, fallBelow: number): boolean {
     const y = at.y + STEP_HEIGHT;
     return this.floorUnder({ ...at, y }, y - fallBelow) === null;
+  }
+
+  /** The floor that an attack covers. */
+  groundOf(lane: Lane): NonNullable<Lane['ground']> {
+    return groundOf(this.#walls, lane);
   }
 
   /** A body that walks. It is not in anybody's way, and it keeps no place of its own. */

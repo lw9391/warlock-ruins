@@ -34,6 +34,11 @@ export interface Area {
 export interface Lane extends Standing {
   readonly length: number;
   readonly width: number;
+  /**
+   * The floor that it covers: pieces with straight sides, each flat or sloped, going round. Without
+   * them all of it is flat and as high as its start.
+   */
+  readonly ground?: readonly (readonly Point[])[];
 }
 
 /** The way someone looks: up and down is `pitch`, in radians, positive upwards. */
@@ -89,6 +94,29 @@ export function alongLane(lane: Lane, point: Point): number | null {
   const along = x * ahead.x + z * ahead.z;
   const aside = Math.abs(x * ahead.z - z * ahead.x);
   return along < 0 || along > lane.length || aside > lane.width / 2 ? null : along;
+}
+
+/** The point of a flat or sloped piece of floor that is nearest to a place, seen from above. */
+export function nearestOn(piece: readonly Point[], { x, z }: Pick<Point, 'x' | 'z'>): Point {
+  let [normalX, normalY, normalZ] = [0, 0, 0];
+  let [least, near] = [Infinity, piece[0] ?? { x, y: 0, z }];
+  let sides = 0;
+  for (const [i, a] of piece.entries()) {
+    const b = piece[(i + 1) % piece.length] ?? a;
+    normalX += (a.y - b.y) * (a.z + b.z);
+    normalY += (a.z - b.z) * (a.x + b.x);
+    normalZ += (a.x - b.x) * (a.y + b.y);
+    const [toX, toZ] = [b.x - a.x, b.z - a.z];
+    sides += Math.sign(toX * (z - a.z) - toZ * (x - a.x));
+    const share = ((x - a.x) * toX + (z - a.z) * toZ) / (toX * toX + toZ * toZ || 1);
+    const on = along(a, { x: toX, y: b.y - a.y, z: toZ }, Math.min(1, Math.max(0, share)));
+    const far = Math.hypot(on.x - x, on.z - z);
+    if (far < least) [least, near] = [far, on];
+  }
+  if (Math.abs(sides) < piece.length) return near;
+  // Inside, and as high as the piece is there.
+  const y = near.y - (normalX * (x - near.x) + normalZ * (z - near.z)) / normalY;
+  return { x, y, z };
 }
 
 /** Whether two boxes share any space. Touching is not sharing, and neither is a rounding error. */

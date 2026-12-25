@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from './events.ts';
 import { Game } from './game.ts';
+import { groundOf } from './ground.ts';
 import type { Intent } from './intent.ts';
 import type { Level, MonsterSpawn } from './level.ts';
 import { MONSTERS } from './monsters.ts';
@@ -629,6 +630,57 @@ describe('a jaguar at an edge', () => {
     expect(lands).toMatchObject({ y: 0, phase: 'approach' });
     expect(lands?.z).toBeLessThanOrEqual(-3);
     expect(lands?.z).toBeGreaterThan(-3.2);
+  });
+
+  it('attacks nobody through the edge, from above or from below', async () => {
+    // So low that the two bodies are beside each other, and both within the width of the lane.
+    const { game } = await above(0.9);
+    const [up, down] = [
+      { x: 3.9, y: 0.9 },
+      { x: 4.5, y: 0 },
+    ];
+    for (const its of [up, down]) {
+      for (const theirs of [up, down]) {
+        const isSame = its === theirs;
+        const [from, to] = [
+          { ...its, z: -6 },
+          { ...theirs, z: -9 },
+        ];
+        const at = withPlayer(game.start, { ...to, health: 1e6 });
+
+        const yaw = yawTo(from, to);
+        const waits = { ...from, phase: 'approach', circleTicks: 0, yaw } as const;
+        const { state } = play(game, withMonster(at, waits), [{}]);
+        expect(monsterOf(state).phase).toBe(isSame ? 'windup' : 'approach');
+
+        // And a pounce that has begun hits nobody on the other floor.
+        const strip = { ...from, yaw: 0, length: 5, width: 1.4 };
+        const lane = {
+          ...strip,
+          ground: groundOf([FLOOR, box([-4, 4], [0, 0.9], [-12, -4])], strip),
+        };
+        const strikes = { ...from, yaw: 0, lane, phase: 'strike', length: JAGUAR_STRIKE } as const;
+        const { types } = play(game, withMonster(at, strikes), still(JAGUAR_STRIKE - 1));
+        expect(types.includes('hit')).toBe(isSame);
+      }
+    }
+  });
+
+  it('ends a pounce in the tick in which it slips off, and falls straight down', async () => {
+    const { game } = await above(1.5);
+    const lane = { x: 3.4, y: 1.5, z: -6, yaw: -Math.PI / 4, length: 5, width: 1.4 };
+    const strikes = { ...lane, lane, phase: 'strike', length: JAGUAR_STRIKE } as const;
+    const from = withPlayer(withMonster(game.start, strikes), { x: 6, z: -8.6 });
+    const { states, types } = play(game, from, still(60));
+    const attacks = states.map(monsterOf).filter(({ phase }) => phase === 'strike');
+    expect(attacks.every(({ onGround }) => onGround)).toBe(true);
+    const falls = states.map(monsterOf).filter(({ onGround }) => !onGround);
+    expect(falls.length).toBeGreaterThan(15);
+    expect(
+      falls.every(({ phase, lane, speed }) => phase === 'recover' && !lane && speed === 0),
+    ).toBe(true);
+    expect(falls.at(-1)?.x).toBeCloseTo(falls[0]?.x ?? 0);
+    expect(types).not.toContain('hit');
   });
 
   it('gets round the corner of a pit, however near to it it stands', async () => {

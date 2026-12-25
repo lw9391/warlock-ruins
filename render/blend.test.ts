@@ -121,5 +121,20 @@ describe('a monster as drawn', () => {
     expect(between({ lane: null }, { lane: lane(1.2) })).toEqual(lane(1.2));
     // No longer than it can hit.
     expect(between({ lane: lane(1) }, { phase: 'recover', lane: null })).toBeNull();
+
+    // With its floor when that is flat, and not at all over steps, which it would dip into.
+    const on = (yaw: number, y: number) => ({
+      ...lane(yaw),
+      ground: [
+        [
+          { x: 1, y: 0, z: 2 },
+          { x: 1 - Math.sin(yaw), y, z: 2 - Math.cos(yaw) },
+        ],
+      ],
+    });
+    const end = between({ lane: on(1, 0) }, { lane: on(1.2, 0) })?.ground?.[0]?.[1];
+    expect(end?.x).toBeCloseTo(1 - Math.sin(1.1));
+    expect(end?.z).toBeCloseTo(2 - Math.cos(1.1));
+    expect(between({ lane: on(1, 0.3) }, { lane: on(1.2, 0.3) })).toEqual(on(1.2, 0.3));
   });
 });
