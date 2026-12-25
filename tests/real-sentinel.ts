@@ -1,29 +1,11 @@
-import { readFile } from 'node:fs/promises';
-import { NodeIO } from '@gltf-transform/core';
-import { SkinnedMesh, Vector3, type Group } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Vector3, type SkinnedMesh } from 'three';
 import type { SentinelState } from '../render/characters/sentinel/posture.ts';
 import type { Sentinel } from '../render/characters/sentinel/sentinel.ts';
+import { skinIn } from '../tools/assets/sentinel/file.ts';
 
-export const SENTINEL = 'public/assets/characters/sentinel.glb';
+export { realSentinel, SENTINEL } from '../tools/assets/sentinel/file.ts';
 
-/** The sentinel as the game loads it, but without its pictures, which Node cannot open. */
-export async function realSentinel(): Promise<Group> {
-  const io = new NodeIO();
-  const file = await io.readBinary(await readFile(SENTINEL));
-  for (const picture of file.getRoot().listTextures()) picture.dispose();
-  const bytes = new Uint8Array(await io.writeBinary(file));
-  return (await new GLTFLoader().parseAsync(bytes.buffer, '')).scene;
-}
-
-export function skinOf(sentinel: Sentinel): SkinnedMesh {
-  let skin: SkinnedMesh | undefined;
-  sentinel.root.traverse((item) => {
-    if (item instanceof SkinnedMesh) skin = item as SkinnedMesh;
-  });
-  if (!skin) throw new Error('No skin');
-  return skin;
-}
+export const skinOf = (sentinel: Sentinel): SkinnedMesh => skinIn(sentinel.root);
 
 /** Shows a state, and moves the root over the ground as the game does. */
 export function show(sentinel: Sentinel, seconds: number, state: SentinelState): void {

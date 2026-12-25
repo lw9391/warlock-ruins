@@ -22,6 +22,8 @@ smallest first; the stones themselves stay.
 | `layout.py` | How the facets are laid flat |
 | `pictures.py` | The two pictures: every pixel is asked where it lies on the stones |
 | `build.py` | Puts all of it together, checks the limits and writes the file |
+| `heap.ts` | Lets the stones of the dead statue fall, and writes down where they come to rest |
+| `file.ts` | Reads the finished file without a browser, also as single convex stones, for `heap.ts` and the tests |
 
 Coordinates in the Python files are (side, forward, up); in the file the left is +X, up +Y and it
 faces +Z, with its feet at 0.
@@ -32,6 +34,11 @@ stone, more the farther it is from the core, so that light can run along the pal
 
 **Limits**, checked again by `tests/sentinel-file.test.ts`: one mesh, one material, 8,000 triangles,
 one bone for each corner, one picture of colours and one of normals up to 1024 x 1024, 3 MB, no clips.
+
+**The heap** that is left of a dead sentinel is not drawn by hand, or its stones would hover or stand on
+a point. `node tools/assets/sentinel/heap.ts` drops them one after the other with the physics of the
+game and writes `render/characters/sentinel/heap.ts`. Run it again when the stones have changed;
+`tests/sentinel-stones.test.ts` fails when one of them no longer lies on something.
 
 **Movement** is in `render/characters/sentinel/`. `npm run strips:sentinel` saves strips of all
 movements, `npm run strips:sentinel -- film` a film of a fight; both go to `shots/`.
