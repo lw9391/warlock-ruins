@@ -68,7 +68,7 @@ In order of value:
 |---|---|---|
 | Warlock | Tall pointed hood, short uneven cape, staff with a floating orb. Robe `#2B2F5A`, trim `#E8DCC0`, against warm stone | The mage of KayKit's Adventurers pack (CC0), recoloured, with a code-built hood and staff |
 | Jaguar Husk | Low, long, gaunt and dark, shoulder blades above the back, oversized bone-white mask; in the wind-up flat on the ground with the tail straight up | Our own skinned body, sculpted and moved by code (`render/characters/beast/`). The game still shows the older one of rigid parts |
-| Obsidian Sentinel | 2.4 m slab with a block shield; pale cracked core on its back | Rigid parts, moved by code |
+| Obsidian Sentinel | 2.4 m slab, leaning ahead behind a block shield with stepped frets; a small bone-white mask low between spiked shoulders, one long arm that ends in a stone fist; pale cracked core on its back. In the wind-up the shield is swung aside and the fist held high | Our own skinned body of rigid stones, built and moved by code (`render/characters/sentinel/`). Not in the game yet |
 | Mask Wraith | Tall, calm, bone-white mask with a crown of splinters, floating over dark torn cloth that ends in points above the ground; in the wind-up it rises and spreads its long sleeves like a kite | Our own skinned body, made and moved by code (`render/characters/wraith/`). Not in the game yet |
 | Guardian | Giant stone head, two floating hands | Rigid parts, moved by code |
 
@@ -81,8 +81,9 @@ In order of value:
 
 - **Warlock: the pack.** `Mage.glb` has 76 clips on one skeleton. Looked at in the scene: idle, run, cast, hit and death fit as they are, and so do clips for Spirit Sight and healing. There is **no real roll**: the nearest is a 0.4 s dodge hop, stretched to the 0.6 s of the game's roll. If that does not feel right at the gate of milestone 1, the roll is moved by code. The body is short and wide, and in idle the staff points at the floor; both are for task 4.2.
 - **Jaguar Husk: our own body and movement.** No rigged big cat was found with a clear free licence and an attack, so the body is made by `tools/assets/beast/` and has no clips: `render/characters/beast/` works out every picture from the phase, its length, the speed and the direction, which keeps wind-up and pounce exactly on the rules' timing. It walks, trots and gallops with the footfalls of real cats, and paws that carry stay where they landed. Its eyes light up red (`#FF2338`) only in the wind-up. `npm run strips:beast` saves its movements to `shots/`.
+- **Obsidian Sentinel: our own body and movement.** `tools/assets/sentinel/` builds it of separate stones, one bone for each corner, with round stones in the joints so that nothing opens. There are no clips: `render/characters/sentinel/` works out every picture like the jaguar's. The weight goes over to one leg before the other is hauled ahead, feet that carry stay where they landed, the fist hits the ground 3 m ahead exactly when the strike ends and sticks there, and in death every stone falls by itself. Its eyes are red (`#FF2338`) only in the wind-up; its core glows in pale stone, brighter while it can be hurt. `npm run strips:sentinel` saves its movements to `shots/`.
 - **Mask Wraith: our own body and movement**, made by `tools/assets/wraith/`. Nobody is inside, so it hangs from its mask: `render/characters/wraith/` moves the mask by phase, and cloth and sleeves are worked out as real threads that are dragged after it. Until Spirit Sight shows it there are only a few drifting shards and a faint haze; in the wind-up a calm veil shows all of it, darker than bright stone and lighter than dark, and its eyes light up red. It never flickers, since that can bring on a seizure. `npm run strips:wraith` saves its movements to `shots/`.
-- **Sentinel, guardian:** rigid parts, as planned.
+- **Guardian:** rigid parts, as planned.
 
 ## 6. Effects
 

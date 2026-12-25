@@ -11,5 +11,6 @@ Every file in this folder, where it comes from and its licence.
 | `characters/heroes/quaternius.glb` | [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) and [Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html), Standard editions, by Quaternius | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) for both, from `License_Standard.txt` of each pack | Made by `tools/assets/heroes/quaternius/build.py`: the male Ranger's clothes with the head, fingers, eyebrows and beard of the base characters, moulded onto the shared skeleton, aged, thinned, recoloured and baked into one colour and one normal picture; skirt, cape and sleeves are our own |
 | `characters/jaguar.glb` | Our own: sculpted, painted and given its skeleton by code, without any model, picture or clip of others | Our own | Made by `tools/assets/beast/build.py` |
 | `characters/wraith.glb` | Our own: sewn, carved, painted and given its bones by code, without any model, picture or clip of others | Our own | Made by `tools/assets/wraith/build.py` |
+| `characters/sentinel.glb` | Our own: built of stones, painted and given its skeleton by code, without any model, picture or clip of others | Our own | Made by `tools/assets/sentinel/build.py` |
 
 Everything else that is seen so far is built by code.
