@@ -602,6 +602,35 @@ describe('a jaguar at an edge', () => {
     expect(late.filter(({ speed }) => speed > 0).length).toBeGreaterThan(late.length / 2);
   });
 
+  it('decides nothing before it stands, and falls when its floor is gone', async () => {
+    const { game } = await above(1.5);
+    const near = withPlayer(game.start, { z: 1 });
+    const falls = withMonster(near, { x: 1, y: 1.5, z: -2, yaw: 3, onGround: false });
+    const { states } = play(game, falls, still(60));
+    const air = states.map(monsterOf).filter(({ onGround }) => !onGround);
+    expect(air.length).toBeGreaterThan(15);
+    expect(air.every(({ phase, yaw }) => phase === 'idle' && yaw === 3)).toBe(true);
+    expect(monsterOf(states.at(-1) ?? near).phase).not.toBe('idle');
+
+    for (const y of [0.35, 1]) {
+      const stands = withMonster(near, { x: 1, y, z: -2, phase: 'stagger', length: 48 });
+      expect(monsterOf(play(game, stands, still(30)).state)).toMatchObject({ y: 0, x: 1, z: -2 });
+    }
+  });
+
+  it('does not jump so far that it lands in a pit', async () => {
+    const solids = [box([-20, 20], [-1, 0], [-30, -3]), box([-4, 4], [0, 1.5], [-12, -4])];
+    const begin = { x: 10, y: 0, z: -20, yaw: 0 };
+    const game = await start({ solids, start: begin, monsters: [jaguar(0, -20)] });
+    const jumps = { y: 1.5, z: -3.45, yaw: Math.PI, speed: 5.5, phase: 'approach' } as const;
+    const from = withMonster(game.start, { ...jumps, onGround: false, angryTicks: 360 });
+    const { states } = play(game, from, still(40));
+    const lands = states.map(monsterOf).find(({ onGround }) => onGround);
+    expect(lands).toMatchObject({ y: 0, phase: 'approach' });
+    expect(lands?.z).toBeLessThanOrEqual(-3);
+    expect(lands?.z).toBeGreaterThan(-3.2);
+  });
+
   it('gets round the corner of a pit, however near to it it stands', async () => {
     // The pit takes the quarter in the south-west, and home is across its corner.
     const solids = [box([-20, 20], [-1, 0], [-40, 0]), box([0, 20], [-1, 0], [0, 20])];
@@ -640,6 +669,13 @@ describe('a jaguar at an edge', () => {
     const end = monsterOf(play(game, withPlayer(pushed, { z: 9 }), still(40)).state);
     expect(end.y).toBe(0);
     expect(end.z).toBeCloseTo(-2.6, 0);
+    // A push in the air does not put it on the floor at once.
+    const low = withMonster(pushed, { y: 0.6, z: -3, onGround: false });
+    const heights = play(game, withPlayer(low, { z: 9 }), still(20)).states.map(
+      (one) => monsterOf(one).y,
+    );
+    expect(heights.at(-1)).toBe(0);
+    for (const [i, y] of heights.entries()) expect((heights[i - 1] ?? y) - y).toBeLessThan(0.1);
     const dead = { phase: 'dead', length: 96, y: 1.5, z: -2, onGround: false } as const;
     expect(monsterOf(play(game, withMonster(game.start, dead), still(40)).state).y).toBe(0);
   });

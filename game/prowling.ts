@@ -476,13 +476,13 @@ function pushOn(turn: Turn, monster: MonsterState): MonsterState {
 
 /**
  * Moves a monster some way over the ground, or over an edge that it can jump down from. It never
- * leaves its region or goes into a pit, and an attack stays on its floor.
+ * leaves its region or goes into a pit. The lane of an attack ends at every edge.
  */
 function go(turn: Turn, monster: MonsterState, yaw: number, way: number): MonsterState {
   if (!monster.onGround) return drift(turn, monster, yaw, way, 0);
   const { x, z } = forwards(yaw);
   const moved = turn.walkers[monster.kind].walk(monster, x * way, z * way);
-  const goes = moved.onGround || (monster.phase !== 'strike' && isDrop(turn, monster, moved));
+  const goes = moved.onGround || isDrop(turn, monster, moved);
   if (!goes || !isGround(turn, monster, moved)) return { ...monster, speed: 0 };
   const speed = distance(moved, monster) * TICKS_PER_SECOND;
   const { onGround } = moved;
