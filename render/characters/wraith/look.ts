@@ -60,10 +60,20 @@ const HAZE = {
   /** What its outline adds to the light behind it, and takes from it. */
   outline: { adds: 0.06, takes: 0.34 },
   /**
-   * While it charges, half of its shards only add light and the others only take it, and they change
-   * places all the time. So on bright stone and in the dark one half always stands out.
+   * While it charges, a steady veil over the whole body takes much light and adds a little: that
+   * darkens bright stone and lightens dark stone, so its shape stands out from both. Large shards
+   * add to it, half of them light and half of them dark. The warning lies in that contrast and never
+   * in speed, since quick flicker can bring on a seizure: the shards stay where they are on the
+   * body, have soft edges, and no shard changes more than once in a wind-up.
    */
-  charge: { adds: 0.55, takes: 1.25, changes: 1.3 },
+  charge: {
+    veil: { adds: 0.05, takes: 0.34 },
+    shards: { adds: 0.11, takes: 0.22, size: 3 },
+    /** Metres around the eyes that stay free, or their red would turn pink. */
+    spares: 0.1,
+    /** How often a shard changes from light to dark and back, in 1/s. */
+    changes: 0.35,
+  },
   tint: '#C9CBE8',
 } as const;
 
@@ -128,12 +138,13 @@ const SHARDS = /* glsl */ `
     return clamp(order * 0.8 + shard.y * 0.18, 0.0, 0.98) + 0.01;
   }
 
-  // Now and then a shard of an unseen body can be seen for a moment, and grows and shrinks.
+  // Now and then a shard of an unseen body can be seen for a moment, and grows and shrinks. While
+  // it charges they would only flicker in front of the haze, so they go.
   float drifts(vec2 skin) {
     vec2 shard = shardAt(skin + vec2(0.0, 0.05 * age));
     float turn = fract(age * ${number(LOOK.drifting.share / LOOK.drifting.seconds)} + shard.x * 7.0);
     float size = sin(3.1416 * min(1.0, turn / ${number(LOOK.drifting.share)}));
-    return step(${number(STRIPS)}, skin.y) * step(shard.y + 0.01, size * 0.75);
+    return step(${number(STRIPS)}, skin.y) * step(shard.y + 0.01, size * 0.75 * (1.0 - charge));
   }`;
 
 /**
@@ -273,14 +284,16 @@ export function hazeMaterial(veil: Veil): ShaderMaterial {
         float climbs = vRest.y * 21.0 - age * 2.3;
         float wave = 0.5 + 0.5 * sin(climbs + 2.0 * sin(vRest.x * 13.0 + vRest.z * 9.0 + age * 0.9));
         float outline = rim * rim * rim * (0.35 + 0.65 * wave);
-        // While it charges, streaks run up to the mask, quicker and quicker.
-        vec2 shard = shardAt(vSkin.xy * vec2(1.0, 0.45) - vec2(0.0, age * 0.55));
-        float flicker = 0.55 + 0.45 * smoothstep(0.35, 0.95, fract(shard.x + age * 2.6));
+        vec2 shard = shardAt(vSkin.xy / ${number(HAZE.charge.shards.size)});
         float turns = sin(6.2832 * (shard.x * 5.0 + age * ${number(HAZE.charge.changes)}));
-        float bright = clamp(0.5 + 2.5 * turns, 0.0, 1.0);
-        float streak = charge * (0.35 + 0.65 * rim) * flicker;
-        float adds = outline * ${number(HAZE.outline.adds)} + streak * bright * ${number(HAZE.charge.adds)};
-        float takes = outline * ${number(HAZE.outline.takes)} + streak * (1.0 - bright) * ${number(HAZE.charge.takes)};
+        float inside = 1.0 - smoothstep(0.7, 1.0, shard.y);
+        float bright = 0.5 + 0.5 * inside * clamp(1.6 * turns, -1.0, 1.0);
+        float eyes = distance(vRest, vec3(${EYES.map(number).join(', ')})) / ${number(HAZE.charge.spares)};
+        float charged = charge * (0.8 + 0.2 * rim) * smoothstep(0.6, 1.2, eyes);
+        float adds = outline * ${number(HAZE.outline.adds)}
+          + charged * (${number(HAZE.charge.veil.adds)} + bright * ${number(HAZE.charge.shards.adds)});
+        float takes = outline * ${number(HAZE.outline.takes)}
+          + charged * (${number(HAZE.charge.veil.takes)} + (1.0 - bright) * ${number(HAZE.charge.shards.takes)});
         float unseen = 1.0 - revealed;
         #ifdef USE_FOG
           unseen *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);

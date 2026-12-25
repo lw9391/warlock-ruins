@@ -2,6 +2,7 @@
 import {
   ACESFilmicToneMapping,
   AmbientLight,
+  Bone,
   BufferGeometry,
   Color,
   DirectionalLight,
@@ -15,21 +16,28 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
+  type Quaternion,
   Scene as World,
+  SRGBColorSpace,
   Vector3,
   WebGLRenderer,
+  type Object3D,
 } from 'three';
 import { loadWraith } from '../../render/characters/wraith/load.ts';
 import { createSharedUniforms } from '../../render/material.ts';
 import { Post } from '../../render/post.ts';
 import { CURRENT_SETTINGS } from '../../render/settings.ts';
 import type { WraithState } from '../../render/characters/wraith/state.ts';
-import { FIGHT, SCENES, WraithPlay } from './scenes.ts';
+import { FIGHT, RECOVER, SCENES, STRIKE, WINDUP, WraithPlay } from './scenes.ts';
 
 declare global {
   interface Window {
     drawWraith?: (order: Order) => string;
     measureWraith?: (order: Look) => Seen;
+    /** How much of the wraith changes too often while it winds up and strikes. */
+    measureFlashes?: (order: Watch) => Flashes;
+    /** What can be seen of its eyes. */
+    measureEyes?: (order: Look & { readonly view: View }) => Eyes;
     /** Pixels of a dead wraith that lie lower than the floor it lies on. */
     pixelsUnderFloor?: (seconds: number) => number;
     /** The next pictures of the film, or none when it is over. */
@@ -61,6 +69,30 @@ export interface Seen {
   readonly clearly: number;
   /** The share of them that get darker by as much. */
   readonly darker: number;
+  readonly pixels: number;
+}
+
+/** Pixels around the eyes. */
+export interface Eyes {
+  /** So red that they warn. */
+  readonly red: number;
+  /** Much darker than what is behind the wraith. */
+  readonly black: number;
+}
+
+export interface Watch {
+  readonly place: Place;
+  readonly revealed: number;
+  /**
+   * `flashes` are what can harm people with photosensitive epilepsy, as the WCAG count them. For
+   * `shimmer` the body is held still, so that only its light can change, and much less counts.
+   */
+  readonly of: keyof typeof TOO_OFTEN;
+}
+
+export interface Flashes {
+  /** The share of the pixels it covers that change too often. */
+  readonly often: number;
   readonly pixels: number;
 }
 
@@ -145,6 +177,8 @@ const PLACES_LIT = {
   day: { ...sunny, back: new Color('#C9B28C') },
   dark: { ...gloomy, back: new Color('#141826') },
   limestone: { ...sunny, back: new Color('#C9B690') },
+  /** As bright as the haze itself: before this it is hardest to see. */
+  worn: { ...sunny, back: new Color('#6E675C') },
   basalt: { ...gloomy, back: new Color('#33323C') },
 };
 
@@ -239,17 +273,34 @@ window.drawWraith = ({ name, views, pictures, across, place, from: begins, every
 const CLEARLY = 12;
 const MEASURED = { width: 480, height: 480 };
 
-/** The lightness of each pixel of the picture as it is now. */
-function lightness(): Float32Array {
+/** The picture as it is now: red, green, blue and alpha of each pixel. */
+function picture(): Uint8ClampedArray {
   post.render(STEP);
   const onto = canvasOf(MEASURED.width, MEASURED.height);
   onto.drawImage(renderer.domElement, 0, 0);
-  const { data } = onto.getImageData(0, 0, MEASURED.width, MEASURED.height);
-  return Float32Array.from({ length: data.length / 4 }, (_, i) => {
-    const [red = 0, green = 0, blue = 0] = data.subarray(i * 4, i * 4 + 3);
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  });
+  return onto.getImageData(0, 0, MEASURED.width, MEASURED.height).data;
 }
+
+/** One number for each pixel of the picture as it is now, from its red, green and blue. */
+function measured(colour: (value: number) => number): Float32Array {
+  const data = picture();
+  const result = new Float32Array(data.length / 4);
+  for (let i = 0; i < result.length; i++) {
+    const [red = 0, green = 0, blue = 0] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+    result[i] = 0.2126 * colour(red) + 0.7152 * colour(green) + 0.0722 * colour(blue);
+  }
+  return result;
+}
+
+/** How light it looks, 0 to 255. */
+const lightness = (): Float32Array => measured((value) => value);
+
+/** How much light it gives, 0 to 1. */
+const LINEAR = Array.from(
+  { length: 256 },
+  (_, i) => new Color().setRGB(i / 255, 0, 0, SRGBColorSpace).r,
+);
+const luminance = (): Float32Array => measured((value) => LINEAR[value] ?? 0);
 
 /** Plays to a moment of the last part, as the strips do. */
 function playTo({ parts, seconds }: Pick<Look, 'parts' | 'seconds'>, revealed: number): void {
@@ -285,6 +336,111 @@ window.measureWraith = ({ place, revealed, ...moment }) => {
     if (without - shown > CLEARLY) darker++;
   }
   return { change: sum / pixels, clearly: clearly / pixels, darker: darker / pixels, pixels };
+};
+
+/**
+ * Changes of relative luminance to and fro by `change` or more, and how many there may be in any
+ * second. Two make a flash, and three flashes are allowed. The shimmer comes, goes, and each shard
+ * may change once between.
+ */
+const TOO_OFTEN = {
+  flashes: { change: 0.1, most: 6 },
+  shimmer: { change: 0.02, most: 3 },
+} as const;
+/** Seconds before the wind-up from which it is watched, and after it: the strike and what follows. */
+const WATCHED = { before: 0.3, after: 0.7 } as const;
+
+/** The bones as they are now, and what puts them there again. */
+function pose(): () => void {
+  const bones: (readonly [Object3D, Vector3, Quaternion])[] = [];
+  wraith.root.traverse((bone) => {
+    if (bone instanceof Bone) bones.push([bone, bone.position.clone(), bone.quaternion.clone()]);
+  });
+  return () => {
+    for (const [bone, place, turn] of bones) {
+      bone.position.copy(place);
+      bone.quaternion.copy(turn);
+    }
+  };
+}
+
+window.measureFlashes = ({ place, revealed, of }) => {
+  sized(MEASURED.width, MEASURED.height);
+  const parts = [{ phase: 'approach', length: 1 }, WINDUP, STRIKE, RECOVER] as const;
+  const play = new WraithPlay({ name: '', every: 1, parts, revealed: [[0, revealed]] });
+  start(play);
+  while (play.time < 1 - WATCHED.before) advance(play);
+  light(place);
+  look({ ...PLACES.player, angle: 17 }, 0);
+  wraith.root.visible = false;
+  const empty = luminance();
+  wraith.root.visible = true;
+
+  const { change: least, most } = TOO_OFTEN[of];
+  const holdStill = of === 'shimmer' ? pose() : undefined;
+  const covered = new Uint8Array(empty.length);
+  const often = new Uint8Array(empty.length);
+  /** The lightest or darkest since the last change, and the way that went: 1 is lighter. */
+  const extreme = luminance();
+  const way = new Int8Array(empty.length);
+  const count = new Uint16Array(empty.length);
+  /** The times of the last changes of each pixel. */
+  const times = new Float32Array(empty.length * most).fill(-Infinity);
+  while (play.time < 1 + WINDUP.length + WATCHED.after) {
+    advance(play);
+    holdStill?.();
+    luminance().forEach((now, i) => {
+      if (Math.abs(now - (empty[i] ?? 0)) > 0.01) covered[i] = 1;
+      const [from = 0, went = 0, counted = 0] = [extreme[i], way[i], count[i]];
+      const change = now - from;
+      if (change * went > 0) extreme[i] = now;
+      if (Math.abs(change) < least || change * went > 0) return;
+      extreme[i] = now;
+      way[i] = Math.sign(change);
+      const at = i * most + (counted % most);
+      // One too many: it comes within a second of the one that is `most` changes back.
+      if (play.time - (times[at] ?? 0) <= 1) often[i] = 1;
+      times[at] = play.time;
+      count[i] = counted + 1;
+    });
+  }
+  const pixels = covered.reduce((sum, one) => sum + one, 0);
+  return { often: often.reduce((sum, one) => sum + one, 0) / pixels, pixels };
+};
+
+/** Metres around the middle between the eyes, seen from the bone of the mask, in which they lie. */
+const EYES = { middle: new Vector3(0, 0.02, 0.1), around: 0.1 } as const;
+/** A red as in PALETTE.danger, and what counts as black: a share of the light behind it. */
+const RED = { least: 150, over: 1.9 } as const;
+const BLACK = 0.45;
+
+window.measureEyes = ({ place, revealed, view, ...moment }) => {
+  sized(MEASURED.width, MEASURED.height);
+  playTo(moment, revealed);
+  light(place);
+  look(PLACES[view], 0);
+  wraith.root.visible = false;
+  const empty = lightness();
+  wraith.root.visible = true;
+  const data = picture();
+  const now = lightness();
+
+  const mask = wraith.root.getObjectByName('mask');
+  if (!mask) throw new Error('No mask');
+  const middle = mask.localToWorld(EYES.middle.clone());
+  const side = new Vector3(EYES.around, 0, 0).applyQuaternion(eye.quaternion).add(middle);
+  const [at, edge] = [middle.project(eye), side.project(eye)];
+  const [x, y] = [((at.x + 1) / 2) * MEASURED.width, ((1 - at.y) / 2) * MEASURED.height];
+  const around = Math.abs(edge.x - at.x) * (MEASURED.width / 2);
+
+  let [red, black] = [0, 0];
+  now.forEach((shown, i) => {
+    if (Math.hypot((i % MEASURED.width) - x, Math.floor(i / MEASURED.width) - y) > around) return;
+    const [r = 0, g = 0, b = 0] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+    if (r > RED.least && r > RED.over * Math.max(g, b)) red++;
+    if (shown < BLACK * (empty[i] ?? 0)) black++;
+  });
+  return { red, black };
 };
 
 window.pixelsUnderFloor = (seconds) => {

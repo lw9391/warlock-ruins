@@ -10,7 +10,7 @@
  *                                                  hood, hem, heap)
  *   npm run strips:wraith -- windup front 0.05     with so many seconds between two moments
  *   npm run strips:wraith -- windup front 0.05 dark    in the dark of the pyramid; or before
- *                                                  one stone: limestone, basalt
+ *                                                  one stone: limestone, worn, basalt
  *   npm run strips:wraith -- film                  the film (needs ffmpeg)
  *   npm run strips:wraith -- film 0 150            only so many pictures of it, from one on
  *   npm run strips:wraith -- time                  milliseconds of one update
