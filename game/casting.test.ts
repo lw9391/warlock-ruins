@@ -372,8 +372,9 @@ describe('Force', () => {
   });
 
   it('slides a block over the place of what has burnt', async () => {
-    const vines = { ...BLOCK, id: 'vines', kind: 'vines' as const, z: -5.2, groove: undefined };
-    delete vines.groove;
+    const vines: LevelObject = {
+      ...{ id: 'vines', kind: 'vines', ...box([-0.5, 0.5], [0, 2], [-5.7, -4.7]) },
+    };
     const game = await start({ objects: [BLOCK, vines] });
     expect(objectOf(play(game, game.start, [force, ...still(30)]).state, 'block').z).toBe(-4);
     const objects = game.start.objects.map((object) =>
