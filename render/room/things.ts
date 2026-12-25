@@ -67,6 +67,7 @@ abstract class Still implements Thing {
   constructor(object: LevelObject, { particles }: ThingParts) {
     this.object = object;
     this.particles = particles;
+    this.root.name = object.id;
   }
 
   update({ from, to, blend }: ThingMoment): void {
@@ -129,6 +130,7 @@ class Vines extends Still {
     super(object, parts);
     this.#material = parts.stone();
     this.#body = solidMesh(vineGeometry(object), this.#material);
+    this.#body.name = 'vines';
     this.root.add(this.#body);
     const { height, depth } = object;
     const middle = { x: 0, y: height * 0.5, z: 0 };
@@ -234,7 +236,7 @@ class Water extends Still {
     this.#cracks = new Mesh(cracks, new MeshBasicMaterial({ color: '#1F5C7E', side: DoubleSide }));
     this.#cracks.position.y = 0.055;
     this.#sheet.add(ice, this.#cracks);
-    this.#sheet.name = 'ice';
+    this.#sheet.name = 'sheet';
     this.#sheet.visible = false;
     this.#sheet.position.y = height - 0.04;
     this.root.add(water, this.#sheet);
@@ -314,14 +316,13 @@ class Step extends Still {
       new LineBasicMaterial({ color: this.#violet.clone().multiplyScalar(3) }),
     );
     this.#lines.scale.setScalar(1.01);
-    this.#lines.visible = false;
-    this.#body.name = 'body';
+    this.#body.name = 'step';
     this.root.add(this.#body, this.#lines);
   }
 
   react(): void {
     // Shown once more, it stays whole under the player's feet.
-    if (!this.#lines.visible) this.#shown = 0;
+    if (!this.root.visible) this.#shown = 0;
     const { x, y, z } = this.root.position;
     this.particles.emit({
       at: { x, y: y + this.object.height, z },

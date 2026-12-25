@@ -5,12 +5,9 @@ import type { GameState } from '../game/state.ts';
 import { reticleOf } from './aim.ts';
 
 /** The reticle with this spell over something that reacts to these elements. */
-function reticle(spell: Spell, affectedBy: readonly Element[], away = 3): Spell | null {
-  const player = { x: 1, z: 2, spell } as GameState['player'];
-  return reticleOf({
-    player,
-    aim: { x: 1, y: 1, z: 2 - away, on: 'thing', affectedBy, inReach: true },
-  });
+function reticle(spell: Spell, affectedBy: readonly Element[], inReach = true): Spell | null {
+  const player = { spell } as GameState['player'];
+  return reticleOf({ player, aim: { x: 1, y: 1, z: 2, on: 'thing', affectedBy, inReach } });
 }
 
 describe('the reticle', () => {
@@ -26,9 +23,7 @@ describe('the reticle', () => {
     expect(reticle('ember', [])).toBeNull();
   });
 
-  it('stays plain when the spell does not reach that far', () => {
-    expect(reticle('force', ['push'], 7.9)).toBe('force');
-    expect(reticle('force', ['push'], 8.1)).toBeNull();
-    expect(reticle('ember', ['burn'], 20)).toBe('ember');
+  it('stays plain when the rules say that the spell does not reach that far', () => {
+    expect(reticle('ember', ['burn'], false)).toBeNull();
   });
 });

@@ -2,7 +2,6 @@ import type { Game } from '../game/game.ts';
 import { IDLE } from '../game/intent.ts';
 import { SPELLS, type Spell } from '../game/spells.ts';
 import type { GameState } from '../game/state.ts';
-import { AIM_REACH } from '../game/tuning.ts';
 
 /** Where the player looks, in radians. */
 export interface Look {
@@ -37,8 +36,6 @@ export function lookNow(
  * null, also for everything hidden: the rules do not tell, so the reticle cannot give it away.
  */
 export function reticleOf({ player, aim }: Pick<GameState, 'player' | 'aim'>): Spell | null {
-  const { element, cone } = SPELLS[player.spell];
-  if (!aim.affectedBy.includes(element)) return null;
-  const away = Math.hypot(aim.x - player.x, aim.z - player.z);
-  return away <= (cone?.reach ?? AIM_REACH) ? player.spell : null;
+  const does = aim.inReach && aim.affectedBy.includes(SPELLS[player.spell].element);
+  return does ? player.spell : null;
 }

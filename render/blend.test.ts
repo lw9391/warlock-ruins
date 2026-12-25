@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Camera, GameState, MonsterState, Player } from '../game/state.ts';
-import { blendCamera, blendMonster, blendPlayer, TICK_SECONDS } from './blend.ts';
+import { blendCamera, blendLane, blendMonster, blendPlayer, TICK_SECONDS } from './blend.ts';
 
 /** Only what blending looks at. */
 const player = (change: Partial<Player>): Player =>
@@ -110,5 +110,16 @@ describe('a monster as drawn', () => {
   it('stands still in hit-stop', () => {
     expect(ticks({ tick: 7 }, { tick: 7 }, 0.1)).toBeCloseTo(7);
     expect(ticks({ tick: 7 }, { tick: 7 }, 0.9)).toBeCloseTo(7);
+  });
+
+  it('turns its attack with its body, and shows exactly what the rules hit in the end', () => {
+    const lane = (yaw: number) => ({ x: 1, y: 0, z: 2, yaw, length: 4, width: 1.4 });
+    const between = (from: Partial<MonsterState>, to: Partial<MonsterState>) =>
+      blendLane(monster(from), monster(to), 0.5);
+    expect(between({ lane: lane(1) }, { lane: lane(1.2) })?.yaw).toBeCloseTo(1.1);
+    expect(between({ lane: lane(1.2) }, { lane: lane(1.2) })).toEqual(lane(1.2));
+    expect(between({ lane: null }, { lane: lane(1.2) })).toEqual(lane(1.2));
+    // No longer than it can hit.
+    expect(between({ lane: lane(1) }, { phase: 'recover', lane: null })).toBeNull();
   });
 });

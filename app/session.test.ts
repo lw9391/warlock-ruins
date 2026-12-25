@@ -111,6 +111,30 @@ describe('when the game runs', () => {
     expect(page.pointerLockElement).toBeNull();
   });
 
+  it('listens to the last of two clicks, whichever is answered first', async () => {
+    for (const first of [0, 1] as const) {
+      const answers: ((held: boolean) => void)[] = [];
+      const capture = {
+        held: true,
+        released: 0,
+        take: () => new Promise<boolean>((resolve) => answers.push(resolve)),
+        release: () => {
+          capture.released++;
+        },
+      };
+      const session = new Session(capture, () => undefined);
+      const clicks = [session.play()];
+      session.lost();
+      capture.released = 0;
+      clicks.push(session.play());
+      answers[first]?.(true);
+      answers[1 - first]?.(true);
+      await Promise.all(clicks);
+      expect(session.mode).toBe('playing');
+      expect(capture.released).toBe(0);
+    }
+  });
+
   it('says so when the browser keeps the mouse', async () => {
     const { session } = openPage(Array.from({ length: 99 }, () => 'refuse' as const));
     await session.play();

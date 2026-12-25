@@ -112,6 +112,23 @@ test('settings are kept, and changing them does not start the game', async ({ pa
   expect(keys).toEqual(['warlock-ruins:settings']);
 });
 
+test('letting a slider go beside it does not start the game', async ({ page }) => {
+  await openGame(page, OPEN);
+  const text = page.getByText('Mouse sensitivity');
+  await text.scrollIntoViewIfNeeded();
+  const label = await text.boundingBox();
+  if (!label) throw new Error('There is no slider');
+  await page.mouse.move(label.x + 5, label.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  await shows(page, 'start');
+  // A key has no place, so it is not beside anything.
+  await page.getByRole('button').press('Enter');
+  await shows(page, null);
+});
+
 test('the stress scene starts by itself and has no display', async ({ page }) => {
   await page.goto('./?zone=plaza');
   await expect(page.locator('.message')).toHaveCount(0);

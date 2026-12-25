@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NewEvent } from '../game/events.ts';
 import type { GameState, MonsterPhase, Player } from '../game/state.ts';
 import { GREY_ROOM } from '../levels/grey-room.ts';
-import { cuesOf, stepCue } from '../audio/cues.ts';
+import { brokenOff, cuesOf, paceOf, stepCue } from '../audio/cues.ts';
 import { SOUND_NAMES } from '../audio/sounds.ts';
 
 const AT = { x: 1, y: 2, z: 3 };
@@ -102,6 +102,35 @@ describe('what is heard', () => {
     expect(names(landed('jaguar', true), reacted('stagger'), phase('stagger'))).toEqual([
       'stagger',
     ]);
+  });
+
+  it('growls also when it is hit from afar and comes at once', () => {
+    const comes = [{ ...phase('approach'), tick: 1 }];
+    const after = (before: MonsterPhase) => {
+      const previous = { ...state(), monsters: [{ ...JAGUAR, phase: before }] };
+      return cuesOf(comes, previous as unknown as GameState, state(), GREY_ROOM);
+    };
+    expect(after('idle')).toMatchObject([{ sound: 'notice', at: { x: 4, z: 5 } }]);
+    expect(after('notice')).toEqual([]);
+    expect(after('recover')).toEqual([]);
+  });
+
+  it('lasts as long as what is done, and ends with it', () => {
+    expect(heard(phase('windup'))[0]?.of).toBe('jaguar');
+    expect(heard({ type: 'heal-started' })[0]?.of).toBe('player');
+    const ended = (event: NewEvent) => brokenOff([{ ...event, tick: 1 }]);
+    expect(ended(phase('stagger'))).toEqual(['jaguar']);
+    expect(ended(phase('dead'))).toEqual(['jaguar']);
+    expect(ended({ type: 'heal-interrupted' })).toEqual(['player']);
+    expect(ended({ type: 'died' })).toEqual(['player']);
+    // The end of the sound belongs to the beginning of the strike.
+    expect([ended(phase('strike')), ended({ type: 'healed' })]).toEqual([[], []]);
+  });
+
+  it('is slower for as long as the monster is slowed down', () => {
+    const slow = { ...state(), monsters: [{ ...JAGUAR, pace: 0.5 }] } as unknown as GameState;
+    expect(paceOf(slow, 'jaguar')).toBe(0.5);
+    expect(paceOf(slow, 'player')).toBe(1);
   });
 
   it('tells a landing after a fall from a step down', () => {

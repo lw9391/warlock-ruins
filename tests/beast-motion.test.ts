@@ -352,7 +352,9 @@ describe('the leap and the fall', () => {
   });
 
   it('lies on its side when dead, on the ground and not in it, and stays so', () => {
-    for (const speed of [0, 5.5]) {
+    // However short the rules make it, it is not cut off. They gave it a second, and now 1.6 s.
+    const deaths = [0, 5.5].flatMap((speed) => [1, 1.6, 9].map((length) => ({ speed, length })));
+    for (const { speed, length } of deaths) {
       const { beast } = newBeast();
       const skin = skinOf(beast);
       const corner = new Vector3();
@@ -365,9 +367,10 @@ describe('the leap and the fall', () => {
         return [Math.min(...heights), Math.max(...heights)];
       };
       const places: Vector3[] = [];
-      play(beast, scene('', going(speed, 0, 1), { phase: 'dead', length: 9 }), 60, (state) => {
+      play(beast, scene('', going(speed, 0, 1), { phase: 'dead', length }), 60, (state) => {
         if (state.phase !== 'dead') return;
-        if (state.seconds > 2 && places.length === 0) places.push(placeOf(beast, 'head'));
+        if (state.seconds > Math.min(2, length * 0.85) && places.length === 0)
+          places.push(placeOf(beast, 'head'));
       });
       const [low, high] = outline();
       expect(low).toBeGreaterThan(-0.035);

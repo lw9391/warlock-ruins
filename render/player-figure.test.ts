@@ -1,9 +1,11 @@
 import type { Vector3 } from 'three';
 import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { GameEvent } from '../game/events.ts';
 import type { GameState, Player, PlayerAction } from '../game/state.ts';
 import type { Act, Character } from './characters/character.ts';
 import { TICK_SECONDS } from './blend.ts';
+import { FlatMaterial } from './effects/cover.ts';
 import { lookOf, PlayerFigure } from './player-figure.ts';
 
 /** A body that writes down what it is told. */
@@ -50,11 +52,30 @@ const doing = (kind: PlayerAction['kind'], tick: number): Partial<Player> => ({
   doing: { kind, tick, length: 36, yaw: 0, spell: null },
 });
 
+const HIT: GameEvent = {
+  ...{ type: 'hit', who: 'player', by: 'jaguar', damage: 1, tick: 5 },
+  ...{ at: { x: 0, y: 1, z: 0 }, spell: null },
+};
+
+/** How much of what is behind the middle of the body it hides, as its shader works it out. */
+function coverOf(body: FakeBody): number {
+  const { material } = body.root.children[0] as Mesh;
+  if (!(material instanceof FlatMaterial)) return 1;
+  const value = (name: string): number => Number(material.uniforms[name]?.value);
+  return Math.min(1, value('cover') * Math.min(1, 0.25 + value('body')));
+}
+
 function setUp() {
   const body = new FakeBody();
   const figure = new PlayerFigure(new Scene(), body);
-  const draw = (previous: GameState, current: GameState, blend: number, world: number) => {
-    figure.update({ previous, current, blend }, world, TICK_SECONDS, new Color(), 4);
+  const draw = (
+    previous: GameState,
+    current: GameState,
+    blend: number,
+    world: number,
+    distance = 4,
+  ) => {
+    figure.update({ previous, current, blend }, world, TICK_SECONDS, new Color(), distance);
   };
   return { body, figure, draw };
 }
@@ -98,6 +119,37 @@ describe('how the warlock looks', () => {
     expect(looks.filter((look) => look === 'unseen')).toHaveLength(20);
   });
 
+  it('does not blink while dying', () => {
+    const { doing: dies } = state(1, doing('die', 30)).player;
+    for (let left = 0; left < 40; left++) {
+      expect(lookOf({ ...player, doing: dies, hitInvulnerableTicks: left }, false, 4)).toBe('own');
+    }
+  });
+
+  it('never disappears before a wall, however close the camera is', () => {
+    const { figure, draw, body } = setUp();
+    const now = state(5);
+    const covers = [2, 0.9, 0.7, 0.4, 0.1].map((distance) => {
+      draw(now, now, 1, TICK_SECONDS, distance);
+      expect(figure.shown.visible).toBe(true);
+      return coverOf(body);
+    });
+    expect(covers[0]).toBe(1);
+    expect(covers[4]).toBeGreaterThanOrEqual(0.25);
+    expect(covers[4]).toBeLessThan(0.4);
+    expect(covers).toEqual([...covers].sort((a, b) => b - a));
+  });
+
+  it('is white for a moment after a hit, also while the world stands still', () => {
+    const { figure, draw } = setUp();
+    const now = state(5);
+    figure.handle([HIT], now);
+    draw(now, now, 1, 0);
+    expect(figure.shown.worn).toBe(true);
+    for (let i = 0; i < 6; i++) draw(now, now, 1, 0);
+    expect(figure.shown.worn).toBe(false);
+  });
+
   it('fades when the camera is close', () => {
     expect(lookOf(player, false, 1.1)).toBe('own');
     expect(lookOf(player, false, 0.9)).toBe('faint');
@@ -105,6 +157,19 @@ describe('how the warlock looks', () => {
 });
 
 describe('what the body does', () => {
+  it('turns to the aim for a spell, and to where it goes otherwise', () => {
+    const { body, draw } = setUp();
+    const turned = (kind: PlayerAction['kind']): number => {
+      const { doing: action } = doing(kind, 3);
+      const now = state(5, { yaw: 1, doing: action ? { ...action, yaw: -0.5 } : null });
+      draw(now, now, 1, TICK_SECONDS);
+      return body.root.rotation.y - Math.PI;
+    };
+    expect(turned('cast')).toBeCloseTo(-0.5);
+    expect(turned('sight')).toBeCloseTo(-0.5);
+    expect(turned('roll')).toBeCloseTo(1);
+  });
+
   it('is as far into a movement as the rules are, however late it is first drawn', () => {
     const { body, draw } = setUp();
     draw(state(9, doing('cast', 4)), state(10, doing('cast', 5)), 0.5, 0.2);
