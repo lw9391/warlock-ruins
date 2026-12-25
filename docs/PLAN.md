@@ -142,3 +142,10 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | 1.7 | Shaking, flashes and dark edges have no sliders yet, and sounds no captions (DESIGN, section 10) | 4.5, 5.1 |
 | 1.7 | Force should ripple the air (ART_DIRECTION, section 1). It has rings and dust instead, since bending the picture needs a pass of its own | 4.4 |
 | 1.7 | An event `spell-landed` does not say which way the surface faces, so sparks fly in all directions from a wall | 2.8 |
+| 4.2 | The bodies of the sentinel, the wraith and the guardian are ready ahead of their rules, and the game does not show them yet. What each needs from its rules is in the three rows below | 2.5, 3.5 |
+| 4.2 | Sentinel: its fist lands at the very end of `strike`, 3 m ahead. Force only turns it round, since a shove (`pushOn`) would slide its feet, and it turns by at most about 1.5 rad/s | 2.5 |
+| 4.2 | Wraith: `revealed` has to rise and fall over about 0.3 s when Spirit Sight begins and ends, and its bolt starts at `BOLT_FROM`. `whole` already hides rime, flash and health while it cannot be seen | 2.5 |
+| 4.2 | Guardian: what it needs to be told (`state.ts`) and where its blows land (`blows.ts`) are in `render/` for now. They move to `game/` with its rules, and its fire takes one of the four point lights | 3.5 |
+| 4.2 | The bar of health hangs 1.35 m above the ground (`render/room/monsters.ts`), which is right for the jaguar only. Every body has to say how tall it is | 2.5 |
+| 4.2 | A point light that changes hands jumps to its new place at full strength within one picture: seen when the fire of the dead guardian goes out, and it can happen after any spell. Fade it (`Lighting.update`) | 2.8 |
+| 4.2 | The warning of an unseen wraith and the flares of the guardian were counted by our own measure of flashes only, for one monster at a time. Check fights with a real tool for photosensitivity | 5.3 |
