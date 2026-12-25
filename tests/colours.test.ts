@@ -27,6 +27,7 @@ describe('colours that mean something', () => {
   it('uses red only for what is about to hurt', async () => {
     expect(await usersOf('danger')).toEqual([
       'characters/beast/beast.ts',
+      'characters/guardian/guardian.ts',
       'effects/lanes.ts',
       'room/traps.ts',
     ]);
