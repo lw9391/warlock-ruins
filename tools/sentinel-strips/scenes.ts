@@ -5,6 +5,8 @@ export interface Part {
   readonly phase: Phase;
   /** Seconds. */
   readonly length: number;
+  /** Seconds after which it is broken off, if it does not last its whole length. */
+  readonly cut?: number;
   /** Metres per second, at its end when it changes from the part before. */
   readonly speed?: number;
   /** Seconds that the change of speed takes; without it the speed jumps. */
@@ -125,8 +127,9 @@ export class Play {
   advance(seconds: number): void {
     this.time += seconds;
     const part = this.#parts[this.#index];
-    if (part && this.time - this.#started >= part.length - 1e-6) {
-      this.#started += part.length;
+    const lasts = part?.cut ?? part?.length ?? 0;
+    if (part && this.time - this.#started >= lasts - 1e-6) {
+      this.#started += lasts;
       this.#from = this.state.speed;
       this.#index += 1;
     }

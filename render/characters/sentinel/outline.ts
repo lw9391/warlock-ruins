@@ -54,11 +54,11 @@ export function outlinesOf(skin: SkinnedMesh, rig: Rig): Outlines {
   >;
 }
 
-/** Metres that a stone with this turn reaches below its joint. */
+/** Metres that a stone with this turn reaches below its joint; less than 0 if all of it is above. */
 export function depthOf(corners: readonly Vector3[], { x, y, z, w }: Quaternion): number {
   // The second row of the turn as a matrix: the height of a corner.
   const [across, up, ahead] = [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)];
-  let low = 0;
+  let low = Infinity;
   for (const corner of corners) {
     low = Math.min(low, corner.x * across + corner.y * up + corner.z * ahead);
   }

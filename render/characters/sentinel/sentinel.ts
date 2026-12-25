@@ -6,6 +6,7 @@ import { Collapse, deathClock } from './collapse.ts';
 import { Limb } from './limb.ts';
 import type { Light } from './material.ts';
 import { depthOf, outlinesOf, type Outlines } from './outline.ts';
+import { missingAhead, missingFold } from './plate.ts';
 import {
   GUARD,
   holdTo,
@@ -23,6 +24,9 @@ const DANGER = new Color(PALETTE.danger);
 const PALE = new Color(PALETTE.force);
 /** Brighter than white, so that the glow of the picture catches it. */
 const EYES_BRIGHT = 0.6;
+/** Seconds in which they light up when a wind-up begins, and go out when it ends or is broken off.
+ * No longer: red says that it is about to hurt. */
+const EYES_FADE = 0.06;
 /** The longest step in which the movement is worked out, in seconds. */
 const STEP = 1 / 60;
 /** After a longer pause than this it goes on from where it was. */
@@ -34,24 +38,36 @@ const EXACT_FROM = 0.55;
 /** Radians a second that a body can be seen to turn. If the rules turn it faster, or at once, it
  * comes after them in about this many seconds. */
 const TURNS = { most: 11, after: 0.13 };
-const FOLLOW = { speed: 0.12, asleep: 0.3, exposed: 0.12, turning: 0.08, walks: 0.07, beat: 0.035 };
+const FOLLOW = {
+  speed: 0.12,
+  asleep: 0.3,
+  exposed: 0.12,
+  turning: 0.08,
+  walks: 0.07,
+  beat: 0.035,
+  covers: 0.025,
+};
 
 /** What walking does to the body. Metres and radians at full walking speed. */
 const WALK = {
   /** The hips go over to the leg that carries, and that much of it when it only stamps. */
-  sway: 0.1,
+  sway: 0.115,
   stamps: 0.65,
   /** They fall behind while a leg is hauled ahead, and come after it when it has landed. */
-  lurch: 0.055,
+  lurch: 0.075,
   rises: 0.022,
   /** The hip of the leg in the air hangs down, and the hips turn with the legs. */
   drops: 0.055,
   turns: 0.34,
   /** The torso turns against the hips, and leans over to the leg that carries. */
   against: 0.42,
-  leans: 0.05,
-  bows: 0.1,
+  leans: 0.1,
+  bows: 0.09,
+  /** It throws its weight ahead to pull the leg behind it loose, and is thrown back when it lands. */
+  heaves: 0.085,
   arm: 0.2,
+  /** The fist keeps away from the leg that is set down beside it when it turns to the right. */
+  clears: 0.16,
   /** The shield swings ahead of the body and comes back to it. */
   shield: 0.035,
 };
@@ -77,8 +93,9 @@ const BLOW: Partial<Record<Late, number>> = {
   tip: 0.6,
   head: 1.1,
 };
-/** A foot of a walk, the fist on the ground, the knees in its death. */
-const STRENGTH = { foot: 0.62, slam: 1.9, knees: 1.6 };
+/** A foot of a walk, harder on the side of the fist; the fist on the ground, and the knees in its
+ * death. */
+const STRENGTH = { left: 0.6, right: 0.85, slam: 1.9, knees: 1.6 };
 /** Seconds on the clock of its death at which the knees come down. */
 const KNEES = 0.37;
 /** A spell that hits the shield. */
@@ -174,7 +191,7 @@ export class Sentinel {
   readonly #rest: Readonly<Record<Trait, Spring>>;
   readonly #late: Readonly<Record<Late, Spring>>;
   /** What every step does to the hips and to the shield, in metres. */
-  readonly #beat = { rises: 0, lurch: 0, shield: 0 };
+  readonly #beat = { rises: 0, lurch: 0, shield: 0, heaves: 0 };
   readonly #under: readonly [Vector3, Vector3] = [new Vector3(), new Vector3()];
   readonly #ground: { -readonly [Key in keyof Ground]: Ground[Key] };
 
@@ -186,6 +203,10 @@ export class Sentinel {
   /** From 0 to 1: how much walking moves the body. */
   #walks = 0;
   #exposed = 0;
+  /** Metres that the shield is held further ahead, to cover its arm. */
+  #covers = 0;
+  /** From 0 to 1: how red its eyes are. */
+  #eyes = 0;
   /** Radians by which it is shown behind what the rules say. */
   #behind = 0;
   #side = 1;
@@ -249,7 +270,7 @@ export class Sentinel {
       Object.assign(spring, { value: 0, speed: 0 });
     }
     this.#age = this.#turning = this.#behind = this.#exposed = 0;
-    Object.assign(this.#beat, { rises: 0, lurch: 0, shield: 0 });
+    Object.assign(this.#beat, { rises: 0, lurch: 0, shield: 0, heaves: 0 });
     this.#side = 1;
     this.#kneels = false;
   }
@@ -268,6 +289,7 @@ export class Sentinel {
       this.#walks = holds(state) ? 0 : smooth(0.08, 0.9, this.#speed);
       this.#asleep = asleepIn(state);
       this.#exposed = state.exposed ? 1 : 0;
+      this.#eyes = state.phase === 'windup' ? 1 : 0;
       // One that is already dead has to have fallen.
       if (state.phase === 'dead') passed = state.seconds;
     }
@@ -354,10 +376,12 @@ export class Sentinel {
     this.#settling.advance(seconds, this.#asleep);
     this.#swingAll(seconds, walks);
     this.#poseTrunk(posture, walks);
-    this.#poseShield(posture, walks);
+    this.#poseShield(posture, walks, seconds);
     this.#poseFist(posture);
     if (state.phase === 'dead') this.#collapse.pose(this.#rig, death);
-    this.#shine(posture.eyes, posture.core, posture.crack);
+    const fades = seconds / EYES_FADE;
+    this.#eyes = Math.min(1, Math.max(0, this.#eyes + (state.phase === 'windup' ? fades : -fades)));
+    this.#shine(this.#eyes, posture.core, posture.crack);
   }
 
   /** The phase says where the body is to be. What it was before fades away, so nothing jumps. */
@@ -416,8 +440,8 @@ export class Sentinel {
     this.#steps.advance(seconds, ground, this.#landed);
   }
 
-  readonly #landed = (strength: number): void => {
-    this.#hit(STRENGTH.foot * strength);
+  readonly #landed = (strength: number, foot: number): void => {
+    this.#hit((foot === 0 ? STRENGTH.left : STRENGTH.right) * strength);
   };
 
   #swingAll(seconds: number, walks: number): void {
@@ -432,6 +456,7 @@ export class Sentinel {
     const now = this.#beat;
     now.rises += (WALK.rises * Math.sin(beat / 2) * walks - now.rises) * follow;
     now.lurch += (WALK.lurch * Math.sin(beat - 0.38) * walks - now.lurch) * follow;
+    now.heaves += (WALK.heaves * Math.sin(beat + 0.35) * walks - now.heaves) * follow;
     now.shield += (WALK.shield * Math.sin(beat - 1.26) * walks - now.shield) * follow;
     for (const name in LATE) {
       const { pace, damping } = LATE[name as Late];
@@ -465,7 +490,7 @@ export class Sentinel {
     this.#lower(left, right);
     this.#poseLegs(left, right);
 
-    const lean = posture.lean + late.bow.value - surge * SURGE_LEANS;
+    const lean = posture.lean + late.bow.value + this.#beat.heaves - surge * SURGE_LEANS;
     const yaw = posture.twist + legs * WALK.against;
     const tilt = posture.tilt + sway * WALK.leans;
     turnedBy(free, yaw, lean, tilt);
@@ -523,7 +548,10 @@ export class Sentinel {
     // Never less than is needed, and without a corner where it begins.
     const most = GIVES * Math.log(drop);
     place.copy(rig.joint('pelvis').place);
-    place.y -= most;
+    // Nor does a foot that is flung far away pull them down to the ground: it is dragged along.
+    const least = Math.min(SQUATS.least, place.y - SQUATS.eases);
+    const above = (place.y - most - least) / SQUATS.eases;
+    place.y = above > 30 ? place.y - most : least + SQUATS.eases * Math.log1p(Math.exp(above));
     rig.put('pelvis', place, turn.copy(rig.joint('pelvis').turn));
   }
 
@@ -543,7 +571,7 @@ export class Sentinel {
     rig.turn(tasset, turn, slide);
   }
 
-  #poseShield(posture: Posture, walks: number): void {
+  #poseShield(posture: Posture, walks: number, seconds: number): void {
     const rig = this.#rig;
     const { sway, shield, tip, push } = this.#late;
     turnedBy(
@@ -558,8 +586,31 @@ export class Sentinel {
       posture.sz + push.value + this.#beat.shield,
     );
     place.sub(slide.copy(this.#shieldMiddle).applyQuaternion(turn));
-    this.#shieldArm.pose(place, this.#shieldArm.poleTo(place, pole));
-    rig.turn('shield', turn);
+    lying.copy(turn);
+    grip.set(0, 0, 1).applyQuaternion(lying);
+    // Whatever the arm or the leaning body does, the plate stays ahead of it.
+    let needs = missingFold(rig, place, grip);
+    for (let again = 0; again < COVERS_TRIES; again++) {
+      this.#holdShield(needs);
+      const missing = missingAhead(rig, this.#outlines);
+      if (missing <= 0) break;
+      needs += missing;
+    }
+    const first = this.#age <= seconds;
+    this.#covers += (needs - this.#covers) * (first ? 1 : 1 - fading(seconds, FOLLOW.covers));
+    this.#holdShield(this.#covers);
+    // It may stand on the ground, but not in it.
+    const sunk = depthOf(this.#outlines.shield, lying) - rig.joint('shield').place.y;
+    if (sunk <= 0) return;
+    place.y += sunk;
+    this.#holdShield(this.#covers);
+  }
+
+  /** The arm holds the shield at `place`, turned like `lying`, and so many metres along `grip`. */
+  #holdShield(ahead: number): void {
+    ankle.copy(place).addScaledVector(grip, ahead);
+    this.#shieldArm.pose(ankle, this.#shieldArm.poleTo(ankle, pole));
+    this.#rig.turn('shield', lying);
     this.#poseShoulder('l');
   }
 
@@ -580,8 +631,9 @@ export class Sentinel {
     lying.setFromAxisAngle(X, FLAT * posture.lay);
     rig.hanging('upperarm_r', place);
     const long = this.#slamArm.reach * posture.reach;
-    const level = Math.cos(posture.out);
-    place.x -= Math.sin(posture.out) * long;
+    const out = posture.out + WALK.clears * this.#walks * Math.max(0, Math.tanh(-this.#turning));
+    const level = Math.cos(out);
+    place.x -= Math.sin(out) * long;
     place.y -= cos * level * long;
     place.z += sin * level * long;
     if (held > 0) place.lerp(grip.set(posture.gx, depthOf(corners, lying), posture.gz), held);
@@ -601,7 +653,7 @@ export class Sentinel {
   }
 
   #shine(eyes: number, core: number, crack: number): void {
-    this.#light.eyes.copy(DANGER).multiplyScalar(Math.max(0, eyes) * EYES_BRIGHT);
+    this.#light.eyes.copy(DANGER).multiplyScalar(eyes * EYES_BRIGHT);
     this.#light.core.copy(PALE).multiplyScalar(Math.max(0, core));
     this.#light.reach.value = crack;
   }
@@ -615,6 +667,10 @@ const SURGE_LEANS = 1.1;
 const HURRIES = 2.4;
 /** Where the shield's middle is at rest (`SHIELD` in tools/assets/sentinel/body.py). */
 const SHIELD_MIDDLE = new Vector3(0.2, 0.945, 0.8);
+/** Metres above the ground below which the legs never pull the hips, and in which that begins. */
+const SQUATS = { least: 0.52, eases: 0.05 };
+/** How often it is tried how far ahead the plate has to be. */
+const COVERS_TRIES = 5;
 const ON_CHEST = ['core', 'crest', 'slab_l', 'slab_r', 'ribs_l', 'ribs_r'] as const;
 const LEGS = [
   ['thigh_l', 'foot_l', 'tasset_l'],

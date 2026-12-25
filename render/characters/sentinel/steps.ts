@@ -46,13 +46,16 @@ export interface Foot {
 /** Metres that one step covers at a speed in metres per second. Heavy legs take long steps. */
 const STEPS = [
   [0, 0.3],
-  [0.4, 0.44],
-  [0.75, 0.56],
-  [1.5, 0.78],
-  [2.5, 1],
+  [0.4, 0.48],
+  [0.75, 0.66],
+  [1.5, 0.95],
+  [2.5, 1.15],
 ] as const;
 /** The share of a step in which the foot is in the air; in the rest the weight goes over. */
-const SWINGS = 0.62;
+const SWINGS = 0.58;
+/** How long each foot is in the air against the other, left first. The left leg has the shield to
+ * carry and comes slower, so that the walk is not the even beat of a march. */
+const HAULS = [1.1, 0.9] as const;
 /** The share of a swing after which the body already falls towards the foot that comes down. */
 const COMES_OVER = 0.72;
 const LONGEST_SWING = 0.55;
@@ -71,19 +74,21 @@ const LIFT = { walk: 0.13, stamp: 0.075 };
 /** The furthest from its place that a foot is set down, in metres, and turned, in radians. */
 const AHEAD_MOST = 0.55;
 const TURNED_MOST = 0.75;
+/** Metres from the middle of the body at which it is set down at least. */
+const APART_LEAST = 0.25;
 /** Seconds in which a foot in the air follows a change of mind. */
 const CHANGES = 0.05;
 /** Radians that a leg can be twisted in its hip. */
 const TWISTED_MOST = 1.15;
 /** Of the way that the body goes over a foot, the share that the foot is set down ahead of it. */
-const LANDS_AHEAD = 0.42;
+const LANDS_AHEAD = 0.4;
 /** Metres behind the body at which a foot has to leave the ground whatever the other one does. */
-const TRAILS_MOST = 0.68;
+const TRAILS_MOST = 0.86;
 /** The first step from standing is quicker: the other foot is not ahead yet. */
 const FIRST = 0.75;
 /** Radians that the heel is raised before the foot leaves the ground, and between which distances
  * behind the body, in metres; and radians that the toes are raised before it lands. */
-const PEELS = { most: 0.6, from: 0.2, until: 0.6, time: 0.03 };
+const PEELS = { most: 0.78, from: 0.22, until: 0.78, time: 0.03 };
 const TOES_UP = 0.16;
 
 const wrap = (angle: number): number => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
@@ -149,7 +154,7 @@ export class Steps {
         return;
       }
       // It may have been lifted when the body was still slower.
-      if (walks) foot.time = Math.min(foot.time, timing(pace).swing);
+      if (walks) foot.time = Math.min(foot.time, timing(pace).swing * HAULS[i as 0 | 1]);
       const late = ground.lead - this.feet[(1 - i) as 0 | 1].spot.z > TRAILS_MOST;
       if (ground.held || late) foot.time = Math.min(foot.time, HURRIED);
       foot.swing += seconds / foot.time;
@@ -191,7 +196,9 @@ export class Steps {
     foot.swing = 0;
     foot.time = Math.max(
       QUICKEST,
-      walks ? timing(ground.pace).swing * (this.#starts ? FIRST : 1) : ground.stepTime,
+      walks
+        ? timing(ground.pace).swing * HAULS[next] * (this.#starts ? FIRST : 1)
+        : ground.stepTime,
     );
     this.#starts = false;
     foot.way = 0;
@@ -219,7 +226,7 @@ export class Steps {
     const { step, swing } = timing(speed);
     // Where it will be needed: in the middle of the time that it is going to carry.
     const left = (1 - s) * foot.time;
-    const carries = walks ? 2 * step - swing : foot.time + ground.wait;
+    const carries = walks ? 2 * step - swing * HAULS[i] : foot.time + ground.wait;
     const turned = turning * left;
     const beyond = Math.max(-TURNED_MOST, Math.min(TURNED_MOST, (turning * carries) / 2));
     const ahead = Math.max(-AHEAD_MOST, Math.min(AHEAD_MOST, speed * carries * LANDS_AHEAD));
@@ -230,6 +237,9 @@ export class Steps {
       0,
       (z + ahead) * cos - x * sin + speed * left * Math.cos(turned / 2),
     );
+    // In a curve it would be set down before the other one, and both shins would cross.
+    const side = i === 0 ? 1 : -1;
+    this.#wanted.x = side * Math.max(side * this.#wanted.x, APART_LEAST);
     if (foot.way === 0) foot.to.copy(this.#wanted);
     else foot.to.lerp(this.#wanted, 1 - Math.exp(-seconds / CHANGES));
     // Where it is going may change on the way. It takes that share of what is left which this moment

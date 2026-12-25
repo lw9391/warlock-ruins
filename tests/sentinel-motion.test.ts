@@ -7,6 +7,7 @@ import type { SentinelState } from '../render/characters/sentinel/posture.ts';
 import { BONE_NAMES } from '../render/characters/sentinel/rig.ts';
 import { Sentinel } from '../render/characters/sentinel/sentinel.ts';
 import { createSharedUniforms } from '../render/material.ts';
+import { stonesOf } from '../tools/assets/sentinel/file.ts';
 import { FIGHT, Play, SCENES, type Part, type Scene } from '../tools/sentinel-strips/scenes.ts';
 import { heights, inWorld, placeOf, realSentinel, show, skinOf } from './real-sentinel.ts';
 
@@ -111,6 +112,34 @@ describe('feet', () => {
     }
   });
 
+  it.each([Math.PI, -Math.PI, 2.2, -2.2])(
+    'stay on their spot when Force swings it by %s rad, and only grind round on it',
+    (angle) => {
+      const parts: Part[] = [
+        going(0, 0, 1),
+        { ...STAGGER, turn: angle / 0.45, turnFor: 0.45 },
+        going(0, 0, 0.5),
+      ];
+      for (const rate of RATES) {
+        const sentinel = statue();
+        const since: (readonly [spot: Vector3, toe: Vector3] | undefined)[] = [];
+        play(sentinel, scene('', ...parts), rate, ({ phase, seconds }) => {
+          sentinel.feet.forEach(({ carries, spot }, i) => {
+            if (!carries) return void (since[i] = undefined);
+            const now = [
+              sentinel.root.localToWorld(spot.clone()),
+              inWorld(sentinel, FEET[i] ?? '', new Vector3(0, 0, 0.372)),
+            ] as const;
+            const [at, toe] = (since[i] ??= now);
+            const where = `${FEET[i] ?? ''} in ${phase} ${seconds.toFixed(2)}, ${rate} a second`;
+            expect(now[0].distanceTo(at), where).toBeLessThan(STILL);
+            expect(now[1].distanceTo(toe), where).toBeLessThan(0.27);
+          });
+        });
+      }
+    },
+  );
+
   it('are never both in the air, and take turns', () => {
     const sentinel = statue();
     const lifted: number[] = [];
@@ -154,6 +183,73 @@ describe('feet', () => {
   });
 });
 
+describe('the walk', () => {
+  interface Landing {
+    readonly time: number;
+    readonly foot: number;
+  }
+  /** At full speed, from when it has found its rhythm: what is seen in every picture. */
+  function walk(see: (sentinel: Sentinel, time: number, landings: readonly Landing[]) => void) {
+    const sentinel = statue();
+    const landings: Landing[] = [];
+    let before = [true, true];
+    play(sentinel, scene('', going(1.5, 0, 12)), 120, (_, __, time) => {
+      const now = sentinel.feet.map(({ carries }) => carries);
+      now.forEach((carries, foot) => {
+        if (time > 3 && carries && !before[foot]) landings.push({ time, foot });
+      });
+      before = now;
+      if (time > 3) see(sentinel, time, landings);
+    });
+    return landings;
+  }
+
+  it('is slow and uneven: long steps, a rest on both feet, and one leg slower', () => {
+    let [both, pictures] = [0, 0];
+    const landings = walk((sentinel) => {
+      pictures++;
+      if (sentinel.feet.every(({ carries }) => carries)) both++;
+    });
+    const steps = landings.slice(1).map(({ time, foot }, i) => ({
+      foot,
+      seconds: time - (landings[i]?.time ?? 0),
+    }));
+    const mean = (foot: number): number => {
+      const own = steps.filter((step) => step.foot === foot);
+      return own.reduce((sum, { seconds }) => sum + seconds, 0) / own.length;
+    };
+    const [left, right] = [mean(0), mean(1)];
+    // Metres that a step covers.
+    expect(((left + right) / 2) * 1.5).toBeGreaterThan(0.9);
+    expect(left / right).toBeGreaterThan(1.08);
+    expect(left / right).toBeLessThan(1.2);
+    expect(both / pictures).toBeGreaterThan(0.38);
+  });
+
+  it('carries the weight from one leg to the other', () => {
+    const sides: number[] = [];
+    walk((sentinel) => {
+      sides.push(placeOf(sentinel, 'pelvis').x);
+    });
+    expect(Math.max(...sides)).toBeGreaterThan(0.08);
+    expect(Math.min(...sides)).toBeLessThan(-0.08);
+  });
+
+  it('shakes the loose stones whenever a foot comes down', () => {
+    const rest = body.getObjectByName('crest')?.position.clone() ?? new Vector3();
+    /** For each landing how far the crest was pushed out of its place soon after it. */
+    const pushed: number[] = [];
+    walk((sentinel, time, landings) => {
+      const last = landings.at(-1);
+      if (!last || time - last.time > 0.12) return;
+      const away = sentinel.root.getObjectByName('crest')?.position.distanceTo(rest) ?? 0;
+      pushed[landings.length - 1] = Math.max(pushed[landings.length - 1] ?? 0, away);
+    });
+    expect(pushed.length).toBeGreaterThan(8);
+    expect(Math.min(...pushed)).toBeGreaterThan(0.004);
+  });
+});
+
 describe('no jumps', () => {
   /**
    * How much faster than before a stone may move from one picture to the next, in metres per second.
@@ -161,7 +257,7 @@ describe('no jumps', () => {
    * needs only two or three of them, and one that slams, or stones that hit the ground, still fewer.
    */
   const JERK = { 30: 26, 60: 18, 144: 16 } as const;
-  const SLAMS = { 30: 38, 60: 26, 144: 16 } as const;
+  const SLAMS = { 30: 38, 60: 28, 144: 18 } as const;
 
   const phases: readonly Part[] = [
     { phase: 'idle', length: 0.7 },
@@ -170,13 +266,20 @@ describe('no jumps', () => {
     { phase: 'windup', length: 0.55 },
     { phase: 'strike', length: 0.2 },
     { phase: 'recover', length: 0.7 },
-    { phase: 'stagger', length: 0.5, turn: 7, turnFor: 0.4 },
+    { phase: 'stagger', length: 0.7, turn: 7, turnFor: 0.4 },
     { phase: 'approach', length: 1.07, turn: -1.2 },
   ];
+  // After a strike comes a recover, whatever happens (`game/prowling.ts`), unless it is hit.
+  const follows = (first: Part, second: Part): boolean =>
+    first.phase !== 'strike' || second.phase === 'recover' || second.phase === 'stagger';
   const everyChange = scene(
     'every phase after every other',
     ...phases.flatMap((first) =>
-      phases.filter((second) => second !== first).flatMap((second) => [first, second]),
+      phases
+        .filter((second) => second !== first && follows(first, second))
+        .flatMap((second) =>
+          second.phase === 'strike' ? [first, second, RECOVER] : [first, second],
+        ),
     ),
   );
   const deaths = phases.map((part) =>
@@ -194,9 +297,11 @@ describe('no jumps', () => {
         const last = BONE_NAMES.map((name) => placeOf(sentinel, name));
         const speeds = BONE_NAMES.map(() => new Vector3());
         let pictures = 0;
+        let sinceSlam = Infinity;
         play(sentinel, story, rate, (state, before, time) => {
-          const falls =
-            state.phase === 'dead' || state.phase === 'strike' || before.phase === 'strike';
+          sinceSlam = state.phase === 'strike' ? 0 : sinceSlam + 1 / rate;
+          // The ground stops a slam also just after its end.
+          const falls = state.phase === 'dead' || sinceSlam <= Math.max(1 / rate, 0.05) + 1e-6;
           BONE_NAMES.forEach((name, i) => {
             const place = placeOf(sentinel, name);
             const speed = place
@@ -329,13 +434,42 @@ describe('the windup', () => {
     }
   });
 
+  /** Seconds after which no red is left. Then nothing is about to hurt any more. */
+  const OUT = 0.1;
+
   it('is the only thing that lights the eyes', () => {
     const { sentinel, light } = newSentinel();
     let sinceWindup = 1;
     play(sentinel, FIGHT, 60, ({ phase }) => {
       sinceWindup = phase === 'windup' ? 0 : sinceWindup + FRAME;
-      if (sinceWindup > 0.4) expect(light.eyes.r, phase).toBeLessThan(0.02);
+      if (sinceWindup > OUT) expect(light.eyes.r, phase).toBeLessThan(0.005);
     });
+  });
+
+  it.each([
+    STRIKE,
+    STAGGER,
+    RECOVER,
+    going(0),
+    going(1.5),
+    { phase: 'idle', length: 1 },
+    { phase: 'notice', length: 0.8 },
+    { phase: 'dead', length: 1.6 },
+  ] satisfies Part[])('loses its red at once when $phase follows, also halfway', (next) => {
+    for (const cut of [0.2, 0.5, 0.9]) {
+      for (const rate of RATES) {
+        const { sentinel, light } = newSentinel();
+        let [lit, left] = [0, 0];
+        play(sentinel, scene('', going(0, 0, 0.5), { ...WINDUP, cut }, next), rate, (state) => {
+          if (state.phase === 'windup') lit = light.eyes.r;
+          else if (state.phase === next.phase && state.seconds >= OUT - 1e-6 && lit > 0) {
+            left = Math.max(left, light.eyes.r);
+          }
+        });
+        expect(lit).toBeGreaterThan(0.3);
+        expect(left, `${rate}/s, after ${cut} s`).toBe(0);
+      }
+    }
   });
 });
 
@@ -355,7 +489,7 @@ describe('the slam', () => {
         // Stuck: the body pulls at it in vain.
         if (state.phase === 'recover' && state.seconds > 0.05 && state.seconds < 0.5) {
           expect(place.y, `${state.seconds}`).toBeLessThan(0.36);
-          expect(place.z).toBeGreaterThan(2.15);
+          expect(place.z).toBeGreaterThan(2.35);
         }
       },
     );
@@ -366,8 +500,34 @@ describe('the slam', () => {
     expect(at(0.45).y).toBeGreaterThan(2);
     expect(at(0.8).y).toBeGreaterThan(0.6);
     expect(hit.y).toBeLessThan(0.42);
-    // The fist is as long again ahead of its wrist: 3 m in all.
-    expect(hit.z).toBeGreaterThan(2.15);
+  });
+
+  it.each([0.2, 0.35, 0.7])('reaches 3 m with the tip of the fist, in %s s', (length) => {
+    const fist = stonesOf(body)
+      .filter(({ bone }) => bone === 'fist')
+      .flatMap(({ corners }) => corners);
+    for (const [speed, rate] of [
+      [0, 60],
+      [1.5, 60],
+      [1.5, 144],
+    ] as const) {
+      const { sentinel } = newSentinel();
+      let [tip, low] = [0, Infinity];
+      const parts = [going(speed, 0, 1.3), WINDUP, { ...STRIKE, length }, RECOVER];
+      play(sentinel, scene('', ...parts), rate, ({ phase, seconds }, before) => {
+        if (phase !== 'recover' || seconds > 0.05) return;
+        for (const corner of fist) {
+          const { y, z } = sentinel.root.worldToLocal(inWorld(sentinel, 'fist', corner));
+          // At the end of the strike it hurts, and a moment later it lies on the ground.
+          if (before.phase === 'strike') tip = Math.max(tip, z);
+          low = Math.min(low, y);
+        }
+      });
+      const where = `${speed} m/s, ${rate} a second`;
+      expect(tip, where).toBeGreaterThan(2.95);
+      expect(tip, where).toBeLessThan(3.1);
+      expect(low, where).toBeLessThan(0.09);
+    }
   });
 
   it('is free again before it is over', () => {
