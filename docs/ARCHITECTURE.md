@@ -120,7 +120,7 @@ This is the central mechanism: one system serves both puzzles and combat.
 
 ## 5. Levels
 
-Milestone 1 has a smaller form, `game/level.ts`: solid boxes, ramps and a list each of objects, monsters, traps and shrines, filled by `levels/grey-room.ts`. `game/check-level.ts` refuses it when it is loaded if two things share a name or a place, a thing is inside of stone, or something hidden can never be revealed. What follows is the format that task 2.1 replaces it with.
+Milestone 1 has a smaller form, `game/level.ts`: solid boxes, ramps and a list each of objects, monsters, traps and shrines, filled by `levels/grey-room.ts`. `game/check-level.ts` refuses it when it is loaded if two things share a name or a place, a thing is inside of stone, somebody would begin or come back inside of something, or something hidden can never be revealed. What follows is the format that task 2.1 replaces it with.
 
 - A level is typed data: kit pieces on a 1 m grid with quarter turns, plus objects, monsters, traps, secrets, shrines and lights. Colliders and meshes are both built from the same piece definition, so they cannot drift apart.
 - Repeated pieces are drawn as instanced meshes, grouped by region so that regions out of view are skipped.
@@ -137,7 +137,7 @@ Milestone 1 has a smaller form, `game/level.ts`: solid boxes, ramps and a list e
 
 ## 6. Monsters
 
-State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `stagger`, `dead`) with timings as data (`game/monsters.ts`). What the attack hits is a `lane` in the monster's state from the start of the wind-up on, and the red shape on the ground is drawn from it. A trap's lane is in the level. For the first part of the wind-up it may turn after the player, so it is drawn from the state of every tick. They steer around what is in the way inside their own region, or a little outside of it after somebody who has hurt them (`anger`), looking a short way ahead (`game/prowling.ts`); hand-placed waypoints are added when a room needs them. A navigation mesh (`recast-navigation`) is added only if that proves not to be enough.
+State machines (`idle`, `notice`, `approach`, `windup`, `strike`, `recover`, `stagger`, `dead`) with timings as data (`game/monsters.ts`). What the attack hits is a `lane` in the monster's state from the start of the wind-up on, and the red shape on the ground is drawn from it. A trap's lane is in the level. For the first part of the wind-up it may turn after the player, so it is drawn from the state of every tick. They steer around what is in the way inside their own region, or a little outside of it after somebody who has hurt them (`anger`), looking a short way ahead (`game/prowling.ts`); they jump down from an edge when there is floor not too far below, and go round anything deeper. What a look ahead calls free, the next step must be able to do, or they stand still for ever. Hand-placed waypoints are added when a room needs them. A navigation mesh (`recast-navigation`) is added only if that proves not to be enough.
 
 ## 7. Saving
 

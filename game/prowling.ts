@@ -20,6 +20,7 @@ import type { Spell } from './spells.ts';
 import type { GameState, MonsterPhase, MonsterState, Player } from './state.ts';
 import {
   CAST_HEIGHT,
+  GRAVITY,
   HIT_STOP,
   MOST_ATTACKERS,
   PLAYER_HEIGHT,
@@ -169,7 +170,8 @@ export function moveMonsters(turn: Turn, state: GameState): GameState {
   for (const { id } of state.monsters) {
     const monster = next.monsters.find((one) => one.id === id);
     if (!monster) continue;
-    const moved = backHome(turn, pushOn(turn, move(turn, next, monster)));
+    const acts = monster.onGround ? move(turn, next, monster) : fallOn(turn, monster);
+    const moved = backHome(turn, settle(turn, pushOn(turn, acts)));
     next = { ...next, monsters: next.monsters.map((one) => (one.id === id ? moved : one)) };
     if (moved.phase === 'strike') next = strike(turn, next, monster, moved);
   }
@@ -185,6 +187,37 @@ function backHome(turn: Turn, monster: MonsterState): MonsterState {
   }
   tell({ type: 'monster-phase', who: monster.id, phase: 'idle' });
   return startMonster(spawn);
+}
+
+/** On in the direction in which it went over the edge. It decides nothing in the air. */
+function fallOn(turn: Turn, monster: MonsterState): MonsterState {
+  const fallSpeed = monster.fallSpeed + GRAVITY / TICKS_PER_SECOND;
+  const way = monster.speed / TICKS_PER_SECOND;
+  const moved = drift(turn, monster, monster.yaw, way, fallSpeed / TICKS_PER_SECOND);
+  const speed = distance(moved, monster) * TICKS_PER_SECOND;
+  return { ...moved, speed, fallSpeed: moved.onGround ? 0 : fallSpeed };
+}
+
+/** Some way through the air and `down`, but straight down where it must not land. */
+function drift(
+  turn: Turn,
+  monster: MonsterState,
+  yaw: number,
+  way: number,
+  down: number,
+): MonsterState {
+  const { x, z } = forwards(yaw);
+  const walker = turn.walkers[monster.kind];
+  const on = walker.fall(monster, x * way, z * way, down);
+  const to = isGround(turn, monster, on) ? on : walker.fall(monster, 0, 0, down);
+  return { ...monster, x: to.x, y: to.y, z: to.z, onGround: to.onGround };
+}
+
+/** Whoever has lost the floor begins to fall, the dead too. They stay at the bottom of a pit. */
+function settle({ level, walkers }: Turn, monster: MonsterState): MonsterState {
+  if (!monster.onGround || monster.y <= level.fallBelow) return monster;
+  const { y, onGround } = walkers[monster.kind].walk(monster, 0, 0);
+  return onGround ? { ...monster, y } : { ...monster, onGround };
 }
 
 function move(turn: Turn, state: GameState, before: MonsterState): MonsterState {
@@ -313,6 +346,14 @@ function isFree(turn: Turn, state: GameState, monster: MonsterState, yaw: number
   const way = radius + monster.speed * STEERING.seconds;
   const from = raised(monster, STEP_HEIGHT + radius);
   if (turn.physics.castBall(from, ahead, radius * STEERING.body, way) < way) return false;
+  // The very first step counts as well, or it would stand in front of it for ever.
+  const rest = MONSTERS[monster.kind].acceleration / TICKS_PER_SECOND ** 2;
+  for (const by of [rest, STEERING.step]) {
+    const next = turn.walkers[monster.kind].walk(monster, ahead.x * by, ahead.z * by);
+    if (distance(monster, next) < by * STEERING.moves) return false;
+    if (!isGround(turn, monster, next)) return false;
+    if (!next.onGround && !isDrop(turn, monster, next)) return false;
+  }
   const there = along(monster, ahead, way);
   const crowded = state.monsters.some(
     (one) =>
@@ -320,7 +361,12 @@ function isFree(turn: Turn, state: GameState, monster: MonsterState, yaw: number
       one.phase !== 'dead' &&
       distance(one, there) < radius + MONSTERS[one.kind].radius,
   );
-  return !crowded && isGround(turn, monster, there);
+  return !crowded && isGround(turn, monster, there) && isDrop(turn, monster, there);
+}
+
+/** Whether there is floor under that place, not too far below to jump down. */
+function isDrop({ physics }: Turn, { kind }: MonsterState, at: Point): boolean {
+  return physics.floorUnder(raised(at, STEP_HEIGHT), STEP_HEIGHT + MONSTERS[kind].drops) !== null;
 }
 
 /** Turns towards a direction and moves the way it faces, both only as fast as a body can. */
@@ -428,13 +474,19 @@ function pushOn(turn: Turn, monster: MonsterState): MonsterState {
   return { ...go(turn, monster, yaw, metres * part), speed };
 }
 
-/** Moves a monster some way over the ground. It never leaves its region or walks into a pit. */
+/**
+ * Moves a monster some way over the ground, or over an edge that it can jump down from. It never
+ * leaves its region or goes into a pit, and an attack stays on its floor.
+ */
 function go(turn: Turn, monster: MonsterState, yaw: number, way: number): MonsterState {
+  if (!monster.onGround) return drift(turn, monster, yaw, way, 0);
   const { x, z } = forwards(yaw);
   const moved = turn.walkers[monster.kind].walk(monster, x * way, z * way);
-  if (!moved.onGround || !isGround(turn, monster, moved)) return { ...monster, speed: 0 };
+  const goes = moved.onGround || (monster.phase !== 'strike' && isDrop(turn, monster, moved));
+  if (!goes || !isGround(turn, monster, moved)) return { ...monster, speed: 0 };
   const speed = distance(moved, monster) * TICKS_PER_SECOND;
-  return { ...monster, x: moved.x, y: moved.y, z: moved.z, speed };
+  const { onGround } = moved;
+  return { ...monster, x: moved.x, y: moved.y, z: moved.z, speed, onGround };
 }
 
 /** Whether a monster may stand there: near enough to its region, or on the way back to it. */

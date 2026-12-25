@@ -13,6 +13,8 @@ interface MonsterRow {
   readonly braking: number;
   /** Radians per second. */
   readonly turning: number;
+  /** From how high up it still jumps down, in metres. It goes round anything deeper. */
+  readonly drops: number;
   /** How far away it notices the player, in metres. */
   readonly notices: number;
   /**
@@ -63,6 +65,7 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterRow>> = {
     acceleration: 20,
     braking: 24,
     turning: 4,
+    drops: 2,
     notices: 10,
     anger: { ticks: 360, leash: 12 },
     circle: { radius: 3.8, chases: 5.7, least: 50, most: 130 },
@@ -95,6 +98,8 @@ export function startMonster({ id, kind, x, y, z, yaw }: MonsterSpawn): MonsterS
     z,
     yaw,
     speed: 0,
+    fallSpeed: 0,
+    onGround: true,
     phase: 'idle',
     tick: 1,
     length: MONSTERS[kind].lasts.idle ?? 0,

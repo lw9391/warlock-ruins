@@ -93,6 +93,8 @@ export const STEERING = {
   step: 0.25,
   /** Where it gets less far than this part of a step, something is in the way. */
   straight: 0.99,
+  /** Where it gets less far than this part of the way ahead, it looks for another. */
+  moves: 0.5,
   /** The part of its width that has to fit through where it looks ahead. */
   body: 0.9,
 } as const;

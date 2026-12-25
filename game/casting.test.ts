@@ -472,8 +472,9 @@ describe('nothing turns solid on top of the player', () => {
   };
 
   it('a revealed step waits until its place is clear', async () => {
-    const game = await start({ objects: [STEP] });
-    const { state } = play(game, game.start, [press('sight'), ...still(20)]);
+    const game = await start({ objects: [STEP], start: { x: 5, y: 0, z: 0, yaw: 0 } });
+    const inside = withPlayer(game.start, { x: 0 });
+    const { state } = play(game, inside, [press('sight'), ...still(20)]);
     expect(objectOf(state, 'step')).toMatchObject({ hidden: false, solid: false });
     const away = play(game, state, hold(40, { moveForward: 1 })).state;
     expect(objectOf(away, 'step').solid).toBe(true);
@@ -481,8 +482,8 @@ describe('nothing turns solid on top of the player', () => {
   });
 
   it('nor where the player would stand after a fall', async () => {
-    const game = await start({ objects: [STEP] });
-    const away = withPlayer(game.start, { x: 5 });
+    const game = await start({ objects: [STEP], start: { x: 5, y: 0, z: 0, yaw: 0 } });
+    const away = withPlayer(game.start, { safe: { x: 0, y: 0, z: 0, yaw: 0 } });
     const frozen = { ...away, player: { ...away.player, onGround: false, y: 2 } };
     const { states } = play(game, frozen, [press('sight'), ...still(30)]);
     const floats = states.filter(({ player }) => !player.onGround && player.safe.x === 0);

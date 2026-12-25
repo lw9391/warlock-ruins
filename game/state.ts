@@ -149,6 +149,9 @@ export interface MonsterState extends Standing, Timed {
   readonly phase: MonsterPhase;
   /** Metres per second that it really walks or pounces, always the way it faces. */
   readonly speed: number;
+  /** Metres per second downwards, after it went over an edge. */
+  readonly fallSpeed: number;
+  readonly onGround: boolean;
   /**
    * What the attack hits, from the start of the wind-up until the strike is over. It turns after the
    * player at first, and stays where it is from then on.

@@ -433,6 +433,40 @@ describe('the fight in the grey room', () => {
     expect(safe).toEqual([]);
   });
 
+  it('the jaguar comes home from everywhere on the terrace, its stairs and its ramp', () => {
+    const [jaguar] = game.start.monsters;
+    if (!jaguar) throw new Error('No jaguar');
+    const away = { ...game.start, player: { ...game.start.player, x: -13.4, z: 11.4 } };
+    const lost: string[] = [];
+    for (let x = 7; x <= 13.4; x += 1.6) {
+      for (let z = -7.4; z <= 8.4; z += 1.975) {
+        // It falls onto whatever is there.
+        const falls = { ...jaguar, x, y: 2.2, z, onGround: false, health: 10 };
+        const { state } = play(game, { ...away, monsters: [falls] }, still(1200));
+        if (state.monsters[0]?.health !== jaguar.health) lost.push(`${x}, ${z}`);
+      }
+    }
+    expect(lost).toEqual([]);
+  });
+
+  it('and finds a player who runs up, waits for it and jumps off again', () => {
+    const [jaguar] = game.start.monsters;
+    if (!jaguar) throw new Error('No jaguar');
+    for (const [x, z] of [
+      [12, 10.3],
+      [8, 10],
+      [12.5, 11.3],
+      [6, 1.8],
+      [12, -10],
+      [5, -1],
+    ] as const) {
+      const up = { ...jaguar, x: 12, y: 1.2, z: 6, phase: 'approach' as const, angryTicks: 360 };
+      const player = { ...game.start.player, x, z, health: 1e6 };
+      const { types } = play(game, { ...game.start, player, monsters: [up] }, still(900));
+      expect(types, `${x}, ${z}`).toContain('hit');
+    }
+  });
+
   it('a roll along the rim of the pool goes on, also when it points a little outwards', () => {
     for (const z of [-13.42, -13.58, -13.7]) {
       for (const [outwards, least] of [

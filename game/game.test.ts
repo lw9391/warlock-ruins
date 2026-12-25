@@ -162,6 +162,12 @@ describe('a level', () => {
       },
     ],
     [/inside of stone/, { objects: [{ ...PILLAR, id: 'a', y: -0.1 }] }],
+    [/come back inside/, { start: { x: 0, y: -0.1, z: 0, yaw: 0 } }],
+    [/come back inside/, { objects: [{ ...PILLAR, id: 'a', z: 0.7 }] }],
+    [
+      /come back inside/,
+      { shrines: [{ ...ahead(-3, 2, 1, 1), id: 'a', stand: { x: 0, y: 0, z: -3.9, yaw: 0 } }] },
+    ],
   ] satisfies [RegExp, Partial<Level>][])('is refused with a mistake: %s', async (why, level) => {
     await expect(Game.create(testLevel(level))).rejects.toThrow(why);
   });

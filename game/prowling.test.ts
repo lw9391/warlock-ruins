@@ -20,6 +20,7 @@ import { aimAt, hold, play, press, still, withPlayer } from './test-play.ts';
 import {
   MOST_ATTACKERS,
   REGION_MARGIN,
+  SHOVE_TICKS,
   PLAYER_HEIGHT,
   PLAYER_RADIUS,
   TICKS_PER_SECOND,
@@ -559,6 +560,88 @@ describe('the pounce', () => {
     const ticks = events.flatMap((event) => (event.type === 'monster-phase' ? [event.tick] : []));
     expect((ticks[0] ?? 0) - state.tick).toBe(59);
     expect((ticks[1] ?? 0) - (ticks[0] ?? 0)).toBe(2 * JAGUAR_STRIKE - 1);
+  });
+});
+
+describe('a jaguar at an edge', () => {
+  /** A platform north of z = -4, so high, with the jaguar on it. */
+  const above = async (high: number, z = -6) => {
+    const platform = box([-4, 4], [0, high], [-12, -4]);
+    const game = await start({
+      ...{ solids: [FLOOR, platform], monsters: [{ ...jaguar(0, z), y: high }] },
+    });
+    return { game, hunts: withMonster(game.start, { phase: 'approach' }) };
+  };
+
+  it('jumps down to a player who waits below, and attacks from the floor only', async () => {
+    const { game, hunts } = await above(1.5);
+    for (const at of [
+      { x: 0, z: 0 },
+      { x: 0, z: -3 },
+      { x: 5, z: -7 },
+    ]) {
+      const from = withPlayer(hunts, { ...at, health: 1e6 });
+      const { states, types } = play(game, from, still(900));
+      expect(types, `${at.x}, ${at.z}`).toContain('hit');
+      const falls = states.map(monsterOf).filter(({ onGround }) => !onGround);
+      expect(falls.length).toBeGreaterThan(10);
+      expect(falls.every(({ phase }) => phase === 'approach')).toBe(true);
+      // As fast as the player falls: 1.5 m take 0.39 s.
+      const [first] = falls;
+      const lands = states.filter((one) => monsterOf(one).y < 0.01)[0]?.tick ?? 0;
+      const leaves = states.find((one) => monsterOf(one) === first)?.tick ?? 0;
+      expect(lands - leaves).toBeCloseTo(23, -1);
+    }
+  });
+
+  it('does not jump down where it is too deep, and does not stand at the edge either', async () => {
+    const { game, hunts } = await above(2.5);
+    const { states } = play(game, withPlayer(hunts, { z: 0 }), still(900));
+    expect(states.every((one) => monsterOf(one).y === 2.5)).toBe(true);
+    const late = states.slice(300).map(monsterOf);
+    expect(late.filter(({ speed }) => speed > 0).length).toBeGreaterThan(late.length / 2);
+  });
+
+  it('gets round the corner of a pit, however near to it it stands', async () => {
+    // The pit takes the quarter in the south-west, and home is across its corner.
+    const solids = [box([-20, 20], [-1, 0], [-40, 0]), box([0, 20], [-1, 0], [0, 20])];
+    const start0 = { x: 10, y: 0, z: -30, yaw: 0 };
+    const game = await start({ solids, start: start0, monsters: [jaguar(8, 6)] });
+    for (const near of [0.004, 0.02, 0.05, 0.1, 0.2]) {
+      const from = withMonster(game.start, { x: -near, z: -0.001, health: 10 });
+      const { state } = play(game, from, still(900));
+      expect(monsterOf(state).health, `${near}`).toBe(JAGUAR.health);
+    }
+  });
+
+  it('never stays in a player on whom it lands', async () => {
+    const { game } = await above(1.5);
+    for (const [x, z] of [
+      [0, -3.4],
+      [0.2, -3.1],
+      [0, -2.8],
+    ] as const) {
+      const falls = { x, z, y: 1.9, onGround: false, phase: 'approach' as const, yaw: Math.PI };
+      const from = withPlayer(withMonster(game.start, falls), { z, x: 0, health: 1e6 });
+      const { states } = play(game, from, still(90));
+      expect(states.some((one) => monsterOf(one).y > 1 && monsterOf(one).y < 1.8)).toBe(true);
+      const apart = states.map((one) => distance(monsterOf(one), one.player));
+      // One that pounces reaches the player, so only the time before that counts.
+      expect(Math.max(...apart.slice(25, 50))).toBeGreaterThan(
+        PLAYER_RADIUS + JAGUAR.radius - 0.01,
+      );
+    }
+  });
+
+  it('falls when it is pushed off or dies in the air, and only so far as it is pushed', async () => {
+    const { game } = await above(1.5);
+    const shove = { yaw: Math.PI, metres: 2, tick: 1, length: SHOVE_TICKS };
+    const pushed = withMonster(game.start, { z: -4.6, phase: 'stagger', length: 48, shove });
+    const end = monsterOf(play(game, withPlayer(pushed, { z: 9 }), still(40)).state);
+    expect(end.y).toBe(0);
+    expect(end.z).toBeCloseTo(-2.6, 0);
+    const dead = { phase: 'dead', length: 96, y: 1.5, z: -2, onGround: false } as const;
+    expect(monsterOf(play(game, withMonster(game.start, dead), still(40)).state).y).toBe(0);
   });
 });
 

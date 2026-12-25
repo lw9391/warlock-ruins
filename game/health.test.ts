@@ -235,9 +235,11 @@ describe('a new beginning', () => {
       ...{ id: 'block', kind: 'block' as const, ...box([-1, 1], [0, 1.2], [-1.6, 0.4]) },
       groove: { axis: 'x' as const, from: 0, to: 5 },
     };
-    const moved = await Game.create(testLevel({ shrines, objects: [block] }));
+    const begin = { x: 0, y: 0, z: 3, yaw: 0 };
+    const moved = await Game.create(testLevel({ shrines, objects: [block], start: begin }));
     const objects = moved.start.objects.map((object) => ({ ...object, x: 5 }));
-    const { state, types } = play(moved, { ...moved.start, objects }, [press('use')]);
+    const from = withPlayer({ ...moved.start, objects }, { z: 0 });
+    const { state, types } = play(moved, from, [press('use')]);
     expect(types).toEqual(['rested']);
     expect(state.objects[0]).toMatchObject({ x: 0, solid: false });
     const south = play(moved, state, hold(60, { moveForward: -1 })).state;
