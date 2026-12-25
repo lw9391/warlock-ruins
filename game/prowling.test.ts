@@ -86,8 +86,11 @@ describe('a jaguar notices the player', () => {
   it('and hunts who hurt it far outside of its region, but not for ever', async () => {
     const region = { ...REGION, maxZ: -4 };
     const { ticks, leash } = JAGUAR.anger;
-    const wall = box([-20, 20], [0, 6], [5, 5.5]);
-    const game = await start({ monsters: [jaguar(0, -6, { region })], solids: [FLOOR, wall] });
+    const monsters = [jaguar(0, -6, { region })];
+    const game = await start({ monsters });
+    const walled = await start({
+      ...{ monsters, solids: [FLOOR, box([-20, 20], [0, 6], [5, 5.5])] },
+    });
     const calm = play(game, withPlayer(game.start, { z: 0 }), still(600));
     expect(calm.types).toEqual([]);
 
@@ -96,8 +99,12 @@ describe('a jaguar notices the player', () => {
     expect(hunts.types).toContain('hit');
     expect(monsterOf(hunts.state).phase).not.toBe('idle');
     // Beyond the leash, or out of sight for long enough, it gives up and is healthy at home.
-    for (const change of [{ z: -4 + leash + 1 }, { z: 7 }]) {
-      const { state } = play(game, withPlayer(hunts.state, change), still(1500));
+    const gives = [
+      [game, { z: -4 + leash + 1 }],
+      [walled, { z: 7 }],
+    ] as const;
+    for (const [where, change] of gives) {
+      const { state } = play(where, withPlayer(hunts.state, change), still(1500));
       expect(monsterOf(state)).toMatchObject({ phase: 'idle', angryTicks: 0 });
       expect(monsterOf(state).health).toBe(JAGUAR.health);
       expect(distance(monsterOf(state), { x: 0, y: 0, z: -6 })).toBeLessThan(0.4);
@@ -114,6 +121,8 @@ describe('a jaguar notices the player', () => {
     const cast = { ...press('cast'), aimYaw: Math.atan2(0.6, 4), aimPitch: -0.22 };
     expect(attackAfter(circles)).toBeGreaterThan(110);
     expect(attackAfter(circles, cast)).toBeLessThan(40);
+    const looks = withMonster(game.start, { phase: 'notice', length: 36, yaw: Math.PI });
+    expect(attackAfter(looks, cast)).toBeLessThan(40);
     const force = { ...cast, pressed: ['spell-2', 'cast'] as const };
     expect(attackAfter(circles, force)).toBeLessThan(40 + (JAGUAR.lasts.stagger ?? 0) + 20);
   });
