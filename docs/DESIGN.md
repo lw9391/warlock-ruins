@@ -214,7 +214,7 @@ All keys can be changed. In a browser:
 - The game opens with "click to start", because neither sound nor mouse capture may begin before a click.
 - Keys are read by position, not by character. Ctrl cannot be assigned, since Ctrl+W closes the tab.
 
-**Camera:** pivot 1.5 m high, 4.5 m behind, 0.6 m to the right; vertical field of view 60° (50 to 80); the view tilts up to 35° upwards and 60° downwards. It moves in at once when something is in the way, since any delay would show the inside of a wall, and out slowly (0.4 s). The warlock fades below 1.2 m.
+**Camera:** pivot 1.5 m high, 4.5 m behind, 0.6 m to the right; vertical field of view 60° (50 to 80); the view tilts up to 35° upwards and 60° downwards. It moves in at once when something is in the way, since any delay would show the inside of a wall, and out slowly (0.4 s). The warlock fades below 1 m, but never fully, so that players keep seeing where they stand.
 
 ## 10. Screens and accessibility
 

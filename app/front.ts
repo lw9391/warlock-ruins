@@ -12,8 +12,11 @@ export interface FrontParts {
   readonly onRun: (running: boolean) => void;
   /** Called at once with what was saved, and after every change. */
   readonly onSettings: (settings: Settings) => void;
-  /** Called in the click itself, the only moment at which a browser lets sound begin. */
-  readonly onClick: () => void;
+  /**
+   * Called with true in the click itself, the only moment at which some browsers let sound begin,
+   * and with false when the game stops.
+   */
+  readonly onSound: (on: boolean) => void;
 }
 
 const store = (): Storage => localStorage;
@@ -25,6 +28,7 @@ export function openFront(parts: FrontParts): void {
 
   const show = (mode: Mode): void => {
     parts.onRun(mode === 'playing');
+    parts.onSound(mode === 'playing' || mode === 'asking');
     if (mode === 'playing') {
       showScreen(parts.screen, null);
       return;
@@ -40,7 +44,6 @@ export function openFront(parts: FrontParts): void {
         show(session.mode);
       },
       onPlay: () => {
-        parts.onClick();
         void session.play();
       },
     });

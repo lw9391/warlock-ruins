@@ -16,6 +16,8 @@ import { SIGN_GLSL, SIGNS, type SignName } from './signs.ts';
 
 /** All sparks, flakes, dust and flames together. The oldest make room for new ones. */
 const MOST = 900;
+/** The place after them is kept for the light at the orb. */
+const LIGHT = MOST;
 
 export interface Burst {
   readonly at: Point;
@@ -43,15 +45,27 @@ export interface Burst {
   readonly grows?: number;
 }
 
+/** Counts how many particles are due, whatever the length of a picture. */
+export class Rate {
+  #owed = 0;
+
+  take(seconds: number, perSecond: number): number {
+    this.#owed = Math.min(this.#owed + seconds * perSecond, 30);
+    const now = Math.floor(this.#owed);
+    this.#owed -= now;
+    return now;
+  }
+}
+
 /** A pool of small flat shapes that always face the camera. One draw call, and none when empty. */
 export class Particles {
   readonly #random = seededRandom(77);
   readonly #points: Points<BufferGeometry, ShaderMaterial>;
-  readonly #position = new Float32Array(MOST * 3);
-  readonly #velocity = new Float32Array(MOST * 3);
-  readonly #colour = new Float32Array(MOST * 4);
+  readonly #position = new Float32Array((MOST + 1) * 3);
+  readonly #velocity = new Float32Array((MOST + 1) * 3);
+  readonly #colour = new Float32Array((MOST + 1) * 4);
   /** Size in metres, sign, share of its life, turn. */
-  readonly #look = new Float32Array(MOST * 4);
+  readonly #look = new Float32Array((MOST + 1) * 4);
   readonly #life = new Float32Array(MOST);
   readonly #size = new Float32Array(MOST);
   readonly #weight = new Float32Array(MOST);
@@ -59,6 +73,7 @@ export class Particles {
   readonly #grows = new Float32Array(MOST);
   #next = 0;
   #alive = 0;
+  #lit = false;
 
   constructor(scene: Scene) {
     const geometry = new BufferGeometry();
@@ -140,6 +155,14 @@ export class Particles {
     if (uniform) uniform.value = height;
   }
 
+  /** One soft light that stays until it is put out, with a `size` of 0. */
+  light({ x, y, z }: Point, colour: Color, size: number): void {
+    this.#position.set([x, y, z], LIGHT * 3);
+    this.#colour.set([colour.r, colour.g, colour.b, 0], LIGHT * 4);
+    this.#look.set([size, SIGNS.dot, size > 0 ? 0 : 1, 0], LIGHT * 4);
+    this.#lit = size > 0;
+  }
+
   emit(burst: Burst): void {
     const { at, along, colour, light = 1, solid = 0, spread: wild = 0, room = 0 } = burst;
     const random = this.#random;
@@ -175,7 +198,8 @@ export class Particles {
   }
 
   update(seconds: number): void {
-    if (this.#alive === 0) return;
+    // Once more after the last is gone, so that nothing stays on the graphics card.
+    if (!this.#points.visible && this.#alive === 0 && !this.#lit) return;
     const [position, velocity, look] = [this.#position, this.#velocity, this.#look];
     let alive = 0;
     for (let i = 0; i < MOST; i++) {
@@ -197,16 +221,17 @@ export class Particles {
       }
     }
     this.#alive = alive;
-    this.#points.visible = alive > 0;
-    if (alive === 0) return;
+    this.#points.visible = alive > 0 || this.#lit;
+    if (!this.#points.visible) return;
     for (const attribute of Object.values(this.#points.geometry.attributes)) {
       attribute.needsUpdate = true;
     }
   }
 
   clear(): void {
-    for (let i = 0; i < MOST; i++) this.#look[i * 4 + 2] = 1;
+    for (let i = 0; i <= LIGHT; i++) this.#look[i * 4 + 2] = 1;
     this.#alive = 0;
+    this.#lit = false;
     this.#points.visible = false;
   }
 }

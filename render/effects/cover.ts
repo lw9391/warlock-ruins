@@ -11,6 +11,13 @@ import {
   type Scene,
 } from 'three';
 
+interface Look {
+  readonly edge: number;
+  readonly body: number;
+  readonly cover: number;
+  readonly thin?: number;
+}
+
 /**
  * The flat look of a body: a glowing edge, and `body` of the same colour in between. It takes the
  * place of a body's own material, so it knows skeletons but neither light nor fog.
@@ -27,6 +34,7 @@ export class FlatMaterial extends ShaderMaterial {
         edge: { value: 1 },
         body: { value: 0 },
         cover: { value: 1 },
+        thin: { value: 1.6 },
       },
       vertexShader: /* glsl */ `
         #include <common>
@@ -49,21 +57,24 @@ export class FlatMaterial extends ShaderMaterial {
         uniform float edge;
         uniform float body;
         uniform float cover;
+        uniform float thin;
         varying vec3 vNormal;
         varying vec3 vView;
         void main() {
           float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView)));
-          float share = edge * pow(rim, 1.6) + body;
+          float share = edge * pow(rim, thin) + body;
           // More than all would take light away from what is behind.
           gl_FragColor = vec4(colour * share, min(1.0, cover * min(1.0, 0.25 + share)));
         }`,
     });
   }
 
-  look(colour: Color, look: { edge: number; body: number; cover: number }): this {
+  /** `thin` is how close to the edge the light keeps: more is thinner. */
+  look(colour: Color, { thin = 1.6, ...rest }: Look): this {
+    const look = { thin, ...rest };
     const { uniforms } = this;
     (uniforms['colour']?.value as Color).copy(colour);
-    for (const name of ['edge', 'body', 'cover'] as const) {
+    for (const name of ['edge', 'body', 'cover', 'thin'] as const) {
       const uniform = uniforms[name];
       if (uniform) uniform.value = look[name];
     }

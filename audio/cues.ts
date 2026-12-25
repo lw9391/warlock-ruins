@@ -14,6 +14,8 @@ export interface Cue {
   readonly louder?: number;
   /** How much higher it is played: 1 is as it was made. */
   readonly higher?: number;
+  /** Who does what is heard, if it can be slowed down or broken off: a monster, or `player`. */
+  readonly of?: string;
 }
 
 const CAST = { ember: 'cast-ember', force: 'cast-force', frost: 'cast-frost' } as const;
@@ -47,7 +49,7 @@ export function cuesOf(
   current: GameState,
   level: Level,
 ): readonly Cue[] {
-  const cues = events.flatMap((event) => cueOf(event, current, level) ?? []);
+  const cues = events.flatMap((event) => cueOf(event, previous, current, level) ?? []);
   const [before, now] = [previous.player, current.player];
   if (!before.onGround && now.onGround && before.fallSpeed > FALL) {
     cues.push({ sound: 'touch-down', at: null });
@@ -55,7 +57,26 @@ export function cuesOf(
   return cues;
 }
 
-function cueOf(event: GameEvent, { monsters }: GameState, level: Level): Cue | null {
+/** Whose sound ends with what they were doing: see `Cue.of`. */
+export function brokenOff(events: readonly GameEvent[]): readonly string[] {
+  return events.flatMap((event) => {
+    if (event.type === 'heal-interrupted' || event.type === 'died') return ['player'];
+    const ends = event.type === 'monster-phase' && ENDS.includes(event.phase);
+    return ends ? [event.who] : [];
+  });
+}
+const ENDS: readonly MonsterPhase[] = ['stagger', 'dead'];
+
+/** How fast someone's time goes. A warning lasts longer while Frost slows the monster. */
+export const paceOf = ({ monsters }: GameState, who: string): number =>
+  monsters.find(({ id }) => id === who)?.pace ?? 1;
+
+function cueOf(
+  event: GameEvent,
+  previous: GameState,
+  { monsters }: GameState,
+  level: Level,
+): Cue | null {
   const own = (sound: SoundName): Cue => ({ sound, at: null });
   switch (event.type) {
     case 'spell-chosen':
@@ -79,7 +100,7 @@ function cueOf(event: GameEvent, { monsters }: GameState, level: Level): Cue | n
     case 'hit':
       return event.who === 'player' ? own('hit-taken') : { sound: 'hit-given', at: event.at };
     case 'heal-started':
-      return own('drink');
+      return { ...own('drink'), of: 'player' };
     case 'healed':
       return own('healed');
     case 'heal-interrupted':
@@ -103,9 +124,15 @@ function cueOf(event: GameEvent, { monsters }: GameState, level: Level): Cue | n
       return sound ? { sound, at: event.at } : null;
     }
     case 'monster-phase': {
-      const sound = PHASE[event.phase];
+      const before = previous.monsters.find(({ id }) => id === event.who)?.phase;
+      // One that is hit from afar comes at once, but not without a growl.
+      const wakes = event.phase === 'approach' && before === 'idle';
+      const sound = wakes ? 'notice' : PHASE[event.phase];
       const monster = monsters.find(({ id }) => id === event.who);
-      return sound && monster ? { sound, at: monster } : null;
+      if (!sound || !monster) return null;
+      return event.phase === 'windup'
+        ? { sound, at: monster, of: event.who }
+        : { sound, at: monster };
     }
     case 'trap-phase': {
       const trap = level.traps.find(({ id }) => id === event.who);

@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { smooth } from './gait.ts';
 import type { PawTarget } from './leg.ts';
-import { curve, DEATH_TIME, type BeastState } from './posture.ts';
+import { curve, fallen, type BeastState } from './posture.ts';
 import type { Rig } from './rig.ts';
 
 /** Where a paw is when the ground does not hold it, and how much this counts, from 0 to 1. */
@@ -69,7 +69,7 @@ export function freePaw(
     paw.limp = curve(act.limp, t);
     paw.yaw = 0;
   } else if (state.phase === 'dead') {
-    const t = state.seconds / DEATH_TIME;
+    const t = fallen(state);
     const act = LYING[kind];
     paw.share = smooth(0, 1, curve(LETS_GO[kind], t));
     const lower = (rest.x > 0 ? 1 : -1) === side;

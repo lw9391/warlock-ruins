@@ -69,6 +69,7 @@ class DartWall {
         opacity: 0.82,
       }),
     );
+    this.#ice.name = 'ice';
     front.add(this.#holes, this.#ice);
     carving(
       front,

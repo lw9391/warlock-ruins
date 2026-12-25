@@ -60,7 +60,7 @@ function setUp() {
 }
 
 describe('how the warlock looks', () => {
-  const player = { rollInvulnerable: false, hitInvulnerableTicks: 0 };
+  const player = { rollInvulnerable: false, hitInvulnerableTicks: 0, doing: null };
 
   it('is an outline in exactly the ticks that let attacks pass', () => {
     const { figure, draw } = setUp();
@@ -85,7 +85,7 @@ describe('how the warlock looks', () => {
   });
 
   it('shows the outline above all, since it is a promise', () => {
-    const rolls = { rollInvulnerable: true, hitInvulnerableTicks: 5 };
+    const rolls = { ...player, rollInvulnerable: true, hitInvulnerableTicks: 5 };
     expect(lookOf(rolls, true, 0.5)).toBe('outline');
     expect(lookOf(player, true, 4)).toBe('white');
   });
@@ -99,8 +99,8 @@ describe('how the warlock looks', () => {
   });
 
   it('fades when the camera is close', () => {
-    expect(lookOf(player, false, 1.3)).toBe('own');
-    expect(lookOf(player, false, 1.1)).toBe('faint');
+    expect(lookOf(player, false, 1.1)).toBe('own');
+    expect(lookOf(player, false, 0.9)).toBe('faint');
   });
 });
 

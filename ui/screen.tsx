@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { useRef } from 'preact/hooks';
 
 /** What stands in front of the game while it does not run. */
 export type ScreenName = 'start' | 'asking' | 'refused' | 'paused';
@@ -69,8 +70,21 @@ function Slider(props: {
 }
 
 function Screen({ name, choices, range, onChoice, onPlay }: ScreenProps) {
+  const settings = useRef<HTMLFormElement>(null);
+  const pressedOnSettings = useRef(false);
   return (
-    <div class="screen" data-name={name} onClick={onPlay}>
+    <div
+      class="screen"
+      data-name={name}
+      onPointerDown={({ target }) => {
+        pressedOnSettings.current = settings.current?.contains(target as Node) ?? false;
+      }}
+      onClick={({ detail }) => {
+        // Pressed on a slider and let go beside it. A key presses the button without a pointer.
+        if (detail > 0 && pressedOnSettings.current) return;
+        onPlay();
+      }}
+    >
       <h1>{document.title}</h1>
       <button type="button">{HEADING[name]}</button>
       <div class="panels">
@@ -83,6 +97,7 @@ function Screen({ name, choices, range, onChoice, onPlay }: ScreenProps) {
           ))}
         </dl>
         <form
+          ref={settings}
           onClick={(event) => {
             event.stopPropagation();
           }}

@@ -1,9 +1,9 @@
 import { Color, Vector3, type Scene } from 'three';
 import type { GameEvent } from '../../game/events.ts';
 import type { Level } from '../../game/level.ts';
-import type { Point } from '../../game/shapes.ts';
+import type { Box, Point } from '../../game/shapes.ts';
 import type { Spell } from '../../game/spells.ts';
-import type { GameState, Pulse } from '../../game/state.ts';
+import type { GameState, ObjectState, Pulse } from '../../game/state.ts';
 import type { Glow } from '../atmosphere.ts';
 import { TICK_SECONDS, type Moment } from '../blend.ts';
 import type { Unrest } from '../camera-rig.ts';
@@ -18,6 +18,9 @@ import { Waves } from './waves.ts';
 
 /** ART_DIRECTION, section 6. All in seconds. */
 const ORB_FLARE = 0.15;
+/** How bright the flare is, and how wide in metres. */
+const ORB_LIGHT = 3.2;
+const ORB_SIZE = 0.9;
 const DARK_EDGES = 0.3;
 const SHAKE = 0.28;
 /** Short and weak, since flashes tire and can harm. */
@@ -88,6 +91,7 @@ export class Effects {
   readonly #landedAt = new Vector3();
   readonly #landedColour = new Color();
   readonly #orb = new Vector3();
+  readonly #light = new Color();
   #orbColour: Color = LIGHT_OF.ember;
   #seconds = 0;
   /** Casts whose light at the orb is still to be drawn, since the orb is known only with the body. */
@@ -108,7 +112,7 @@ export class Effects {
     for (const event of events) this.#handle(event, state);
   }
 
-  #handle(event: GameEvent, { player, monsters }: GameState): void {
+  #handle(event: GameEvent, { player, monsters, objects }: GameState): void {
     const feet = { x: player.x, y: player.feetY, z: player.z };
     const chest = above(feet, CHEST);
     const { particles } = this;
@@ -129,7 +133,7 @@ export class Effects {
         this.#puff(this.#orb, 5, 0.18);
         return;
       case 'spell-landed':
-        this.#land(event);
+        this.#land(event, objects);
         return;
       case 'sight-pulse':
         this.#flare.start();
@@ -139,19 +143,7 @@ export class Effects {
         this.#puff(above(feet, 0.1), 10, 0.45);
         return;
       case 'roll-dodged':
-        // A rush of air: pale lines thrown off to both sides.
-        particles.emit({
-          at: chest,
-          count: 26,
-          sign: 'streak',
-          colour: BONE,
-          light: 2.6,
-          size: 0.75,
-          life: 0.32,
-          spread: 7,
-          room: 0.35,
-          glide: 0.02,
-        });
+        this.#rush(feet, this.#wayOf(event.by, monsters));
         return;
       case 'hit':
         if (event.who === 'player') {
@@ -251,18 +243,9 @@ export class Effects {
       });
       this.#cast = null;
     }
-    if (this.#flare.share > 0) {
-      // One soft light that lasts for this picture only.
-      this.particles.emit({
-        at: orb,
-        count: 1,
-        sign: 'dot',
-        colour: this.#orbColour,
-        light: 1.6 * this.#flare.share,
-        size: 0.9,
-        life: 0.05,
-      });
-    }
+    const flare = this.#flare.share;
+    this.#light.copy(this.#orbColour).multiplyScalar(ORB_LIGHT * flare);
+    this.particles.light(orb, this.#light, flare > 0 ? ORB_SIZE : 0);
     if (this.#wasFalling && player.onGround) this.#puff(player, 14, 0.5);
     this.#wasFalling = !player.onGround;
 
@@ -319,7 +302,10 @@ export class Effects {
   }
 
   /** A spell touched something: it did what it does, met plain stone, or was the wrong one. */
-  #land({ at, on, reacted, spell }: Extract<GameEvent, { type: 'spell-landed' }>): void {
+  #land(
+    { at, on, reacted, spell }: Extract<GameEvent, { type: 'spell-landed' }>,
+    objects: readonly ObjectState[],
+  ): void {
     if (on !== null && !reacted) {
       // The wrong spell: no light at all, only its shape falling as ash.
       this.#puff(at, 14, 0.4);
@@ -353,8 +339,42 @@ export class Effects {
     this.#flareAt(at, LIGHT_OF.ember);
     this.#puff(at, 6, 0.45);
     // Null is plain stone or something hidden. Both take soot, so that nothing is given away.
-    const surface = on === null ? surfaceAt(this.#level.solids, at) : null;
+    const surface =
+      on === null ? surfaceAt([...this.#level.solids, ...this.#hidden(objects)], at) : null;
     if (surface) this.#marks.add(at, surface, 0.9);
+  }
+
+  /** What is there and solid, but that the rules tell nothing of. */
+  #hidden(objects: readonly ObjectState[]): readonly Box[] {
+    return objects.flatMap(({ x, y, z, hidden, solid }, i) => {
+      const box = this.#level.objects[i];
+      return box && hidden && solid ? [{ ...box, x, y, z }] : [];
+    });
+  }
+
+  /** The way an attack goes, in radians. */
+  #wayOf(who: string, monsters: GameState['monsters']): number {
+    const by = monsters.find(({ id }) => id === who);
+    return by?.yaw ?? this.#level.traps.find(({ id }) => id === who)?.lane.yaw ?? 0;
+  }
+
+  /**
+   * An attack went through: a few short lines along its way, at the feet. The attacker must stay in
+   * sight, so the sound says the rest.
+   */
+  #rush(feet: Point, yaw: number): void {
+    this.particles.emit({
+      at: above(feet, 0.3),
+      count: 9,
+      sign: 'streak',
+      colour: BONE,
+      light: 1.3,
+      size: 0.34,
+      life: 0.2,
+      along: { x: -Math.sin(yaw) * 5, y: 0, z: -Math.cos(yaw) * 5 },
+      spread: 1,
+      room: 0.3,
+    });
   }
 
   #strike(at: Point, spell: Spell | null): void {

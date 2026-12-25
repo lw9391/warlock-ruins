@@ -13,6 +13,8 @@ export class Session {
   mode: Mode = 'start';
   readonly #capture: Pick<Capture, 'take' | 'release' | 'held'>;
   readonly #onMode: (mode: Mode) => void;
+  /** How often the mouse was asked for. */
+  #asked = 0;
 
   constructor(capture: Pick<Capture, 'take' | 'release' | 'held'>, onMode: (mode: Mode) => void) {
     this.#capture = capture;
@@ -23,7 +25,10 @@ export class Session {
   async play(): Promise<void> {
     if (this.mode === 'asking' || this.mode === 'playing') return;
     this.#enter('asking');
+    const asked = ++this.#asked;
     const held = await this.#capture.take();
+    // Left and clicked again meanwhile: the later click decides.
+    if (asked !== this.#asked) return;
     // The page may have lost the focus meanwhile.
     if ((this.mode as Mode) !== 'asking') this.#capture.release();
     else this.#enter(held ? 'playing' : 'refused');

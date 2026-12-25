@@ -21,9 +21,16 @@ const ACT_OF: Readonly<Record<PlayerAction['kind'], Act | null>> = {
 const WHITE = 5 * TICK_SECONDS;
 /** Ticks between seen and unseen while a hit protects the player. */
 const BLINK = 4;
-/** The warlock fades when the camera is nearer than this, and is gone at the other (DESIGN, 9). */
-const FADES_BELOW = 1.2;
-const GONE_BELOW = 0.45;
+/**
+ * The warlock fades when the camera is nearer than this, and is at its faintest at the other, but
+ * never gone: with the back to a wall, players still have to see where they stand (DESIGN, 9).
+ */
+const FADES_BELOW = 1;
+const FAINTEST_BELOW = 0.45;
+/** How much of the light behind the body is kept away: from all to a quarter and a little. */
+const FAINT = { most: 2.9, least: 0.8, body: 0.1 };
+/** Seen from nearer than this, in metres, the outline of a roll gets weaker, or it would dazzle. */
+const DAZZLES_BELOW = 3.5;
 /** Ticks of a roll after which the second image is left behind. */
 const SECOND_IMAGE = 5;
 /** Metres that one foot must be lower than the other to have taken over the weight. */
@@ -33,14 +40,16 @@ export type PlayerLook = 'own' | 'outline' | 'white' | 'unseen' | 'faint';
 
 /** How the warlock looks. `white` is true for a moment after a hit. */
 export function lookOf(
-  player: Pick<Player, 'rollInvulnerable' | 'hitInvulnerableTicks'>,
+  player: Pick<Player, 'rollInvulnerable' | 'hitInvulnerableTicks' | 'doing'>,
   white: boolean,
   cameraDistance: number,
 ): PlayerLook {
   // Exactly while attacks pass through, whatever else goes on.
   if (player.rollInvulnerable) return 'outline';
   if (white) return 'white';
-  if (Math.floor(player.hitInvulnerableTicks / BLINK) % 2 === 1) return 'unseen';
+  // The dead need no protection, and their fall has to be seen.
+  const blinks = player.doing?.kind !== 'die';
+  if (blinks && Math.floor(player.hitInvulnerableTicks / BLINK) % 2 === 1) return 'unseen';
   return cameraDistance < FADES_BELOW ? 'faint' : 'own';
 }
 
@@ -145,30 +154,31 @@ export class PlayerFigure {
     const look = lookOf(player, this.#whiteFor > 0, distance);
     this.#whiteFor = Math.max(0, this.#whiteFor - seconds);
     const { root } = this.#character;
-    root.visible = look !== 'unseen' && distance > GONE_BELOW;
+    root.visible = look !== 'unseen';
+    const near = Math.max(0.35, Math.min(1, distance / DAZZLES_BELOW));
     if (look === 'outline') {
-      this.#flat.look(this.#glow.copy(colour).multiplyScalar(2.2), {
-        edge: 1.1,
-        body: 0.05,
-        // Solid, so that it stays one shape in front of its two images.
-        cover: 4,
+      this.#flat.look(this.#glow.copy(colour).multiplyScalar(1.7 * near), {
+        edge: 1.2,
+        body: 0.04,
+        cover: 1.2,
+        thin: 2.6,
       });
     } else if (look === 'white') {
       this.#flat.look(this.#white, { edge: 0.5, body: 1, cover: 1 });
     } else if (look === 'faint') {
-      const cover = (distance - GONE_BELOW) / (FADES_BELOW - GONE_BELOW);
+      const share = Math.max(0, (distance - FAINTEST_BELOW) / (FADES_BELOW - FAINTEST_BELOW));
       this.#flat.look(this.#glow.copy(colour).multiplyScalar(0.3), {
         edge: 0.8,
-        body: 0.05,
-        cover: 0.5 * cover,
+        body: FAINT.body,
+        cover: FAINT.least + (FAINT.most - FAINT.least) * share,
       });
     }
     this.#cover.wear(look === 'own' || look === 'unseen' ? null : this.#flat);
-    this.#trail(player, colour);
+    this.#trail(player, colour, near);
   }
 
   /** Two images stay behind where the roll began to protect, and are gone when it stops. */
-  #trail({ rollInvulnerable, doing }: Player, colour: Color): void {
+  #trail({ rollInvulnerable, doing }: Player, colour: Color, near: number): void {
     const [first, second] = this.#images;
     if (!rollInvulnerable) {
       this.#rolledFor = 0;
@@ -188,9 +198,9 @@ export class PlayerFigure {
       [second, since - SECOND_IMAGE],
     ] as const) {
       const left = Math.max(0.25, 1 - age / 20);
-      image.material.look(this.#glow.copy(colour).multiplyScalar(0.8 * left), {
+      image.material.look(this.#glow.copy(colour).multiplyScalar(0.55 * near * left), {
         edge: 0.9,
-        body: 0.12,
+        body: 0.06,
         cover: left,
       });
     }

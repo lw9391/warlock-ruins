@@ -17,7 +17,7 @@ import {
 import type { LevelObject, ObjectKind } from '../../game/level.ts';
 import type { ObjectState } from '../../game/state.ts';
 import { blendPoint, TICK_SECONDS } from '../blend.ts';
-import type { Particles } from '../effects/particles.ts';
+import { Rate, type Particles } from '../effects/particles.ts';
 import { LIGHT_OF } from '../effects/signs.ts';
 import type { WorldMaterial } from '../material.ts';
 import { PALETTE } from '../palette.ts';
@@ -58,18 +58,6 @@ const SMOKE = new Color('#6B5F55');
 const SOOT = new Color('#17120F');
 const WHITE = new Color(1, 1, 1);
 const DUST = new Color(PALETTE.limestoneLight);
-
-/** Counts how many particles are due, whatever the length of a picture. */
-class Rate {
-  #owed = 0;
-
-  take(seconds: number, perSecond: number): number {
-    this.#owed = Math.min(this.#owed + seconds * perSecond, 30);
-    const now = Math.floor(this.#owed);
-    this.#owed -= now;
-    return now;
-  }
-}
 
 abstract class Still implements Thing {
   readonly root = new Group();
@@ -223,7 +211,8 @@ class Water extends Still {
   readonly #cracks: Mesh;
   readonly #cracksInAll: number;
   readonly #top: number;
-  #frozen = Infinity;
+  /** Seconds since it turned solid. */
+  #frozen = 0;
 
   constructor(object: LevelObject, parts: ThingParts) {
     super(object, parts);
@@ -245,6 +234,8 @@ class Water extends Still {
     this.#cracks = new Mesh(cracks, new MeshBasicMaterial({ color: '#1F5C7E', side: DoubleSide }));
     this.#cracks.position.y = 0.055;
     this.#sheet.add(ice, this.#cracks);
+    this.#sheet.name = 'ice';
+    this.#sheet.visible = false;
     this.#sheet.position.y = height - 0.04;
     this.root.add(water, this.#sheet);
     // On the floor in front of both banks. Always there, so it tells what the water is.
@@ -256,13 +247,14 @@ class Water extends Still {
   }
 
   react(): void {
-    this.#frozen = 0;
     this.#burst(70, 0.6);
   }
 
   override update(moment: ThingMoment): void {
     super.update(moment);
     const { from, to, seconds } = moment;
+    // Ice that is frozen once more stays whole, or it would shrink under the player's feet.
+    if (to.solid && !this.#sheet.visible) this.#frozen = 0;
     this.#frozen += seconds;
     if (from.frozenTicks > 0 && to.frozenTicks === 0 && this.#sheet.visible) this.#burst(50, 1);
     // Frozen is not yet solid while somebody stands in the water, and then it would mislead.
@@ -322,11 +314,14 @@ class Step extends Still {
       new LineBasicMaterial({ color: this.#violet.clone().multiplyScalar(3) }),
     );
     this.#lines.scale.setScalar(1.01);
+    this.#lines.visible = false;
+    this.#body.name = 'body';
     this.root.add(this.#body, this.#lines);
   }
 
   react(): void {
-    this.#shown = 0;
+    // Shown once more, it stays whole under the player's feet.
+    if (!this.#lines.visible) this.#shown = 0;
     const { x, y, z } = this.root.position;
     this.particles.emit({
       at: { x, y: y + this.object.height, z },

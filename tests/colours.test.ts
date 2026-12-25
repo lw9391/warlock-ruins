@@ -13,14 +13,27 @@ async function usersOf(name: keyof typeof PALETTE): Promise<string[]> {
       .map(async (file) => ({ file, text: await readFile(`render/${file}`, 'utf8') })),
   );
   return found
-    .filter(({ text }) => text.includes(`PALETTE.${name}`))
+    .filter(
+      ({ file, text }) =>
+        text.includes(`PALETTE.${name}`) ||
+        // Also as a number that somebody copied.
+        (file !== 'palette.ts' && text.toUpperCase().includes(PALETTE[name].slice(1))),
+    )
     .map(({ file }) => file)
     .sort();
 }
 
 describe('colours that mean something', () => {
   it('uses red only for what is about to hurt', async () => {
-    expect(await usersOf('danger')).toEqual(['effects/lanes.ts', 'room/traps.ts']);
+    expect(await usersOf('danger')).toEqual([
+      'characters/beast/beast.ts',
+      'effects/lanes.ts',
+      'room/traps.ts',
+    ]);
+  });
+
+  it('uses jade only for shrines', async () => {
+    expect(await usersOf('jade')).toEqual(['effects/effects.ts', 'room/scene.ts']);
   });
 
   it('gives no spell a light that could be taken for danger or for a reward', () => {

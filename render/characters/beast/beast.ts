@@ -1,4 +1,5 @@
 import { Color, Group, Vector3, type Object3D, type Texture } from 'three';
+import { PALETTE } from '../../palette.ts';
 import { swing, type Spring } from '../../heroes/spring.ts';
 import { gaitAt, LEGS, smooth, type Gait, type PerLeg } from './gait.ts';
 import { freePaw, type FreePaw } from './leap.ts';
@@ -16,8 +17,7 @@ import { Rig, type Side } from './rig.ts';
 import { Tail } from './tail.ts';
 import { Trunk } from './trunk.ts';
 
-/** The danger colour of ART_DIRECTION, section 1. */
-const DANGER = new Color('#FF2338');
+const DANGER = new Color(PALETTE.danger);
 /** Brighter than white, so that the glow of the picture catches it. */
 const EYES_BRIGHT = 0.5;
 /** The longest step in which the movement is worked out, in seconds. */

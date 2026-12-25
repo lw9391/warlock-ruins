@@ -7,7 +7,13 @@ import { TICK_SECONDS } from '../render/blend.ts';
 import { Effects } from '../render/effects/effects.ts';
 
 const player = { x: 0, y: 0, z: 0, feetY: 0, yaw: 0, onGround: true, doing: null, spell: 'ember' };
-const STATE = { tick: 1, player, monsters: [], projectiles: [] } as unknown as GameState;
+const STATE = {
+  tick: 1,
+  player,
+  monsters: [],
+  objects: [],
+  projectiles: [],
+} as unknown as GameState;
 const AT = { x: -1.5, y: 1, z: -2.4 };
 const ORB = new Vector3(0, 2, 0);
 

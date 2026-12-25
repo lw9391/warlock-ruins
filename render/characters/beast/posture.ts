@@ -196,8 +196,12 @@ const STAGGER: Curves = {
   wide: [0, 1.1, 0.4, 1.5, 1, 1],
 };
 
-/** Seconds from the last blow until it lies still. */
-export const DEATH_TIME = 1.25;
+/** Seconds from the last blow until it lies still, and the most that this may take of the phase. */
+const DEATH_TIME = 1.25;
+const DEATH_SHARE = 0.78;
+/** How far the fall is, from 0 to 1. It is never cut off, and then the body lies for a while. */
+export const fallen = ({ seconds, length }: Pick<BeastState, 'seconds' | 'length'>): number =>
+  Math.min(1, seconds / Math.min(DEATH_TIME, DEATH_SHARE * (length || Infinity)));
 /** The front legs go, then the hind legs, and it rolls onto its left side. */
 const DEATH: Curves = {
   withers: [
@@ -281,7 +285,7 @@ export function postureOf(state: BeastState, gait: Gait, seconds: number, side: 
     case 'stagger':
       return mirrored(along(base, STAGGER, t), side);
     case 'dead':
-      return mirrored(along(STANDING, DEATH, state.seconds / DEATH_TIME), side);
+      return mirrored(along(STANDING, DEATH, fallen(state)), side);
   }
 }
 

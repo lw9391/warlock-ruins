@@ -1,4 +1,4 @@
-import type { Point, Standing } from '../game/shapes.ts';
+import type { Lane, Point, Standing } from '../game/shapes.ts';
 import type { Camera, GameState, MonsterState, Player } from '../game/state.ts';
 
 /** Seconds in a tick of the rules. `render/` may not load their number; a test compares the two. */
@@ -13,6 +13,26 @@ export interface Moment {
   readonly current: GameState;
   /** From 0 to 1. */
   readonly blend: number;
+}
+
+/**
+ * How much time has passed in the game between two pictures. None in hit-stop, and then bodies and
+ * effects stand still with the rest.
+ */
+export class WorldClock {
+  /** The moment of the game that was drawn last, in ticks. */
+  #tick = 0;
+
+  /**
+   * One state by itself is a made-up moment, for which `seconds`, the time of whoever plays the
+   * game, have to do.
+   */
+  pass({ previous, current, blend }: Moment, seconds: number): number {
+    const tick = mix(previous.tick, current.tick, blend);
+    const passed = Math.max(0, tick - this.#tick) * TICK_SECONDS;
+    this.#tick = tick;
+    return previous === current ? seconds : passed;
+  }
 }
 
 const mix = (a: number, b: number, amount: number): number => a + (b - a) * amount;
@@ -94,4 +114,10 @@ export function blendMonster(from: MonsterState, to: MonsterState, amount: numbe
     length: to.length * TICK_SECONDS,
     speed: to.speed,
   };
+}
+
+/** What an attack covers. While the wind-up still follows the player it turns smoothly. */
+export function blendLane(from: MonsterState, to: MonsterState, amount: number): Lane | null {
+  if (!to.lane || !from.lane || from.phase !== to.phase) return to.lane;
+  return { ...to.lane, yaw: blendYaw(from.lane, to.lane, amount) };
 }

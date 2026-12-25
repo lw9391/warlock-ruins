@@ -11,18 +11,23 @@ import type { GameEvent } from '../../game/events.ts';
 import type { MonsterSpawn } from '../../game/level.ts';
 import type { Spell } from '../../game/spells.ts';
 import type { MonsterState } from '../../game/state.ts';
-import { blendMonster, type Moment } from '../blend.ts';
+import { blendLane, blendMonster, type Moment, type ShownMonster } from '../blend.ts';
 import { Cover, FlatMaterial, Skin } from '../effects/cover.ts';
 import type { Lanes } from '../effects/lanes.ts';
+import { Rate, type Particles } from '../effects/particles.ts';
 import { LIGHT_OF } from '../effects/signs.ts';
 import { PALETTE } from '../palette.ts';
-import { loadMonsters, type MonsterFigure, type MonsterParts } from './monster-figure.ts';
+import type { MonsterFigure } from './monster-figure.ts';
 
 /** Seconds that a hit turns a monster bright. */
 const FLASH = 0.11;
 /** Seconds that its health is shown after a hit (ART_DIRECTION, section 6). */
 const BAR = 3;
 const BAR_FADE = 0.4;
+/** Seconds at the end of its death in which a body falls to dust, and how far it sinks, in metres. */
+const CRUMBLES = 0.28;
+const SINKS = 0.35;
+const DUST = new Color(PALETTE.limestoneDark);
 /** Metres above the feet, for the bar. */
 const BAR_HEIGHT = 1.35;
 
@@ -38,11 +43,14 @@ class Monster {
   readonly #flat = new FlatMaterial({ adds: false });
   readonly #bar = healthBar();
   readonly #flash = new Color();
+  readonly #particles: Particles;
+  readonly #dust = new Rate();
   #flashFor = 0;
   #barFor = 0;
 
-  constructor(scene: Scene, id: string, figure: MonsterFigure) {
+  constructor(scene: Scene, id: string, figure: MonsterFigure, particles: Particles) {
     this.id = id;
+    this.#particles = particles;
     this.figure = figure;
     this.#cover = new Cover(figure.root);
     this.#rime = new Skin(figure.root);
@@ -76,13 +84,15 @@ class Monster {
       return;
     }
     this.figure.update(world, shown);
+    if (shown.phase === 'dead') this.#fallToDust(shown, world);
 
     // The flash is over before the world moves on, so it follows the player's own time.
     this.#cover.wear(this.#flashFor > 0 ? this.#flat : null);
     this.#flashFor = Math.max(0, this.#flashFor - seconds);
     this.#rime.visible = to.slowTicks > 0 && this.#cover.worn === null;
 
-    if (to.lane) lanes.add(to.lane, shown.phase === 'windup' ? progress(shown) : 1);
+    const lane = blendLane(from, to, blend);
+    if (lane) lanes.add(lane, shown.phase === 'windup' ? progress(shown) : 1);
 
     this.#barFor = Math.max(0, this.#barFor - world);
     this.#bar.visible = this.#barFor > 0;
@@ -92,6 +102,29 @@ class Monster {
     const { share, cover } = this.#bar.material.uniforms;
     if (share) share.value = to.health / to.maxHealth;
     if (cover) cover.value = Math.min(1, this.#barFor / BAR_FADE);
+  }
+
+  /** It lies for a moment, and then nothing of it is left. */
+  #fallToDust({ x, y, z, seconds, length }: ShownMonster, world: number): void {
+    // Of the dead nobody needs to know the health.
+    this.#barFor = Math.min(this.#barFor, BAR_FADE);
+    const left = length - seconds;
+    if (left > CRUMBLES) return;
+    this.figure.root.position.y -= SINKS * (1 - left / CRUMBLES);
+    this.#particles.emit({
+      at: { x, y: y + 0.2, z },
+      count: this.#dust.take(world, 90),
+      sign: 'smoke',
+      colour: DUST,
+      light: 0.8,
+      solid: 0.6,
+      size: 0.45,
+      life: 0.7,
+      spread: 0.6,
+      room: 0.55,
+      grows: 2,
+      weight: -0.3,
+    });
   }
 
   /** Forgets everything, for monsters that are new again. */
@@ -105,20 +138,16 @@ class Monster {
 export class Monsters {
   readonly #monsters: readonly Monster[];
 
-  static async load(
+  /** `figures` are the bodies of `spawns`, in the same order. */
+  constructor(
     scene: Scene,
     spawns: readonly MonsterSpawn[],
-    parts: MonsterParts,
-  ): Promise<Monsters> {
-    const kinds = spawns.map(({ kind }) => kind);
-    const figures = await loadMonsters(kinds, parts);
-    return new Monsters(
-      figures.map((figure, i) => new Monster(scene, spawns[i]?.id ?? '', figure)),
+    figures: readonly MonsterFigure[],
+    particles: Particles,
+  ) {
+    this.#monsters = figures.map(
+      (figure, i) => new Monster(scene, spawns[i]?.id ?? '', figure, particles),
     );
-  }
-
-  private constructor(monsters: readonly Monster[]) {
-    this.#monsters = monsters;
   }
 
   get textures(): readonly Texture[] {

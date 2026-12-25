@@ -1,4 +1,4 @@
-import type { BufferGeometry, Camera, Scene, Texture, Vector3 } from 'three';
+import type { BufferGeometry, Camera, Mesh, Scene, Texture, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GameEvent } from '../../game/events.ts';
 import type { Level, LevelObject } from '../../game/level.ts';
@@ -11,6 +11,7 @@ import { WorldMaterial, type SharedUniforms } from '../material.ts';
 import { PALETTE } from '../palette.ts';
 import type { RenderSettings } from '../settings.ts';
 import { solidGeometry, solidMesh } from './boxes.ts';
+import { loadMonsters, type MonsterFigure } from './monster-figure.ts';
 import { Monsters } from './monsters.ts';
 import { createThing, type Thing } from './things.ts';
 import { Traps } from './traps.ts';
@@ -40,15 +41,24 @@ export class RoomScene {
   /** The same with one channel, only while the settings ask for it. */
   #greyGrain: Texture | undefined;
   readonly #things: readonly Thing[];
+  /** The line on the floor along which a thing slides, for those that do. */
+  readonly #grooves: readonly (Mesh | null)[];
   readonly #ids: readonly string[];
   readonly #monsters: Monsters;
   readonly #traps: Traps;
   readonly #fires: Vector3[] = [];
 
   static async load(scene: Scene, parts: RoomParts): Promise<RoomScene> {
-    const { shared, settings, level, folder } = parts;
+    const { shared, level, folder } = parts;
+    const kinds = level.monsters.map(({ kind }) => kind);
+    return new RoomScene(scene, parts, await loadMonsters(kinds, { folder, shared }));
+  }
+
+  /** `bodies` are those of the level's monsters, in the same order. */
+  constructor(scene: Scene, parts: Omit<RoomParts, 'folder'>, bodies: readonly MonsterFigure[]) {
+    const { shared, settings, level, particles, lanes } = parts;
     const grain = grainTexture(GRAIN_SIZE, 11);
-    const material = new WorldMaterial({
+    this.characterMaterial = new WorldMaterial({
       shared,
       settings,
       grain,
@@ -56,22 +66,10 @@ export class RoomScene {
       doubleSided: true,
       character: true,
     });
-    const monsters = await Monsters.load(scene, level.monsters, { folder, shared });
-    return new RoomScene(scene, parts, grain, material, monsters);
-  }
-
-  private constructor(
-    scene: Scene,
-    { shared, settings, level, particles, lanes }: RoomParts,
-    grain: Texture,
-    characterMaterial: WorldMaterial,
-    monsters: Monsters,
-  ) {
-    this.characterMaterial = characterMaterial;
     this.#lanes = lanes;
     this.#grain = grain;
-    this.#monsters = monsters;
-    const materials = [characterMaterial];
+    this.#monsters = new Monsters(scene, level.monsters, bodies, particles);
+    const materials = [this.characterMaterial];
     this.#materials = materials;
     const stone = (): WorldMaterial => {
       const material = new WorldMaterial({ shared, settings, grain, grainSize: 4 });
@@ -87,10 +85,16 @@ export class RoomScene {
         // Jade is for secrets and rewards, and shrines are among them.
         solidGeometry(band(shrine), PALETTE.jade, 1.6),
       ]),
-      ...level.objects.flatMap(grooveGeometry),
     ];
     scene.add(solidMesh(mergeGeometries(still), plain));
     this.#things = level.objects.map((object) => createThing(object, { particles, stone }));
+    this.#grooves = level.objects.map((object) => {
+      if (!object.groove) return null;
+      const groove = solidMesh(grooveGeometry(object, object.groove), plain);
+      groove.name = 'groove';
+      scene.add(groove);
+      return groove;
+    });
     this.#ids = level.objects.map(({ id }) => id);
     scene.add(...this.#things.map(({ root }) => root));
     this.#traps = new Traps(scene, level.traps, plain, particles);
@@ -139,6 +143,9 @@ export class RoomScene {
     current.objects.forEach((to, i) => {
       const thing = this.#things[i];
       thing?.update({ from: previous.objects[i] ?? to, to, blend, seconds: world });
+      // It would give away what is hidden.
+      const groove = this.#grooves[i];
+      if (groove) groove.visible = !to.hidden;
       if (thing?.fire) this.#fires.push(thing.fire);
     });
     this.#lanes.begin();
@@ -159,13 +166,12 @@ function band(shrine: Box): Box {
 }
 
 /** The dark line on the floor along which a block slides. */
-function grooveGeometry({ groove, ...block }: LevelObject): readonly BufferGeometry[] {
-  if (!groove) return [];
+function grooveGeometry(block: Box, groove: NonNullable<LevelObject['groove']>): BufferGeometry {
   const [length, middle] = [groove.to - groove.from + 1, (groove.from + groove.to) / 2];
   const flat = { y: block.y, height: 0.012 };
   const line =
     groove.axis === 'x'
       ? { ...flat, x: middle, z: block.z, width: length, depth: 0.3 }
       : { ...flat, x: block.x, z: middle, width: 0.3, depth: length };
-  return [solidGeometry(line, GROOVE)];
+  return solidGeometry(line, GROOVE);
 }

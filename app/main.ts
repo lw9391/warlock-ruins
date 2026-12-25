@@ -1,4 +1,5 @@
 import { Game } from '../game/game.ts';
+import type { GameEvent } from '../game/events.ts';
 import type { Intent } from '../game/intent.ts';
 import { SPELLS } from '../game/spells.ts';
 import type { GameState } from '../game/state.ts';
@@ -7,7 +8,7 @@ import { GREY_ROOM } from '../levels/grey-room.ts';
 import { OPEN_FLOOR } from '../levels/open-floor.ts';
 import { ATMOSPHERES } from '../render/atmosphere.ts';
 import { NoWebGlError, View } from '../render/view.ts';
-import { cuesOf, stepCue } from '../audio/cues.ts';
+import { brokenOff, cuesOf, paceOf, stepCue } from '../audio/cues.ts';
 import { Speaker } from '../audio/speaker.ts';
 import { Hud } from '../ui/hud.tsx';
 import { showMessage, showPerf } from '../ui/overlay.tsx';
@@ -74,6 +75,12 @@ async function start(places: Places, options: Options): Promise<void> {
   const hud = options.scene === 'room' ? new Hud(places.hud, spellCosts) : undefined;
   const speaker = options.scene === 'room' ? new Speaker() : undefined;
   view.onStep = (speed) => speaker?.play(stepCue(speed));
+  const hear = (events: readonly GameEvent[], before: GameState, now: GameState): void => {
+    if (!speaker) return;
+    for (const who of brokenOff(events)) speaker.breakOff(who);
+    for (const cue of cuesOf(events, before, now, level)) speaker.play(cue);
+    speaker.keepPace((who) => paceOf(now, who));
+  };
   const input = new Input();
   listen(input, window, canvas);
   const script = new Script();
@@ -89,7 +96,7 @@ async function start(places: Places, options: Options): Promise<void> {
     onTick: (state, events) => {
       view.handle(events, state);
       hud?.handle(events);
-      for (const cue of cuesOf(events, loop.previous, state, level)) speaker?.play(cue);
+      hear(events, loop.previous, state);
       script.ticked(state);
     },
   });
@@ -111,13 +118,14 @@ async function start(places: Places, options: Options): Promise<void> {
       onRun: (running) => {
         loop.paused = !running;
         input.active = running;
-        if (speaker) speaker.running = running;
       },
       onSettings: (settings) => {
         input.mouse = settings;
         if (speaker) speaker.volume = settings.volume;
       },
-      onClick: () => speaker?.start(),
+      onSound: (on) => {
+        if (speaker) speaker.running = on;
+      },
     });
   }
 
@@ -146,7 +154,7 @@ async function start(places: Places, options: Options): Promise<void> {
         loop.paused = true;
         view.handle(events, state);
         hud?.handle(events);
-        for (const cue of cuesOf(events, state, state, level)) speaker?.play(cue);
+        hear(events, state, state);
         draw(state, state, 1, seconds);
       },
       look: (state, yaw, pitch) => lookNow(game, [state, state], { yaw, pitch })[1],

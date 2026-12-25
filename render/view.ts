@@ -13,15 +13,15 @@ import type { GameEvent } from '../game/events.ts';
 import type { Level } from '../game/level.ts';
 import type { GameState, Player } from '../game/state.ts';
 import { Lighting, type ZoneName } from './atmosphere.ts';
-import { blendCamera, blendPlayer, isJump, TICK_SECONDS, type Moment } from './blend.ts';
-import { CameraRig } from './camera-rig.ts';
+import { blendPlayer } from './blend.ts';
 import type { Act, Character } from './characters/character.ts';
 import { Warlock } from './characters/warlock.ts';
 import { Effects } from './effects/effects.ts';
-import { GLOW_OF, LIGHT_OF } from './effects/signs.ts';
+import { GLOW_OF } from './effects/signs.ts';
 import { GpuTimer, type GpuTime } from './gpu-timer.ts';
 import type { HeroName } from './heroes/load.ts';
 import { createSharedUniforms, type SharedUniforms } from './material.ts';
+import { Play } from './play.ts';
 import { PlayerFigure } from './player-figure.ts';
 import { Post } from './post.ts';
 import { RoomScene } from './room/scene.ts';
@@ -39,13 +39,6 @@ interface World {
   /** The textures in use. */
   readonly textures: readonly Texture[];
   configure(settings: RenderSettings): void;
-}
-
-/** What the game itself has on top of what is measured in the stress scene. */
-interface Play {
-  readonly room: RoomScene;
-  readonly effects: Effects;
-  readonly figure: PlayerFigure;
 }
 
 /**
@@ -129,14 +122,10 @@ export class View {
   readonly #shared: SharedUniforms;
   readonly #timer: GpuTimer;
   readonly #gpuName: string;
-  readonly #rig = new CameraRig();
-  readonly #orb = new Vector3();
   #cameraName: CameraName = 'play';
   #seconds = 0;
   #pictures = 0;
   #shown: Player | undefined;
-  /** The moment of the game that was drawn last, in ticks. */
-  #tick = 0;
 
   static async create(options: ViewOptions): Promise<View> {
     let renderer: WebGLRenderer;
@@ -178,7 +167,12 @@ export class View {
     scene.add(warlock.root);
     const play =
       effects && world instanceof RoomScene
-        ? { room: world, effects, figure: new PlayerFigure(scene, warlock) }
+        ? new Play({
+            room: world,
+            effects,
+            figure: new PlayerFigure(scene, warlock),
+            character: warlock,
+          })
         : undefined;
     return new View(renderer, scene, shared, lighting, world, play, warlock);
   }
@@ -218,7 +212,7 @@ export class View {
     this.#renderer.setPixelRatio(1);
     this.#renderer.setSize(width, height, false);
     this.#post.setSize(width, height);
-    if (this.#play) this.#play.effects.particles.height = height;
+    if (this.#play) this.#play.height = height;
     this.#camera.aspect = width / height;
     this.#camera.updateProjectionMatrix();
   }
@@ -246,7 +240,7 @@ export class View {
 
   /** Called when a foot takes over the weight, with the speed in metres per second. */
   set onStep(listener: (speed: number) => void) {
-    if (this.#play) this.#play.figure.onStep = listener;
+    if (this.#play) this.#play.onStep = listener;
   }
 
   setCamera(name: CameraName): void {
@@ -265,10 +259,7 @@ export class View {
       }
       return;
     }
-    const { room, effects, figure } = this.#play;
-    figure.handle(events, state);
-    effects.handle(events, state);
-    room.handle(events);
+    this.#play.handle(events, state);
   }
 
   /**
@@ -277,15 +268,17 @@ export class View {
    */
   draw(previous: GameState, current: GameState, blend: number, seconds: number): number {
     this.#seconds += seconds;
-    const moment = { previous, current, blend };
     const player = blendPlayer(previous.player, current.player, blend);
-    if (this.#shown && isJump(this.#shown, player)) this.#rig.reset();
     this.#shown = player;
     const feet = new Vector3(player.x, player.feetY, player.z);
     this.#shared.time.value = this.#seconds;
 
-    if (this.#play) this.#drawPlay(this.#play, moment, seconds);
-    else {
+    if (this.#play) {
+      const spell = current.player.doing?.spell ?? current.player.spell;
+      this.#shared.spellColour.value.copy(GLOW_OF[spell]);
+      const stands = this.#placeFixedCamera();
+      this.#play.update({ previous, current, blend }, seconds, this.#camera, stands);
+    } else {
       const { root } = this.warlock;
       root.position.copy(feet);
       // The pack's characters face +Z, the game's zero direction is -Z.
@@ -295,7 +288,7 @@ export class View {
       this.#stress?.update(feet, this.#seconds);
     }
     const eye = this.#camera.position;
-    const glows = this.#play?.effects.glows;
+    const glows = this.#play?.glows;
     this.#lighting.update(feet, eye, this.#world.fires, this.#seconds, glows);
 
     this.#renderer.info.reset();
@@ -303,33 +296,6 @@ export class View {
     this.#post.render(seconds);
     this.#timer.end();
     return this.#pictures;
-  }
-
-  #drawPlay({ room, effects, figure }: Play, moment: Moment, seconds: number): void {
-    const { current } = moment;
-    const world = this.#passed(moment, seconds);
-    this.#placeCamera(moment, world, effects);
-    const { player } = current;
-    // The chosen spell may change before a cast is over.
-    const spell = player.doing?.spell ?? player.spell;
-    this.#shared.spellColour.value.copy(GLOW_OF[spell]);
-    // A camera that stands somewhere else never comes too near.
-    const distance = CAMERAS[this.#cameraName] ? Infinity : this.#rig.distance;
-    figure.update(moment, world, seconds, LIGHT_OF[spell], distance);
-    room.update(moment, this.#camera, world, seconds);
-    effects.update(moment, this.warlock.orb(this.#orb), world, seconds);
-  }
-
-  /**
-   * Seconds that have passed in the game since the last picture. None in hit-stop, and then bodies
-   * and effects stand still with the rest. One state by itself is a made-up moment, for which
-   * `seconds` have to do.
-   */
-  #passed({ previous, current, blend }: Moment, seconds: number): number {
-    const tick = previous.tick + (current.tick - previous.tick) * blend;
-    const passed = Math.max(0, tick - this.#tick) * TICK_SECONDS;
-    this.#tick = tick;
-    return previous === current ? seconds : passed;
   }
 
   /** Whether the browser can tell how long the graphics card works. */
@@ -388,12 +354,6 @@ export class View {
       this.draw(rolling, rolling, 0, 0);
     }
     this.draw(state, state, 0, 0);
-  }
-
-  /** Where the rules have the camera, but smoother. */
-  #placeCamera(moment: Moment, seconds: number, { unrest }: Effects): void {
-    if (this.#placeFixedCamera()) return;
-    this.#rig.place(this.#camera, blendCamera(moment), seconds, unrest);
   }
 
   #placeStressCamera(feet: Vector3): void {
