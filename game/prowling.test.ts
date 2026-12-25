@@ -317,18 +317,31 @@ describe('the pounce', () => {
     return lane;
   };
 
-  it('has a lane that turns after the player at first, so fast and no faster', async () => {
+  it('has a lane that turns after the player at first, and then stays', async () => {
     const { game, state } = await windUp();
-    const { ticks, turning } = JAGUAR.lane.follows;
+    const { ticks } = JAGUAR.lane.follows;
     for (const moveRight of [1, -1]) {
       const { states } = play(game, state, hold(29 + JAGUAR_STRIKE, { moveRight }));
       const yaws = states.map((one) => laneOf(one).yaw);
       const turns = yaws.slice(1).map((yaw, i) => turnTo(yaws[i] ?? yaw, yaw));
-      expect(Math.max(...turns.map(Math.abs))).toBeLessThanOrEqual(turning / 60 + 1e-9);
       expect(Math.abs(turnTo(yaws[0] ?? 0, yaws.at(-1) ?? 0))).toBeGreaterThan(0.1);
       // From here on whoever leaves it is out of it.
       expect(turns.slice(ticks - 1).every((turn) => turn === 0)).toBe(true);
     }
+  });
+
+  it('has a lane that turns only so fast after somebody who is suddenly elsewhere', async () => {
+    const { game, state } = await windUp();
+    const { ticks, turning } = JAGUAR.lane.follows;
+    const { x, z } = monsterOf(state);
+    const beside = along({ x, y: 0, z }, forwards(laneOf(state).yaw + Math.PI / 2), 3);
+    const yaws = play(game, withPlayer(state, beside), still(29)).states.map(
+      (one) => laneOf(one).yaw,
+    );
+    expect(turnTo(laneOf(state).yaw, yaws[1] ?? 0)).toBeCloseTo(turning / TICKS_PER_SECOND);
+    // It began in the first tick of the wind-up, which is over.
+    const all = ((ticks - 1) * turning) / TICKS_PER_SECOND;
+    expect(turnTo(laneOf(state).yaw, yaws.at(-1) ?? 0)).toBeCloseTo(all);
   });
 
   it('has a lane through the player, and ends at the end of it', async () => {
@@ -476,9 +489,17 @@ describe('the pounce', () => {
   it('goes over whoever is far enough below', async () => {
     const { game, state } = await windUp();
     const last = play(game, state, still(29)).state;
-    const high = withMonster(last, { y: PLAYER_HEIGHT + 0.1 });
-    const at = strikeAt(game, high);
-    expect(at).toBe(false);
+    // The same pounce on a bridge above the player's head.
+    const y = PLAYER_HEIGHT + 0.15;
+    const bridge = box([-9, 9], [PLAYER_HEIGHT + 0.05, y], [-9, 9]);
+    const bridged = await start({
+      monsters: game.start.monsters.map(({ x, z }) => jaguar(x, z)),
+      solids: [FLOOR, bridge],
+    });
+    const over = withMonster(last, { y, lane: { ...laneOf(last), y } });
+    const strikes = play(bridged, over, still(JAGUAR_STRIKE));
+    expect(distance(monsterOf(strikes.state), monsterOf(over))).toBeGreaterThan(4);
+    expect(strikes.types).not.toContain('hit');
     expect(strikeAt(game, last)).toBe(true);
   });
 
