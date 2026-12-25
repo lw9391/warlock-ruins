@@ -42,7 +42,6 @@ export class Ruin {
   readonly #stones: readonly Rubble[];
   readonly #fallen: readonly Fallen[];
   readonly #seed: number;
-  #share = 0;
   #time = 0;
 
   constructor(stones: readonly Rubble[], seed: number) {
@@ -108,7 +107,6 @@ export class Ruin {
   pose(seconds: number, length: number): void {
     const faster = length > 0 ? Math.max(1, TAKES / (length * 0.8)) : 1;
     this.#time = seconds * faster;
-    this.#share = Math.min(1, this.#time / TAKES);
   }
 
   place(stone: number, place: Vector3, turned: Quaternion): void {
@@ -152,10 +150,5 @@ export class Ruin {
     let low = Infinity;
     for (const point of outline) low = Math.min(low, corner.copy(point).applyQuaternion(turned).y);
     return low + place.y;
-  }
-
-  /** How much of the fall is over. */
-  get share(): number {
-    return this.#share;
   }
 }

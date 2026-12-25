@@ -1,8 +1,9 @@
-"""The head as distance fields: skull, jaw, headdress, the stones of the neck, and what is flat: eyes,
-lids and teeth."""
+"""The head as distance fields: skull, jaw, headdress, the stones of the neck, the bowls of fire, and
+what is flat: eyes, lids, teeth and flames."""
 
 import numpy as np
 
+from bones import BOWL, FLAMES
 from rock import beam, block, both, cut, faces, join, noise, outline, smoothstep, spike, worn
 
 EYE = [(0.17, 1.86), (0.21, 2.01), (0.71, 2.17), (0.56, 1.80)]     # (side, up), the hole in the mask
@@ -122,6 +123,20 @@ def course(number):
     return shape
 
 
+def bowl(sign):
+    """A stepped, square bowl at one of the front corners of the plinth."""
+    side, forward, _ = BOWL * [sign, 1, 1]
+
+    def shape(p):
+        d = block(p, (side, forward, 0.065), (0.37, 0.37, 0.075), chamfer=0.03)
+        d = np.minimum(d, block(p, (side, forward, 0.20), (0.25, 0.25, 0.09), chamfer=0.03))
+        d = np.minimum(d, block(p, (side, forward, 0.355), (0.38, 0.38, 0.085), chamfer=0.045))
+        d = np.maximum(d, -block(p, (side, forward, 0.50), (0.27, 0.27, 0.135), chamfer=0.03))
+        return worn(d, p, 0.010, 0.18)
+
+    return shape
+
+
 # ---------------------------------------------------------------------------------- flat things
 
 
@@ -160,6 +175,37 @@ def teeth():
         ring = [foot + np.array([np.cos(a), np.sin(a), 0]) * half for a in (0.5 * np.pi, 0.5 * np.pi + 2.09, 0.5 * np.pi + 4.19)]
         rows += [[ring[i], ring[(i + 1) % 3], tip] for i in range(3)]
     return pairs(rows)
+
+
+def embers():
+    """What burns in the bowls, and how brightly each corner of it does, 0 to 1."""
+    middle, half, high = BOWL, 0.275, (0.02, 0.07, 0.015, 0.06)
+    ring = [middle + [x * half, y * half, z] for (x, y), z in zip(((-1, -1), (1, -1), (1, 1), (-1, 1)), high)]
+    rows = [[ring[i], ring[(i + 1) % 4], middle + [0.03, -0.02, 0.085]] for i in range(4)]
+    return pairs(rows), np.tile([0.10, 0.22, 0.42], (4, 1))
+
+
+def flame(name):
+    """A crooked spike with four sides, bright at its foot."""
+    foot, tip, wide = FLAMES[name]
+    foot = BOWL + foot
+    tip = np.array(tip)
+    turn = 0.5 + 1.1 * len(tip) * wide
+    def ring(share, size):
+        around = [turn + i * np.pi / 2 for i in range(4)]
+        return [foot + tip * share + np.array([np.cos(a), np.sin(a), 0]) * size * wide for a in around]
+    low, belly, neck = ring(0, 0.62), ring(0.26, 1.0), ring(0.62, 0.55)
+    belly, neck = [p + [0.02, 0.01, 0] for p in belly], [p + [-0.03, 0.0, 0] for p in neck]
+    rows, glow = [], []
+    for (a, bright), (b, dim) in zip(((low, 0.80), (belly, 1.00)), ((belly, 1.00), (neck, 0.62))):
+        for i in range(4):
+            j = (i + 1) % 4
+            rows += [[a[i], a[j], b[j]], [a[i], b[j], b[i]]]
+            glow += [[bright, bright, dim], [bright, dim, dim]]
+    for i in range(4):
+        rows.append([neck[i], neck[(i + 1) % 4], foot + tip])
+        glow.append([0.62, 0.62, 0.22])
+    return pairs(rows), np.array(glow)
 
 
 def pairs(left):

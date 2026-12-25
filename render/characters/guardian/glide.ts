@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { copyPose, newPose, type HandPose } from './pose.ts';
+import { copyPose, nearest, newPose, type HandPose } from './pose.ts';
 
 /**
  * Lets a hand glide from one act into the next. When the act changes, the hand is somewhere else and
@@ -38,7 +38,7 @@ export class Glide {
       this.#speed[i] = seconds > 0 ? (at - was) / seconds : 0;
     }
     for (let i = 0; i < 6; i++) {
-      const most = i < 3 ? FASTEST.place : FASTEST.turn;
+      const most = i === 0 ? FASTEST.around : i < 3 ? FASTEST.place : FASTEST.turn;
       this.#speed[i] = Math.max(-most, Math.min(most, this.#speed[i] ?? 0));
     }
   }
@@ -66,13 +66,14 @@ export class Glide {
 }
 
 /** Faster than this nothing goes on by itself: metres and radians in a second. */
-const FASTEST = { place: 9, turn: 7 };
+const FASTEST = { around: 1.8, place: 9, turn: 7 };
 const axis = new Vector3();
 const turn = new Quaternion();
 
 /** What has to be added to `b` to get `a`. Turns are given as an axis times an angle. */
 function difference(a: HandPose, b: HandPose, to: Float64Array): void {
-  axis.copy(a.place).sub(b.place).toArray(to, 0);
+  axis.copy(a.place).sub(b.place);
+  axis.setX(nearest(axis.x, 0)).toArray(to, 0);
   turn.copy(b.turn).invert().premultiply(a.turn);
   if (turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
   const sin = Math.hypot(turn.x, turn.y, turn.z);

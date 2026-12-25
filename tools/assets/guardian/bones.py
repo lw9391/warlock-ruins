@@ -1,11 +1,25 @@
 """The bones of the guardian at rest: its head on the plinth, both hands flat on the floor. No bone
-is turned at rest. Places are (side, forward, up) in metres; its left is the positive side."""
+is turned at rest. Places are (side, forward, up) in metres; its left is the positive side.
+
+Everything is modelled in the size of the first sketch. `placed` makes it as large as the player has
+to see it, at the very end: so the strength of a crack or the depth of a line keeps its measure."""
 
 import numpy as np
 
 CREST = 7
 # The middle of the left palm. The other hand is its mirror image.
 PALM = np.array([2.35, 1.30, 0.155])
+# How much larger head and hands are in the game, and where the middle of the left palm lies there.
+HEAD_SIZE, HAND_SIZE = 1.55, 1.3
+HAND_AT = np.array([3.25, 1.90])
+# The two bowls of fire at the front corners of the plinth: the left one, and its flames as foot
+# (from the middle of the bowl), tip (from the foot) and width.
+BOWL = np.array([0.95, 0.90, 0.38])
+FLAMES = {
+    "flame_1": ((-0.02, -0.03, 0.0), (0.03, -0.02, 0.86), 0.155),
+    "flame_2": ((0.12, 0.09, 0.0), (0.05, 0.03, 0.55), 0.105),
+    "flame_3": ((-0.12, 0.10, 0.0), (-0.05, 0.04, 0.46), 0.095),
+}
 FINGERS = {
     # first joint seen from the middle of the palm, the way it points, lengths of the three stones, half width
     "index": ((-0.285, 0.395, 0.012), (-0.05, 1, 0), (0.300, 0.240, 0.230), 0.088),
@@ -46,6 +60,19 @@ HEAD = {
 }
 
 
+for _letter, _sign in (("l", 1), ("r", -1)):
+    for _name, (_foot, _, _) in FLAMES.items():
+        HEAD[f"{_name}_{_letter}"] = ("base", tuple((BOWL + _foot) * [_sign, 1, 1]))
+
+
+def placed(bone, p):
+    """Where a point lies in the game, for a bone of the head or of the left hand."""
+    p = np.asarray(p, float)
+    if bone in HEAD:
+        return p * HEAD_SIZE
+    return (p - [PALM[0], PALM[1], 0]) * HAND_SIZE + [HAND_AT[0], HAND_AT[1], 0]
+
+
 def finger(name):
     """The joints of a finger of the left hand and its tip, and the way it points."""
     start, way, lengths, _ = FINGERS[name]
@@ -58,16 +85,16 @@ def finger(name):
 
 def bones():
     """Every bone after its parent: (name, parent, place)."""
-    rows = [(name, parent, np.array(at, float)) for name, (parent, at) in HEAD.items()]
+    rows = [(name, parent, placed(name, at)) for name, (parent, at) in HEAD.items()]
     for letter, sign in (("l", 1), ("r", -1)):
         turn = np.array([sign, 1, 1])
         palm = f"palm_{letter}"
-        rows += [(palm, None, PALM * turn), (f"edge_{letter}", palm, (PALM + EDGE) * turn),
-                 (f"wrist_{letter}", palm, (PALM + WRIST) * turn)]
+        rows += [(palm, None, placed("palm", PALM) * turn), (f"edge_{letter}", palm, placed("edge", PALM + EDGE) * turn),
+                 (f"wrist_{letter}", palm, placed("wrist", PALM + WRIST) * turn)]
         for name in FINGERS:
             parent = palm
             for i, place in enumerate(finger(name)[0][:3], 1):
                 bone = f"{name}_{i}_{letter}"
-                rows.append((bone, parent, place * turn))
+                rows.append((bone, parent, placed(name, place) * turn))
                 parent = bone
     return rows

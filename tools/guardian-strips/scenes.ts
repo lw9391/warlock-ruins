@@ -1,10 +1,11 @@
 import type { Point } from '../../game/shapes.ts';
-import type {
-  Blow,
-  GuardianState,
-  HandAct,
-  HandState,
-} from '../../render/characters/guardian/state.ts';
+import {
+  COVERS,
+  type Blow,
+  type HandAct,
+  type HandState,
+} from '../../render/characters/guardian/blows.ts';
+import type { GuardianState } from '../../render/characters/guardian/state.ts';
 
 /** What one hand does in a part of a scene. */
 export interface HandPart {
@@ -44,7 +45,7 @@ export interface Scene {
 }
 
 const HOVER: HandPart = { act: 'hover' };
-const PLAYER: Point = { x: 0.6, y: 0, z: -6 };
+const PLAYER: Point = { x: 0.6, y: 0, z: -7 };
 /** The starting values of the rules, in seconds: DESIGN, section 6. */
 export const LENGTHS = {
   slam: { windup: 1.2, strike: 0.3, recover: 1.3 },
@@ -57,14 +58,14 @@ const THROWN = 4;
 
 const float = (length: number, more: Omit<Part, 'length'> = {}): Part => ({ length, ...more });
 
-const APART = 0.95;
+/** Two hands need room beside each other. */
+const APART = COVERS.slam.apart / 2;
 
 type Hands = 'left' | 'right' | 'both';
 /** A blow from its wind-up until the hand is back. */
 function blow(act: Blow, hand: Hands, more: Omit<Part, 'length'> = {}, target?: Point): Part[] {
   return (['windup', 'strike', 'recover'] as const).map((phase) => {
     const own: HandPart = { act, phase, ...(target && { target }) };
-    // Two hands need room beside each other.
     const apart = hand === 'both' && act === 'slam' ? APART : 0;
     return {
       length: LENGTHS[act][phase],
@@ -93,14 +94,9 @@ function opening(hand: 'left' | 'right', more: Omit<Part, 'length'> = {}): Part[
     },
   ];
 }
-const SLEEP: Part = { length: 2, phase: 'idle', left: { act: 'lie' }, right: { act: 'lie' } };
-const WAKE: Part = {
-  length: WAKING,
-  phase: 'notice',
-  left: { act: 'wake' },
-  right: { act: 'wake' },
-};
-const DIES: Part = { length: 4, phase: 'dead', left: { act: 'dead' }, right: { act: 'dead' } };
+const SLEEP: Part = { length: 2, phase: 'idle' };
+const WAKE: Part = { length: WAKING, phase: 'notice' };
+const DIES: Part = { length: 4, phase: 'dead' };
 
 export const SCENES: readonly Scene[] = [
   { name: 'idle', parts: [SLEEP], every: 0.3 },
@@ -235,7 +231,7 @@ export class Play {
       const same = act === last.act && target(last, own);
       return {
         ...{ act, phase, slowed },
-        length: act === 'hover' || act === 'lie' ? 0 : length,
+        length: act === 'hover' ? 0 : length,
         seconds: goesOn || (act === 'hover' && last.act === 'hover') ? last.seconds : 0,
         target:
           own.target ?? (same || act === 'stuck' ? last.target : besides(this.player, own.aside)),

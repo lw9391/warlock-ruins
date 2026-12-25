@@ -49,17 +49,33 @@ def bpy_vector(values):
     return Vector(values)
 
 
+def in_the_game(piece, rows):
+    """The corners of a piece in Blender's axes, in the place and the size that they have in the game."""
+    of_hand = piece.bone in LEFT_HAND
+    # Worn edges leave a gap to the floor, which would show at this size.
+    gap = min(other.corners[..., 2].min() for other in rows if (other.bone in LEFT_HAND) == of_hand)
+    return bones.placed(piece.bone, (piece.corners - [0, 0, gap]) * pieces.FLIP) * pieces.FLIP
+
+
+def glow_of(piece):
+    """What the material of the game reads for each corner: 1 for the eyes, 2 to 3 for fire."""
+    if piece.fire is not None:
+        return 2 + piece.fire
+    return np.full((len(piece.corners), 3), float(piece.kind == pieces.EYE))
+
+
 def both_hands(rows, uv):
-    """All triangles: corners, normals, places in the picture, kinds and bones."""
+    """All triangles: corners, normals, places in the picture, glow and bones."""
     out = []
     mirror = [-1, 1, 1]
     for piece, flat in zip(rows, uv):
         # Whatever belongs to a hand is moulded where the left one lies.
         left = piece.bone[:-1] + "l"
         if left not in LEFT_HAND or piece.bone == left:
-            out.append((piece.corners, piece.normals, flat, piece.kind, piece.bone))
+            out.append((in_the_game(piece, rows), piece.normals, flat, glow_of(piece), piece.bone))
         if left in LEFT_HAND and piece.name not in OWN:
-            out.append((piece.corners[:, ::-1] * mirror, piece.normals[:, ::-1] * mirror, flat[:, ::-1], piece.kind, left[:-1] + "r"))
+            corners = in_the_game(piece, rows)
+            out.append((corners[:, ::-1] * mirror, piece.normals[:, ::-1] * mirror, flat[:, ::-1], glow_of(piece), left[:-1] + "r"))
     return out
 
 
@@ -72,7 +88,7 @@ def one_mesh(parts):
     corners = np.concatenate([part[0] for part in parts]).reshape(-1, 3)
     normals = np.concatenate([part[1] for part in parts]).reshape(-1, 3)
     uv = np.concatenate([part[2] for part in parts]).reshape(-1, 2)
-    glow = np.concatenate([np.full(len(part[0]) * 3, float(part[3] == pieces.EYE)) for part in parts])
+    glow = np.concatenate([part[3] for part in parts]).reshape(-1)
     owner = np.concatenate([np.full(len(part[0]) * 3, names.index(part[4])) for part in parts])
     key = np.concatenate([np.round(corners, 5), np.round(normals, 4), glow[:, None], owner[:, None]], 1)
     _, first, triangles = np.unique(key, axis=0, return_index=True, return_inverse=True)

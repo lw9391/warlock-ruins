@@ -17,6 +17,10 @@ export const PLATES = ['mask_brow', 'mask_l', 'mask_r'] as const;
 export const CRACKS = ['crack_brow', 'crack_l', 'crack_r'] as const;
 export const CREST = [1, 2, 3, 4, 5, 6, 7].map((i) => `crest_${i}`);
 export const NECK = ['base', 'neck_1', 'neck_2'] as const;
+/** The flames in the bowls at the front corners of its plinth. */
+export const FLAMES = (['l', 'r'] as const).flatMap((side) =>
+  [1, 2, 3].map((i) => `flame_${i}_${side}`),
+);
 export const HEAD_BONES: readonly string[] = [
   ...NECK,
   'head',
@@ -28,6 +32,7 @@ export const HEAD_BONES: readonly string[] = [
   'ear_l',
   'ear_r',
   ...CREST,
+  ...FLAMES,
 ];
 export const BONE_NAMES: readonly string[] = [
   ...HEAD_BONES,

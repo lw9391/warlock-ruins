@@ -207,7 +207,7 @@ def bumped(p, normal, height):
 
 def surface(piece, rows, place, game):
     """Colours and normals for points of one piece, in Blender's axes."""
-    if piece.kind == pieces.EYE:
+    if piece.kind in (pieces.EYE, pieces.FLAME):
         return np.tile(paint.DARK, (len(place), 1)), game
     if piece.kind == pieces.CRACK:
         return np.tile(paint.CRACK, (len(place), 1)), game
@@ -227,7 +227,9 @@ def surface(piece, rows, place, game):
     else:
         colour, height = paint.basalt(piece.name, p, normal, out, into)
     relief = bumped(p, normal, height)
-    colour = colour * (1 - SHADE * shade(piece, rows, p, normal))[:, None] ** (1 / SHADE_TINT)
+    # The weak stone under the mask has to be seen from afar when the mask opens.
+    deep = SHADE * (1 - 0.8 * paint.core(piece.name, p))
+    colour = colour * (1 - deep * shade(piece, rows, p, normal))[:, None] ** (1 / SHADE_TINT)
     return colour, relief * FLIP
 
 

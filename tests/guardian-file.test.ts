@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { NodeIO } from '@gltf-transform/core';
 import { describe, expect, it } from 'vitest';
-import { BONE_NAMES, STONES } from '../render/characters/guardian/rig.ts';
+import { BONE_NAMES, FLAMES, STONES } from '../render/characters/guardian/rig.ts';
 import { GUARDIAN } from './real-guardian.ts';
 
 const LIMITS = { triangles: 12_000, bytes: 3 * 1024 * 1024, picture: 1024, pictures: 2 };
@@ -66,41 +66,53 @@ describe('guardian.glb', () => {
     const head = (name: string): boolean => !ofHand('l')(name) && !ofHand('r')(name);
     expect(Math.abs(range(1, () => true)[0])).toBeLessThan(0.02);
     const skull = range(1, (name) => name === 'head' || name === 'jaw' || name.startsWith('crest'));
-    expect(skull[1] - skull[0]).toBeGreaterThan(2.8);
-    expect(skull[1] - skull[0]).toBeLessThan(3.3);
-    expect(range(1, head)[1]).toBeLessThan(3.9);
+    // Two and a half times as tall as the warlock, or it is lost at the far end of its room.
+    expect(skull[1] - skull[0]).toBeGreaterThan(4.4);
+    expect(skull[1] - skull[0]).toBeLessThan(5.1);
+    expect(range(1, head)[1]).toBeLessThan(6);
     // The mask is in front.
-    expect(range(2, (name) => name.startsWith('mask'))[1]).toBeGreaterThan(1);
+    expect(range(2, (name) => name.startsWith('mask'))[1]).toBeGreaterThan(1.6);
     for (const side of ['l', 'r']) {
       const [from, to] = range(2, ofHand(side));
-      expect(to - from).toBeGreaterThan(1.5);
-      expect(to - from).toBeLessThan(1.95);
+      expect(to - from).toBeGreaterThan(2);
+      expect(to - from).toBeLessThan(2.5);
       const [low, high] = range(0, ofHand(side));
       expect(Math.sign(low)).toBe(side === 'l' ? 1 : -1);
       expect(Math.sign(high)).toBe(side === 'l' ? 1 : -1);
       // Every stone of a hand is where its hand is.
-      expect(high - low).toBeLessThan(1.6);
+      expect(high - low).toBeLessThan(2.1);
     }
   });
 
-  it('glows only at the eyes', () => {
+  it('glows only at the eyes and where fire burns', () => {
     const glow = cornersOf('_GLOW').map(([value = 0]) => value);
-    const eyes = places.filter((_, i) => (glow[i] ?? 0) > 0);
+    for (const value of glow) expect(value === 0 || value === 1 || value >= 2).toBe(true);
+    const eyes = places.filter((_, i) => glow[i] === 1);
     expect(eyes.length).toBeGreaterThan(5);
     expect(eyes.length).toBeLessThan(glow.length / 50);
     for (const side of [-1, 1]) expect(eyes.some(([x = 0]) => x * side > 0.2)).toBe(true);
     for (const [x = 0, y = 0, z = 0] of eyes) {
-      expect(Math.abs(x)).toBeLessThan(0.85);
-      expect(y).toBeGreaterThan(1.6);
-      expect(y).toBeLessThan(2.4);
+      expect(Math.abs(x)).toBeLessThan(1.3);
+      expect(y).toBeGreaterThan(2.5);
+      expect(y).toBeLessThan(3.7);
       // In the depth of its sockets, behind the mask.
-      expect(z).toBeLessThan(0.8);
+      expect(z).toBeLessThan(1.25);
     }
+    // Flames stand in the two bowls, in front of the plinth and lower than the chin.
+    places.forEach(([x = 0, y = 0, z = 0], i) => {
+      const flame = FLAMES.includes(owners[i] ?? '');
+      if (flame) expect(glow[i]).toBeGreaterThan(2);
+      if ((glow[i] ?? 0) < 2) return;
+      expect(Math.abs(Math.abs(x) - 1.47)).toBeLessThan(0.6);
+      expect(Math.abs(z - 1.4)).toBeLessThan(0.6);
+      expect(y).toBeGreaterThan(0.5);
+      expect(y).toBeLessThan(2.1);
+    });
   });
 
   it('has eyes that can be seen from the front', () => {
     const glow = cornersOf('_GLOW').map(([value = 0]) => value);
-    const normals = cornersOf('NORMAL').filter((_, i) => (glow[i] ?? 0) > 0);
+    const normals = cornersOf('NORMAL').filter((_, i) => glow[i] === 1);
     for (const [, , z = 0] of normals) expect(z).toBeGreaterThan(0.3);
   });
 });

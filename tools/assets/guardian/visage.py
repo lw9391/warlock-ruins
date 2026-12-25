@@ -54,7 +54,7 @@ CRACKS = {
     "crack_r": [[(-0.30, 1.80), (-0.27, 1.64), (-0.39, 1.55), (-0.33, 1.40), (-0.42, 1.24)], [(-0.39, 1.55), (-0.58, 1.60), (-0.70, 1.52)],
                 [(-0.58, 1.82), (-0.74, 1.76), (-0.86, 1.84)]],
 }
-CRACK_WIDTH = 0.030
+CRACK_WIDTH = 0.052
 RAISED = 0.005
 # How far inside of the mask they lie at rest. The movement lifts them (render/characters/guardian).
 SUNK = 0.045

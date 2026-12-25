@@ -9,7 +9,6 @@ import {
   ConeGeometry,
   DirectionalLight,
   Float32BufferAttribute,
-  Fog,
   Group,
   HemisphereLight,
   LineBasicMaterial,
@@ -21,18 +20,20 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   PlaneGeometry,
-  PointLight,
   RingGeometry,
   Scene as World,
   Vector3,
   WebGLRenderer,
   type Camera,
 } from 'three';
-import { ATMOSPHERES } from '../../render/atmosphere.ts';
+import { Lighting } from '../../render/atmosphere.ts';
+import { COVERS, shareOf, sweepHalf } from '../../render/characters/guardian/blows.ts';
 import { loadGuardian } from '../../render/characters/guardian/load.ts';
-import { COVERS, shareOf, sweepHalf } from '../../render/characters/guardian/state.ts';
+import { handsOf } from '../../render/characters/guardian/state.ts';
 import { createSharedUniforms } from '../../render/material.ts';
 import { PALETTE } from '../../render/palette.ts';
+import { Post } from '../../render/post.ts';
+import { CURRENT_SETTINGS } from '../../render/settings.ts';
 import { FIGHT, Play, SCENES, type Scene } from './scenes.ts';
 
 declare global {
@@ -49,38 +50,35 @@ const SIZE = { width: 480, height: 300 };
 const FILM = { width: 1280, height: 720 };
 const STEP = 1 / 60;
 /** Metres from left to right of a picture without perspective. */
-const WIDE = 11.5;
-/** The camera of the game: behind the player, who stands between it and the head. */
-const PLAYER = { away: 6, eyes: 2, angle: 50 };
+const WIDE = 15;
+/** The camera of the game: behind the player, over the right shoulder (game/tuning.ts). */
+const PLAYER = { away: 4.5, aside: 0.6, eyes: 1.5, angle: 60 };
 
-const world = new World();
+/** Daylight, to judge shapes and movement by, and the pyramid as the game shows it. */
+const [byDay, byNight] = [new World(), new World()];
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true;
 
-// Daylight, to judge shapes and movement by.
-const day = new Group();
 const sun = new DirectionalLight('#FFE0B0', 3.2);
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(2048);
 sun.shadow.normalBias = 0.03;
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 });
 sun.position.set(-6, 9, -7);
-day.add(sun, sun.target, new HemisphereLight('#A8C0E0', '#8A7550', 1.5));
-day.add(new AmbientLight('#FFFFFF', 0.2));
-// Firelight, as in the pyramid of the game.
-const night = new Group();
-const { sky, fog, fire } = ATMOSPHERES.pyramid;
-night.add(new HemisphereLight(sky.light, sky.ground, sky.intensity));
-const braziers: Mesh[] = [];
-const BRAZIERS = [
-  [-3.4, -2.6],
-  [3.4, -2.6],
-  [-4.6, -8.5],
-  [4.6, -8.5],
-] as const;
-for (const [x, z] of BRAZIERS) {
-  const light = new PointLight(PALETTE.fire, fire, 8);
-  light.position.set(x, 1.75, z);
+byDay.add(sun, sun.target, new HemisphereLight('#A8C0E0', '#8A7550', 1.5));
+byDay.add(new AmbientLight('#FFFFFF', 0.2));
+byDay.background = new Color('#A89B86');
+const shared = createSharedUniforms();
+const lighting = new Lighting(byNight, 'pyramid', shared);
+const braziers = new Group();
+/** Out of the way of its hands. */
+const FIRES = [
+  [-7, -1],
+  [7, -1],
+  [-7, -10],
+  [7, -10],
+].map(([x = 0, z = 0]) => new Vector3(x, 1.75, z));
+for (const { x, z } of FIRES) {
   const stand = new Mesh(
     new BoxGeometry(0.5, 1.1, 0.5),
     new MeshLambertMaterial({ color: PALETTE.limestoneDark }),
@@ -91,15 +89,14 @@ for (const [x, z] of BRAZIERS) {
     new MeshBasicMaterial({ color: PALETTE.fire }),
   );
   flame.position.set(x, 1.38, z);
-  night.add(light, stand, flame);
-  braziers.push(stand, flame);
+  braziers.add(stand, flame);
 }
 const wall = new Mesh(
-  new BoxGeometry(18, 9, 1),
+  new BoxGeometry(40, 9, 1),
   new MeshLambertMaterial({ color: PALETTE.limestoneDark }),
 );
-wall.position.set(0, 4.5, 4.2);
-night.add(wall);
+wall.position.set(0, 4.5, 6);
+byNight.add(braziers, wall);
 
 const floor = new Mesh(
   new PlaneGeometry(400, 400).rotateX(-Math.PI / 2),
@@ -116,8 +113,10 @@ floor.receiveShadow = true;
 const grid: number[] = [];
 for (let i = -30; i <= 30; i++) grid.push(-30, 0.002, i, 30, 0.002, i, i, 0.002, -30, i, 0.002, 30);
 const lines = new LineBasicMaterial({ color: '#8E7D5F' });
-world.add(day, night, floor);
-world.add(
+/** What both of them show. */
+const stage = new Group();
+stage.add(
+  floor,
   new LineSegments(
     new BufferGeometry().setAttribute('position', new Float32BufferAttribute(grid, 3)),
     lines,
@@ -133,7 +132,7 @@ const robe = new Mesh(
 robe.position.y = 0.875;
 robe.castShadow = true;
 player.add(robe);
-world.add(player);
+stage.add(player);
 
 /** What the rules would draw on the floor: only here, to see whether a blow lands in time. */
 const danger = new MeshBasicMaterial({
@@ -146,47 +145,45 @@ const marks = [0, 1].map(() => ({
 }));
 for (const { circle, band } of marks) {
   circle.visible = band.visible = false;
-  world.add(circle, band);
+  stage.add(circle, band);
 }
 
-function light(kind: 'day' | 'night'): void {
+const guardian = await loadGuardian(`${import.meta.env.BASE_URL}assets/characters/`, shared);
+stage.add(guardian.root);
+
+function light(kind: 'day' | 'night'): World {
   const dark = kind === 'night';
-  day.visible = !dark;
-  night.visible = dark;
-  world.background = new Color(dark ? sky.top : '#A89B86');
-  world.fog = dark ? new Fog(fog.colour, fog.near, fog.far) : null;
+  const world = dark ? byNight : byDay;
+  if (stage.parent !== world) world.add(stage);
   renderer.toneMapping = dark ? ACESFilmicToneMapping : NoToneMapping;
   floor.material.color.set(dark ? PALETTE.limestone : '#B8A888');
   lines.color.set(dark ? '#5F5546' : '#8E7D5F');
+  return world;
 }
-
-const guardian = await loadGuardian(
-  `${import.meta.env.BASE_URL}assets/characters/`,
-  createSharedUniforms(),
-);
-world.add(guardian.root);
 
 const tall = (WIDE * SIZE.height) / SIZE.width;
 const flat = new OrthographicCamera(-WIDE / 2, WIDE / 2, tall / 2, -tall / 2, 0.1, 80);
-const eye = new PerspectiveCamera(PLAYER.angle, SIZE.width / SIZE.height, 0.1, 100);
+const eye = new PerspectiveCamera(PLAYER.angle, SIZE.width / SIZE.height, 0.1, 400);
+light('night');
+const post = new Post(renderer, byNight, eye, CURRENT_SETTINGS);
 
 function cameraFor(view: View, play: Play): Camera {
   if (view === 'player' || view === 'fire') return behindPlayer(play);
   if (view === 'face') {
     eye.fov = 34;
     eye.updateProjectionMatrix();
-    eye.position.set(-1.1, 1.9, -6.6);
-    eye.lookAt(0, 2.05, 0);
+    eye.position.set(-1.7, 2.9, -10.2);
+    eye.lookAt(0, 3.2, 0);
     return eye;
   }
   if (view === 'near') {
     eye.fov = 42;
     eye.updateProjectionMatrix();
-    eye.position.set(-3.4, 2.1, -7.4);
-    eye.lookAt(0.2, 1.7, -0.6);
+    eye.position.set(-5.2, 3, -11);
+    eye.lookAt(0.2, 2.5, -1);
     return eye;
   }
-  const at = new Vector3(0, tall / 2 - 0.5, view === 'side' ? -2.9 : 0);
+  const at = new Vector3(0, tall / 2 - 0.7, view === 'side' ? -3.6 : 0);
   const way = {
     side: new Vector3(1, 0, 0),
     front: new Vector3(0, 0, -1),
@@ -204,18 +201,35 @@ function behindPlayer({ player: { x, z } }: Play): Camera {
   eye.fov = PLAYER.angle;
   eye.updateProjectionMatrix();
   const away = new Vector3(x, 0, z - 0.0001).normalize();
-  eye.position.set(x, 0, z).addScaledVector(away, PLAYER.away);
-  // A little over the right shoulder, as in the game.
-  eye.position.addScaledVector(new Vector3(-away.z, 0, away.x), -0.7).setY(PLAYER.eyes);
-  eye.lookAt(x * 0.35, 1.5, 0);
+  eye.position.set(x, PLAYER.eyes, z).addScaledVector(away, PLAYER.away);
+  eye.position.addScaledVector(new Vector3(-away.z, 0, away.x), -PLAYER.aside);
+  // Straight ahead, as a player looks who keeps the head in the middle.
+  eye.lookAt(
+    eye.position
+      .clone()
+      .sub(away)
+      .setY(PLAYER.eyes + 0.05),
+  );
   return eye;
+}
+
+/** What the player sees, just as the game draws it. */
+function shootAtNight(play: Play, width: number, height: number): void {
+  light('night');
+  renderer.setSize(width, height, false);
+  post.setSize(width, height);
+  eye.aspect = width / height;
+  behindPlayer(play);
+  eye.updateMatrixWorld(true);
+  lighting.update(player.position, eye.position, FIRES, play.time, guardian.glows);
+  post.render(STEP);
 }
 
 function advance(play: Play): void {
   play.advance(STEP);
   guardian.update(STEP, play.state);
   player.position.set(play.player.x, 0, play.player.z);
-  play.state.hands?.forEach((hand, i) => {
+  handsOf(play.state).forEach((hand, i) => {
     const mark = marks[i];
     if (!mark) return;
     const { circle, band } = mark;
@@ -263,7 +277,7 @@ function start(scene: Scene): Play {
 
 /** What it does, in a few words. */
 function labelOf({ state }: Play): string {
-  const hands = (state.hands ?? []).map(({ act, phase, seconds }) =>
+  const hands = handsOf(state).map(({ act, phase, seconds }) =>
     ['slam', 'sweep', 'volley'].includes(act)
       ? `${act} ${phase} ${seconds.toFixed(2)}`
       : `${act} ${seconds.toFixed(2)}`,
@@ -274,8 +288,6 @@ function labelOf({ state }: Play): string {
 window.drawGuardian = (name, views, pictures) => {
   const scene = SCENES.find((other) => other.name === name);
   if (!scene) throw new Error(`No movement "${name}"`);
-  renderer.setSize(SIZE.width, SIZE.height, false);
-  eye.aspect = SIZE.width / SIZE.height;
   // One view alone is laid out in lines of three.
   const across = views.length === 1 ? 3 : pictures;
   const down = views.length === 1 ? Math.ceil(pictures / across) : views.length;
@@ -286,8 +298,12 @@ window.drawGuardian = (name, views, pictures) => {
   for (let picture = 0; picture < pictures;) {
     if (play.time >= from + picture * every - 1e-6) {
       views.forEach((view, row) => {
-        light(view === 'fire' ? 'night' : 'day');
-        renderer.render(world, cameraFor(view, play));
+        if (view === 'fire') shootAtNight(play, SIZE.width, SIZE.height);
+        else {
+          renderer.setSize(SIZE.width, SIZE.height, false);
+          eye.aspect = SIZE.width / SIZE.height;
+          renderer.render(light('day'), cameraFor(view, play));
+        }
         const [column, line] =
           views.length === 1 ? [picture % across, Math.floor(picture / across)] : [picture, row];
         onto.drawImage(renderer.domElement, column * SIZE.width, line * SIZE.height);
@@ -310,21 +326,18 @@ function drawPicture(scene: Scene): string | undefined {
   if (!film) {
     film = { play: start(scene), onto: canvasOf(FILM.width, FILM.height) };
     film.onto.font = '600 20px sans-serif';
-    light('night');
   }
   const { play, onto } = film;
   advance(play);
   advance(play);
   if (play.over) return undefined;
-  eye.aspect = FILM.width / FILM.height;
-  renderer.setSize(FILM.width, FILM.height, false);
-  renderer.render(world, behindPlayer(play));
+  shootAtNight(play, FILM.width, FILM.height);
   onto.drawImage(renderer.domElement, 0, 0);
   renderer.setSize(INSET.width, INSET.height, false);
   // They would stand before it.
-  for (const thing of braziers) thing.visible = false;
-  renderer.render(world, beside());
-  for (const thing of braziers) thing.visible = true;
+  braziers.visible = false;
+  renderer.render(byNight, beside());
+  braziers.visible = true;
   // Down there nothing but floor is hidden.
   const [left, top] = [FILM.width - INSET.width - 16, FILM.height - INSET.height - 16];
   onto.drawImage(renderer.domElement, left, top);
@@ -335,10 +348,11 @@ function drawPicture(scene: Scene): string | undefined {
 }
 
 function beside(): Camera {
+  eye.aspect = INSET.width / INSET.height;
   eye.fov = 44;
   eye.updateProjectionMatrix();
-  eye.position.set(11, 2.6, -4.6);
-  eye.lookAt(0, 1.7, -4);
+  eye.position.set(15, 3.2, -4.8);
+  eye.lookAt(0, 2.3, -4.2);
   return eye;
 }
 

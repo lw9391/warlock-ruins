@@ -19,7 +19,7 @@ _spec = importlib.util.spec_from_file_location("beast_build", os.path.join(FOLDE
 beast = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(beast)
 
-BASALT, BONE, EYE, CRACK, TOOTH, LID = range(6)
+BASALT, BONE, EYE, CRACK, TOOTH, LID, FLAME = range(7)
 FLIP = np.array([1.0, -1.0, 1.0])
 # Metres under the surface of another stone from which a triangle is left out.
 BURIED = 0.03
@@ -40,6 +40,8 @@ class Piece:
     # How much finer than the others its picture is.
     finer: float = 1.0
     flat: np.ndarray | None = None
+    # How brightly fire burns at each corner of it, 0 to 1.
+    fire: np.ndarray | None = None
     # Triangles x 3 corners x 3, and the normals at them, once moulded.
     corners: np.ndarray = field(default=None, repr=False)
     normals: np.ndarray = field(default=None, repr=False)
@@ -65,6 +67,11 @@ def table():
         low, high = np.minimum(foot, tip) - wide - 0.06, np.maximum(foot, tip) + wide + 0.06
         rows.append(Piece(name, name, BASALT, 110, face.crest(name), tuple(low), tuple(high), 0.009, 0.95))
 
+    for letter, sign in (("l", 1), ("r", -1)):
+        middle = bones.BOWL * [sign, 1, 0]
+        rows.append(Piece(f"bowl_{letter}", "base", BASALT, 210, face.bowl(sign), tuple(middle - [0.45, 0.45, 0.05]),
+                          tuple(middle + [0.45, 0.45, 0.50]), 0.011, 0.8))
+
     middle = bones.PALM
     rows += [
         Piece("palm_l", "palm_l", BASALT, 420, hands.palm, tuple(middle - [0.56, 0.50, 0.18]), tuple(middle + [0.26, 0.42, 0.20]), 0.008, 1.35),
@@ -80,6 +87,11 @@ def table():
         for letter, flat in zip("lr", both):
             bone = {"eye": "head", "lid": f"lid_{letter}", "teeth": "jaw"}[name]
             rows.append(Piece(f"{name}_{letter}", bone, kind, flat=flat, finer=0.7))
+    for name in ("embers", *bones.FLAMES):
+        both, fire = face.embers() if name == "embers" else face.flame(name)
+        for letter, flat in zip("lr", both):
+            corners = fire if letter == "l" else fire[:, ::-1]
+            rows.append(Piece(f"{name}_{letter}", "base" if name == "embers" else f"{name}_{letter}", FLAME, flat=flat, finer=0.12, fire=corners))
     for name in visage.CRACKS:
         rows.append(Piece(name, name, CRACK, flat=visage.cracks(name) - [0, visage.SUNK, 0], finer=0.35))
     return rows
@@ -104,7 +116,7 @@ def buried(piece, rows):
         carries = other.bone == piece.bone or (piece.name.startswith("crest") and other.name in ("crown", "skull"))
         if other is not piece and other.shape and carries:
             hidden |= (other.shape(places).reshape(-1, 3) < -BURIED).all(1)
-    if piece.name.startswith("course"):
+    if piece.name.startswith(("course", "bowl")):
         down = np.cross(piece.corners[:, 1] - piece.corners[:, 0], piece.corners[:, 2] - piece.corners[:, 0])
         hidden |= down[:, 2] < -0.8 * np.linalg.norm(down, axis=1)
     return hidden
@@ -147,6 +159,8 @@ def _middles(piece):
     middle = piece.corners.mean(1)
     if piece.kind in (EYE, CRACK):
         return middle + [0, 1, 0]
+    if piece.name.startswith("embers"):
+        return middle - [0, 0, 1]
     size = 3 if piece.kind == TOOTH else len(middle)
     return np.repeat(middle.reshape(-1, size, 3).mean(1), size, 0)
 
@@ -160,6 +174,8 @@ def mould(piece, share):
         away = piece.corners.mean(1) - _middles(piece)
         wrong = (across * away).sum(1) < 0
         piece.corners[wrong] = piece.corners[wrong][:, ::-1]
+        if piece.fire is not None:
+            piece.fire = np.where(wrong[:, None], piece.fire[:, ::-1], piece.fire)
         across[wrong] *= -1
         piece.normals = np.repeat((across / np.linalg.norm(across, axis=1, keepdims=True))[:, None], 3, 1)
         return

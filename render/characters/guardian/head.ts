@@ -4,8 +4,14 @@ import { curve } from '../beast/posture.ts';
 import { heave, within } from './pose.ts';
 import { CRACKS, CREST, NECK, PLATES, type Rig } from './rig.ts';
 import { Ruin } from './ruin.ts';
-import { shareOf, type GuardianState } from './state.ts';
+import { shareOf } from './blows.ts';
+import type { GuardianState } from './state.ts';
 
+/**
+ * The head is this much larger than the one that its movement was first made for, and so is every way
+ * that a part of it goes. All metres in this file are those of the smaller one.
+ */
+const SIZE = 1.55;
 /** What can change about the head, besides what it looks at. Metres and radians. */
 export interface Posture {
   /** Above the stones of its neck, to its left, ahead. */
@@ -37,7 +43,7 @@ export interface Posture {
 type Trait = keyof Posture;
 
 const ASLEEP: Posture = {
-  up: 0.012,
+  up: 0.035,
   aside: 0.02,
   ahead: -0.03,
   nod: 0.02,
@@ -70,9 +76,9 @@ const AWAKE: Posture = {
 const PACE = { awake: 5.5, windup: 10, exposed: 7, asleep: 6, eyes: 26, look: 2.7 };
 const DAMPING = { head: 0.62, look: 0.68, eyes: 0.95 };
 /** How far it bows to look at somebody. It turns all the way: nothing holds it to its neck. */
-const LOOK = { down: 0.32, up: 0.22 };
-/** Metres above the floor from where it looks. */
-const EYES_AT = 2.0;
+const LOOK = { down: 0.34, up: 0.2 };
+/** Metres above the floor from where it looks, as large as it is. */
+const EYES_AT = 3.6;
 /** A hit throws it back: speeds in metres and radians a second. */
 const HURT = { back: 1.5, nod: 1.9, roll: 1.1, jaw: 1.6, plates: 5 };
 /** Its breath while it floats: radians in a second, metres, radians. */
@@ -102,7 +108,7 @@ const WAKES: Partial<Record<Trait, readonly number[]>> = {
   quake: [0, 0, 0.12, 0.5, 0.34, 1, 0.5, 0.55, 0.62, 0.2, 0.75, 0.9, 0.92, 0.15, 1, 0],
   lidL: [0, 0, 0.24, 0, 0.3, 0.35, 0.36, 0.3, 0.44, 1, 1, 1],
   lidR: [0, 0, 0.34, 0, 0.4, 0.2, 0.52, 1, 1, 1],
-  up: [0, 0.012, 0.36, 0.012, 0.42, 0.06, 0.48, 0.03, 0.62, 0.36, 0.76, 0.56, 1, 0.42],
+  up: [0, 0.035, 0.14, 0.065, 0.36, 0.065, 0.42, 0.1, 0.48, 0.08, 0.62, 0.36, 0.76, 0.56, 1, 0.42],
   nod: [0, 0.02, 0.4, 0.03, 0.56, 0.14, 0.68, 0.06, 0.78, -0.24, 0.9, -0.16, 1, 0],
   roll: [0, 0.045, 0.4, 0.05, 0.58, -0.05, 1, 0],
   ahead: [0, -0.03, 0.5, -0.03, 0.72, -0.12, 0.8, 0.12, 1, 0.05],
@@ -112,13 +118,16 @@ const WAKES: Partial<Record<Trait, readonly number[]>> = {
 };
 /** How it dies, over `DIES`: a last breath, then nothing holds it up. */
 const FALLS: Partial<Record<Trait, readonly number[]>> = {
-  up: [0, 0.42, 0.1, 0.58, 0.24, 0.54, 0.36, 0.05, 0.4, 0.02, 0.45, 0.09, 0.52, 0.03, 1, 0.03],
+  up: [
+    0, 0.42, 0.1, 0.58, 0.24, 0.54, 0.36, 0.06, 0.4, 0.045, 0.45, 0.11, 0.52, 0.065, 0.68, 0.085,
+    0.76, 0.1, 1, 0.09,
+  ],
   nod: [0, 0, 0.12, -0.32, 0.26, -0.26, 0.38, 0.04, 0.6, 0.1, 1, 0.11],
   roll: [0, 0, 0.2, -0.08, 0.38, 0.03, 0.5, 0.08, 0.68, 0.29, 0.74, 0.25, 0.8, 0.265, 1, 0.265],
   aside: [0, 0, 0.38, 0, 0.5, 0.04, 0.68, 0.2, 1, 0.2],
   ahead: [0, 0.05, 0.12, -0.1, 0.38, 0, 1, 0.03],
-  slip: [0, 0, 0.36, 0, 0.42, 0.25, 0.5, 0.3, 0.68, 1, 1, 1],
-  jaw: [0, 0.05, 0.12, 0.4, 0.3, 0.32, 0.42, 0.12, 0.5, 0.2, 0.68, 0.16, 0.76, 0.24, 1, 0.22],
+  slip: [0, 0, 0.32, 0, 0.42, 0.6, 0.5, 0.65, 0.66, 1, 1, 1],
+  jaw: [0, 0.05, 0.12, 0.4, 0.3, 0.32, 0.4, 0.05, 0.5, 0.12, 0.68, 0.09, 0.76, 0.15, 1, 0.13],
   lidL: [0, 1, 0.45, 1, 0.62, 0.45, 1, 0.42],
   lidR: [0, 1, 0.45, 1, 0.55, 0.05, 1, 0],
   flare: [0, 0.4, 0.12, 1, 0.42, -0.6, 1, -0.7],
@@ -189,7 +198,8 @@ export class Head {
 
   /** A blow of its own hands goes through the floor into its neck. */
   shake(strength: number): void {
-    this.#traits.quake.value = Math.max(this.#traits.quake.value, strength);
+    const { quake } = this.#traits;
+    quake.speed = Math.max(quake.speed, 27 * strength);
     this.#shakeLoose(1.2 * strength);
   }
 
@@ -217,7 +227,7 @@ export class Head {
       if (!this.#started) Object.assign(spring, { value: wanted[name], speed: 0 });
       else if (seconds > 0) {
         const eyes = name === 'eyes';
-        const own = eyes ? PACE.eyes : name === 'quake' ? 9 : name === 'worn' ? 12 : pace;
+        const own = eyes ? PACE.eyes : name === 'quake' ? 14 : name === 'worn' ? 12 : pace;
         swing(spring, wanted[name], own, eyes ? DAMPING.eyes : DAMPING.head, seconds);
       }
     }
@@ -242,7 +252,7 @@ export class Head {
       const sways = Math.sin(this.#breath * 2.1);
       return {
         ...AWAKE,
-        up: 0.24 + 0.02 * sways,
+        up: 0.3 + 0.02 * sways,
         ahead: 0.16,
         nod: 0.13,
         roll: 0.1 + 0.03 * sways,
@@ -289,6 +299,11 @@ export class Head {
     swing(this.#pitch, pitch * heed, PACE.look * 1.2, DAMPING.look, seconds);
   }
 
+  /** Turns a part and moves it; the way is written for the smaller head. */
+  #move(name: string, turned: Quaternion, way?: Vector3): void {
+    this.#rig.turn(name, turned, way?.multiplyScalar(SIZE));
+  }
+
   #pose(seconds: number, state: GuardianState): void {
     const at = (name: Trait): number => this.#traits[name].value;
     const [breath, quake, worn] = [this.#breath, at('quake'), at('worn')];
@@ -299,6 +314,8 @@ export class Head {
     this.#clock += seconds;
 
     // The stones of the neck: they rattle in their place and never sink into each other.
+    // The uppermost one is dragged round by the dead head, so that the jaw finds its place on it.
+    const across = this.#yaw.value - Math.PI * Math.round(this.#yaw.value / Math.PI);
     NECK.forEach((name, i) => {
       const size = (0.004 + 0.004 * i) * quake;
       const slip = i === 2 ? at('slip') : 0;
@@ -310,7 +327,7 @@ export class Head {
         from.set(0, 0, -1).applyAxisAngle(UP, this.#yaw.value),
         SLIPS.tilts * slip,
       );
-      this.#rig.turn(name, turn.multiply(spin.setFromAxisAngle(UP, 0.12 * slip)), slide);
+      this.#move(name, turn.multiply(spin.setFromAxisAngle(UP, (0.12 + across) * slip)), slide);
     });
 
     const nod = at('nod') + this.#pitch.value + BREATH.nod * floats * Math.sin(breath - 0.9);
@@ -322,12 +339,12 @@ export class Head {
       at('ahead'),
     );
     slide.applyAxisAngle(UP, this.#yaw.value);
-    this.#rig.turn('head', turn.setFromEuler(euler.set(nod, this.#yaw.value, -roll, 'YXZ')), slide);
-    this.#rig.turn('jaw', turn.setFromAxisAngle(SIDEWAYS, Math.max(0, at('jaw'))));
+    this.#move('head', turn.setFromEuler(euler.set(nod, this.#yaw.value, -roll, 'YXZ')), slide);
+    this.#move('jaw', turn.setFromAxisAngle(SIDEWAYS, Math.max(0, at('jaw'))));
     for (const side of ['l', 'r'] as const) {
       const open = Math.max(0, Math.min(1.05, at(side === 'l' ? 'lidL' : 'lidR')));
       slide.set(side === 'l' ? 0.05 * open : -0.05 * open, LID.up * open, LID.back * open);
-      this.#rig.turn(`lid_${side}`, turn.identity(), slide);
+      this.#move(`lid_${side}`, turn.identity(), slide);
     }
 
     const speed = this.#traits.nod.speed + this.#pitch.speed + 1.2 * this.#traits.up.speed;
@@ -371,13 +388,13 @@ export class Head {
       const side = i === 0 ? 0 : i % 2 ? 1 : -1;
       const back = 0.07 * flare + this.#swings(i) + 0.01 * quake * Math.sin(this.#clock * 57 + i);
       euler.set(-back, 0, -side * 0.09 * flare);
-      this.#rig.turn(name, turn.setFromEuler(euler), slide.set(0, 0.02 * flare, 0));
+      this.#move(name, turn.setFromEuler(euler), slide.set(0, 0.02 * flare, 0));
     });
     for (const [i, side] of [1, -1].entries()) {
       const swings = this.#swings(CREST.length + PLATES.length + i);
       euler.set(0.25 * swings, 0, side * (0.03 * Math.max(0, flare) + 0.35 * Math.abs(swings)));
       slide.set(side * 0.02 * Math.max(0, flare), 0, 0);
-      this.#rig.turn(side > 0 ? 'ear_l' : 'ear_r', turn.setFromEuler(euler), slide);
+      this.#move(side > 0 ? 'ear_l' : 'ear_r', turn.setFromEuler(euler), slide);
     }
   }
 
@@ -399,14 +416,9 @@ export class Head {
         );
         slide.set(side * (gap + 0.03 * open), -0.5 * gap, 0.4 * gap + OPENS.out * open);
       }
-      this.#rig.turn(name, turn.setFromEuler(euler), slide);
-      this.#rig.turn(CRACKS[i] ?? '', turn.identity(), slide.set(0, 0, WORN.cracks * worn));
+      this.#move(name, turn.setFromEuler(euler), slide);
+      this.#move(CRACKS[i] ?? '', turn.identity(), slide.set(0, 0, WORN.cracks * worn));
     });
-  }
-
-  /** Where a bone of the head is now, seen from the root. */
-  placeOf(name: string): Vector3 {
-    return from.copy(this.#rig.joint(name).place);
   }
 }
 const SIDEWAYS = new Vector3(1, 0, 0);

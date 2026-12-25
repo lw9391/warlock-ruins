@@ -1,22 +1,30 @@
 import { Quaternion, Vector3 } from 'three';
+import { shareOf, shotAt, sweepAngle, sweepHalf, volleyHand } from './blows.ts';
 import {
+  around,
   bend,
   copyPose,
   facing,
   heave,
   hump,
   mixPose,
+  nearest,
   newPose,
+  onAxes,
   shape,
   tilt,
   within,
   type HandPose,
 } from './pose.ts';
-import { shareOf, shotAt, sweepAngle, sweepHalf, type HandState } from './state.ts';
+import type { ShownHand } from './state.ts';
 
 /** What an act is worked out from. All places are seen from the root, mirrored for the right hand. */
 export interface Moment {
-  readonly state: HandState;
+  readonly state: ShownHand;
+  /** The way in which Force pushes it: of length 1, or 0 when nothing is known. */
+  readonly push: Vector3;
+  /** How far Frost has got hold of it, 0 to 1. */
+  readonly rime: number;
   readonly target: Vector3;
   /** The hand as it was when the act began. */
   readonly from: HandPose;
@@ -30,20 +38,24 @@ export interface Moment {
   readonly onItsBack: boolean;
 }
 
-/** Where a hand hangs between two blows, and how far it drifts. */
+/** Where a hand hangs between two blows, and how far it drifts: angle, height, distance. */
 const HOVER = {
-  place: new Vector3(2.95, 1.95, 1.6),
-  angry: new Vector3(2.65, 2.3, 2.1),
-  drift: new Vector3(0.13, 0.17, 0.12),
+  place: new Vector3(0.84, 2.5, 5.5),
+  angry: new Vector3(0.75, 2.85, 5.45),
+  drift: new Vector3(0.036, 0.22, 0.13),
   fingers: new Vector3(-0.3, -0.42, 0.85),
   back: new Vector3(0.3, 0.9, 0.35),
 };
+/** The angle at which it hangs when the head looks straight ahead. */
+export const HANGS_AT = HOVER.place.x;
 /** The middle of the palm above the floor when the hand lies on it. */
-const LYING = 0.17;
+const LYING = 0.215;
 /** From the middle of a flat hand back to the middle of its palm. */
-export const PALM_BACK = 0.34;
+export const PALM_BACK = 0.44;
+/** Nearer to the middle of the head no palm comes: the head may turn as it likes. */
+const NEAREST = 3.5;
 const SLAM = {
-  high: 3.0,
+  high: 2.5,
   /** Metres that it is held back towards the head, and that it goes on rising while it waits. */
   back: 1.15,
   creeps: 0.2,
@@ -52,48 +64,50 @@ const SLAM = {
   /** Seconds that it falls, or this share of a very short wind-up. */
   falls: 0.24,
   share: 0.3,
-  /** Metres to the side in which it is swung up. */
-  swings: 0.55,
+  /** Metres to its own side in which it is swung up, and at which it waits beside another one. */
+  swings: 0.6,
+  aside: 0.45,
 };
 const SWEEP = {
-  /** Radians behind the start of its arc, metres above the floor and lean while it is drawn back. */
-  behind: 0.24,
-  high: 1.05,
+  /** Metres behind the start of its arc, metres above the floor and lean while it is drawn back. */
+  behind: 0.22,
+  high: 0.8,
   leans: 0.3,
   /** The middle of the palm above the floor when the hand stands on its edge. */
-  edge: 0.45,
+  edge: 0.545,
   /** Shares of the wind-up at which it comes down to the floor, and is there, and starts to run. */
-  drops: 0.52,
-  lies: 0.76,
-  runs: 0.84,
+  drops: 0.48,
+  lies: 0.85,
+  runs: 0.9,
 };
 const VOLLEY = {
-  place: new Vector3(2.3, 2.55, 2.6),
-  /** How far the hand stands up, so that the player sees its palm and every finger. */
-  raised: 1.05,
+  /** Metres that it is drawn back while the fingers fold. */
+  draws: 0.2,
   /** Radians that a finger is folded in before its shot, and thrown past straight by it. */
   folds: 0.85,
-  past: 0.2,
+  past: 0.35,
   /** Shares of the strike: a last clench, the flick itself, and until the finger is still. */
   clenches: 0.11,
   snaps: 0.05,
   settles: 0.12,
-  kicks: 0.12,
+  kicks: 0.15,
 };
 const STUCK = {
   /** Seconds in which nothing moves at all. */
   frozen: 0.45,
   /** Pulls in a second, and metres that the palm is heaved up in one. */
   pulls: 0.85,
-  lifts: 0.2,
-  drags: 0.07,
+  lifts: 0.25,
+  drags: 0.09,
   tilts: 0.36,
-  shakes: 0.014,
+  shakes: 0.018,
 };
 const THROWN = {
-  /** Where it comes to a stop, and how much higher it flies on the way. */
-  to: new Vector3(3.7, 1.55, -0.2),
+  /** Where it comes to a stop beside the head: angle, height, distance. */
+  to: new Vector3(1.5, 2.1, 5),
+  /** How much higher it flies on the way, and how far Force pushes it out of it at first. */
   high: 1.5,
+  pushed: 2.2,
   /** Shares of the act: it flies until the first, hangs limp, and comes back after the second. */
   flies: 0.34,
   comes: 0.62,
@@ -139,7 +153,7 @@ export function act(moment: Moment, to: HandPose): void {
 function hover({ drift, anger, turned }: Moment, to: HandPose): void {
   const { place, angry, drift: size, fingers, back: up } = HOVER;
   to.place.lerpVectors(place, angry, anger);
-  to.place.x += size.x * Math.sin(drift * 0.62);
+  to.place.x += turned + size.x * Math.sin(drift * 0.62);
   to.place.y += size.y * Math.sin(drift);
   to.place.z += size.z * Math.sin(drift * 0.43 + 1);
   facing(fingers, up, to.turn);
@@ -151,13 +165,12 @@ function hover({ drift, anger, turned }: Moment, to: HandPose): void {
   for (let i = 0; i < 5; i++) {
     bend(to, i, (0.09 + 0.05 * anger) * Math.sin(drift * 1.35 - i * 0.62), 0.9);
   }
-  to.place.applyAxisAngle(UP, turned);
   to.turn.premultiply(spin.setFromAxisAngle(UP, turned));
 }
 
 /** A dead thing on the floor, the one on its palm, the other on its back. */
 function lie({ onItsBack }: Moment, to: HandPose): void {
-  to.place.set(onItsBack ? 2.75 : 2.45, LYING, onItsBack ? 1.0 : 1.55);
+  to.place.set(onItsBack ? 1.2 : 1.02, LYING, onItsBack ? 3.95 : 3.9);
   way.set(onItsBack ? 0.55 : -0.25, 0, 1);
   back.set(onItsBack ? 0.16 : 0.03, onItsBack ? -1 : 1, 0);
   facing(way, back, to.turn);
@@ -173,13 +186,13 @@ function wake(moment: Moment, to: HandPose): void {
   hover(moment, to);
   const rises = heave(within(0.42, 0.98, t));
   const turns = heave(within(0.36, 0.86, t));
-  const { x: endX, y: endY, z: endZ } = to.place;
+  there.copy(to.place);
   mixPose(spare, to, turns, to);
-  to.place.set(endX, endY, endZ).lerp(spare.place, 1 - rises);
+  to.place.copy(there).lerp(spare.place, 1 - rises);
   // The wrist comes first and the points of the fingers are dragged after it.
   tilt(to.turn, 0.55 * hump(0.4, 0.9, t) * (moment.onItsBack ? 0.4 : 1), 0, 0);
   // A first try that fails.
-  to.place.y += 0.16 * hump(0.3, 0.44, t);
+  to.place.y += 0.2 * hump(0.3, 0.44, t);
   for (let i = 0; i < 5; i++) {
     const starts = 0.1 + 0.055 * (i < 4 ? 3 - i : 4);
     bend(to, i, 0.75 * hump(starts, starts + 0.2, t) - 0.45 * hump(starts + 0.12, 0.62, t));
@@ -188,18 +201,15 @@ function wake(moment: Moment, to: HandPose): void {
 
 /** Flat on the floor on its target; `grip` digs the fingers in. */
 function pressed(target: Vector3, grip: number, to: HandPose): void {
-  way.set(target.x, 0, target.z).normalize();
-  to.place
-    .copy(target)
-    .addScaledVector(way, -PALM_BACK)
-    .setY(LYING + 0.05 * grip);
-  facing(way, back.set(0, 1, 0), to.turn);
+  around(target, to.place).setY(LYING + 0.065 * grip);
+  to.place.z -= PALM_BACK;
+  facing(way.set(target.x, 0, target.z), back.set(0, 1, 0), to.turn);
   shape(to, 'flat');
   shape(to, 'claw', grip);
 }
 
-function slam({ state, target, drift }: Moment, to: HandPose): void {
-  const { seconds, length, slowed } = state;
+function slam({ state, target, drift, rime }: Moment, to: HandPose): void {
+  const { seconds, length } = state;
   if (state.phase === 'strike') {
     pressed(target, 0.7 * heave(within(0.1, 1, shareOf(state))), to);
     return;
@@ -211,27 +221,24 @@ function slam({ state, target, drift }: Moment, to: HandPose): void {
   const up = within(0, starts, t);
   const down = within(starts, 1, t);
   const fallen = down ** 2.3;
-  way.set(target.x, 0, target.z).normalize();
+  around(target, to.place);
+  const lands = to.place.z - PALM_BACK;
+  const held = Math.max(Math.min(NEAREST, lands), lands - SLAM.back);
+  to.place.z = held + (lands - held) * heave(down);
   const swing = SLAM.swings * hump(0, 0.75, up) - 0.12 * hump(0, 0.3, up);
-  to.place.copy(target).addScaledVector(way, -PALM_BACK - SLAM.back * (1 - heave(down)));
-  // To its own side of the way to the target.
-  to.place.x += way.z * swing;
-  to.place.z -= way.x * swing;
+  to.place.x += (swing + SLAM.aside * (1 - heave(down))) / to.place.z;
   const high = SLAM.high + SLAM.creeps * up - LYING;
   to.place.y = LYING + high * (1 - fallen);
-  facing(way, back.set(0, 1, 0), to.turn);
+  facing(way.set(target.x, 0, target.z), back.set(0, 1, 0), to.turn);
   // Raised, its palm looks at the player. It lies flat a moment before it lands.
   const stands = SLAM.stands * (0.8 + 0.2 * up) * (1 - heave(within(0, 0.92, down)));
   tilt(to.turn, -stands, 0, 0);
   shape(to, 'open');
   shape(to, 'flat', heave(within(0.35, 1, down)));
-  if (slowed) {
-    // Rime has stiffened the fingers half way.
-    shape(to, 'claw', 0.55 * (1 - down));
-    return;
-  }
-  const strain = heave(up) * (1 - down);
-  to.place.y += 0.012 * strain * Math.sin(seconds * 47);
+  // Rime stiffens the fingers half way, and stops their trembling.
+  shape(to, 'claw', 0.55 * rime * (1 - down));
+  const strain = heave(up) * (1 - down) * (1 - rime);
+  to.place.y += 0.015 * strain * Math.sin(seconds * 47);
   for (let i = 0; i < 5; i++) bend(to, i, 0.05 * strain * Math.sin(drift * 3 + seconds * 9 - i));
 }
 
@@ -239,14 +246,13 @@ function slam({ state, target, drift }: Moment, to: HandPose): void {
 function onEdge(angle: number, radius: number, lean: number, to: HandPose): void {
   way.set(Math.sin(angle), 0, Math.cos(angle));
   back.set(way.z, 0, -way.x);
-  to.place.copy(way).multiplyScalar(radius - PALM_BACK);
-  to.place.y = SWEEP.edge;
+  to.place.set(angle, SWEEP.edge, radius - PALM_BACK);
   facing(way, back, to.turn);
   tilt(to.turn, 0, 0, lean);
 }
 
 function sweep({ state, target }: Moment, to: HandPose): void {
-  const radius = Math.max(1.6, Math.hypot(target.x, target.z));
+  const radius = Math.max(NEAREST, Math.hypot(target.x, target.z));
   const middle = Math.atan2(target.x, target.z);
   const half = sweepHalf(radius);
   const t = shareOf(state);
@@ -258,30 +264,24 @@ function sweep({ state, target }: Moment, to: HandPose): void {
     return;
   }
   const { behind, high, leans, drops, lies, runs } = SWEEP;
-  const off = (1 - within(runs, 1, t) ** 1.8) * behind;
+  const off = ((1 - within(runs, 1, t) ** 1.8) * behind) / radius;
   const lifted = 1 - within(drops, lies, t) ** 2;
   const drawn = heave(within(0, drops, t)) * (1 - heave(within(runs, 1, t)));
   onEdge(middle + half + off, radius, -leans * drawn, to);
-  to.place.y += high * lifted + 0.03 * hump(lies, lies + 0.09, t);
+  to.place.y += high * lifted + 0.04 * hump(lies, lies + 0.09, t);
   shape(to, 'open');
   shape(to, 'blade', heave(within(0.3, lies, t)));
 }
 
-function volley({ state, target, turned }: Moment, to: HandPose): void {
+function volley({ state, target }: Moment, to: HandPose): void {
   const t = shareOf(state);
   const strikes = state.phase === 'strike';
-  to.place.copy(VOLLEY.place).applyAxisAngle(UP, turned);
-  // At the breast of whom it aims at.
-  way
-    .copy(target)
-    .setY(target.y + 1.1)
-    .sub(to.place)
-    .normalize();
-  there.copy(way).setY(way.y + VOLLEY.raised);
-  back.copy(way).negate().setY(1);
-  facing(there, back, to.turn);
+  // The same hand as in the rules, so that a shot starts where its finger is seen.
+  const { place, way: aims, back: up, fingers } = volleyHand(target);
+  way.copy(aims);
+  facing(there.copy(fingers), back.copy(up), to.turn);
   shape(to, 'fan');
-  const { folds, past, clenches, snaps, settles, kicks } = VOLLEY;
+  const { draws, folds, past, clenches, snaps, settles, kicks } = VOLLEY;
   const ready = strikes ? 1 : heave(within(0.1, 0.7, t));
   let kick = 0;
   for (let i = 0; i < 5; i++) {
@@ -293,15 +293,18 @@ function volley({ state, target, turned }: Moment, to: HandPose): void {
       const open = within(-snaps, 0, after) ** 1.3;
       fold = (1 - open) * (1 + 0.14 * heave(within(-clenches, -snaps, after)));
       if (after > 0) {
-        fold = -(past / folds) * Math.exp(-after / (settles / 3)) * Math.cos((after / settles) * 5);
-        kick += (1 - Math.exp(-after * 40)) * Math.exp(-after * 16);
+        fold = -(past / folds) * Math.exp(-after / (settles / 3)) * Math.sin((after / settles) * 5);
+        kick += (1 - Math.exp(-after * 40)) * Math.exp(-after * 22);
       }
     }
     bend(to, i, folds * fold, 1.1);
   }
-  to.place.addScaledVector(way, -kicks * kick - 0.18 * ready * (strikes ? 1 - t : 1));
+  // In its place again when the first shot leaves.
+  const drawn = strikes ? 0 : heave(within(0.1, 0.6, t)) * (1 - heave(within(0.75, 1, t)));
+  there.copy(place).addScaledVector(way, -kicks * kick - draws * drawn);
+  if (!strikes) there.y += 0.012 * ready * (1 - t) * Math.sin(state.seconds * 43);
+  around(there, to.place);
   tilt(to.turn, -0.1 * kick, 0, 0);
-  if (!strikes) to.place.y += 0.01 * ready * Math.sin(state.seconds * 43);
 }
 
 /** How hard it pulls, 0 to 1. Every pull starts slowly, breaks off, and is a little wilder. */
@@ -318,10 +321,9 @@ function stuck({ state, target }: Moment, to: HandPose): void {
   pressed(target, 0.7, to);
   const pulls = pull(seconds, length);
   to.place.y += STUCK.lifts * pulls;
-  way.set(target.x, 0, target.z).normalize();
-  to.place.addScaledVector(way, -STUCK.drags * pulls);
+  to.place.z -= STUCK.drags * pulls;
   const shake = STUCK.shakes * pulls;
-  to.place.x += shake * Math.sin(seconds * 71);
+  to.place.x += (shake * Math.sin(seconds * 71)) / to.place.z;
   to.place.y += shake * Math.sin(seconds * 83);
   tilt(
     to.turn,
@@ -332,29 +334,36 @@ function stuck({ state, target }: Moment, to: HandPose): void {
 }
 
 /** Where the points of the fingers hold on while it is stuck: how far each has scratched, metres. */
-export function scratch(finger: number, { seconds }: HandState): number {
+export function scratch(finger: number, { seconds }: ShownHand): number {
   const since = seconds - STUCK.frozen - 0.11 * finger;
   if (since <= 0) return 0;
   const beat = (since * STUCK.pulls) % 1;
-  return 0.08 * within(0.3, 0.42, beat) * (1 - heave(within(0.8, 1, beat)));
+  return 0.1 * within(0.3, 0.42, beat) * (1 - heave(within(0.8, 1, beat)));
 }
 
-/** Hit by Force: it spins away, hangs limp for a while and slowly comes back. */
+/** Hit by Force: it spins away, hangs limp beside the head for a while and slowly comes back. */
 function thrown(moment: Moment, to: HandPose): void {
-  const { state, from } = moment;
+  const { state, from, push, turned } = moment;
   const t = shareOf(state);
-  const { flies, comes, tumbles, high } = THROWN;
+  const { flies, comes, tumbles, high, pushed } = THROWN;
   hover(moment, to);
   const comesBack = heave(within(comes, 1, t));
   const flight = within(0, flies, t);
   const gone = 1 - (1 - flight) ** 2.2;
+  spare.place.copy(THROWN.to);
+  spare.place.x += turned;
+  spare.place.lerpVectors(from.place, spare.place, gone);
+  // First where Force pushes it, then away from the head, which the player wants to hit.
+  onAxes(spare.place, there).addScaledVector(push, pushed * 6.75 * flight * (1 - flight) ** 2);
+  const angle = spare.place.x;
+  around(there, spare.place);
+  spare.place.x = nearest(spare.place.x, angle);
+  spare.place.z = Math.max(spare.place.z, Math.min(NEAREST, from.place.z));
+  spare.place.y += 4 * high * flight * (1 - flight);
   // Limp, the fingers hanging down.
-  way.copy(THROWN.to).applyAxisAngle(UP, moment.turned);
-  there.lerpVectors(from.place, way, gone);
-  there.y += 4 * high * flight * (1 - flight);
-  there.y -= 0.22 * heave(within(flies, comes, t));
-  spare.place.copy(there);
+  spare.place.y -= 0.3 * heave(within(flies, comes, t));
   facing(way.set(0.1, -0.75, 0.65), back.set(0.5, 0.6, 0.6), spare.turn);
+  spare.turn.premultiply(spin.setFromAxisAngle(UP, turned));
   spare.turn.slerpQuaternions(from.turn, spare.turn, heave(flight));
   spin.setFromAxisAngle(TUMBLE, -2 * Math.PI * tumbles * gone);
   spare.turn.premultiply(spin);
@@ -365,17 +374,17 @@ function thrown(moment: Moment, to: HandPose): void {
   mixPose(spare, to, comesBack, to);
 }
 
-/** Back to where it hangs, in a bow: the wrist leads and the fingers trail. */
+/** Back to where it hangs, round the head and in a bow: the wrist leads and the fingers trail. */
 function recover(moment: Moment, to: HandPose): void {
   const { state, from } = moment;
   const t = shareOf(state);
   hover(moment, to);
-  const rises = heave(within(0, 1, t));
+  const height = to.place.y;
   copyPose(from, spare);
-  mixPose(spare, to, rises, to);
-  const far = from.place.distanceTo(to.place);
-  to.place.y += 0.18 * far * hump(0, 1, t);
-  to.place.z -= 0.1 * hump(0, 0.9, t);
+  mixPose(spare, to, heave(t), to);
+  // It sets out before it rises, since the other hand may hang above it.
+  to.place.y = from.place.y + (height - from.place.y) * heave(within(0.25, 1, t));
+  to.place.y += 0.2 * hump(0, 0.7, t);
   tilt(to.turn, (from.place.y < 1 ? 0.5 : 0.1) * hump(0.02, 0.85, t), 0, 0);
 }
 
@@ -384,7 +393,7 @@ function copyFingers(from: HandPose, to: HandPose): void {
 }
 
 /** Whether nothing that swings may push the hand off its way: then it touches something. */
-export function firmness(state: HandState): number {
+export function firmness(state: ShownHand): number {
   const t = shareOf(state);
   switch (state.act) {
     case 'lie':
@@ -400,7 +409,7 @@ export function firmness(state: HandState): number {
     case 'sweep':
       if (state.phase === 'recover') return 1 - within(0.05, 0.4, t);
       if (state.phase === 'strike') return 1;
-      return within(0.45, 0.6, t);
+      return within(0.1, 0.35, t);
     case 'volley':
       return state.phase === 'strike' ? 1 : state.phase === 'windup' ? within(0.5, 0.9, t) : 0;
     case 'hover':

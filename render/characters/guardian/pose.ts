@@ -10,6 +10,11 @@ export const TURNS = 4;
  * little finger to the left (+X).
  */
 export interface HandPose {
+  /**
+   * The middle of the palm: x is its angle around the head, from straight ahead to the left, y its
+   * height, z how far it is from the middle of the head. So whatever lies between two poses goes
+   * round the head and never through it. Two angles that differ by a whole turn are the same place.
+   */
   readonly place: Vector3;
   readonly turn: Quaternion;
   /** `TURNS` numbers for each of `FINGERS`, in radians. */
@@ -27,6 +32,15 @@ export function copyPose(from: HandPose, to: HandPose): void {
   to.turn.copy(from.turn);
   from.fingers.forEach((value, i) => (to.fingers[i] = value));
 }
+
+/** The angle, height and distance of a place on the plain axes, and back. */
+export const around = ({ x, y, z }: Vector3, to: Vector3): Vector3 =>
+  to.set(Math.atan2(x, z), y, Math.hypot(x, z));
+export const onAxes = ({ x, y, z }: Vector3, to: Vector3): Vector3 =>
+  to.set(Math.sin(x) * z, y, Math.cos(x) * z);
+/** The same angle, less than half a turn away from another one. */
+export const nearest = (angle: number, other: number): number =>
+  angle - 2 * Math.PI * Math.round((angle - other) / (2 * Math.PI));
 
 const between = new Quaternion();
 
