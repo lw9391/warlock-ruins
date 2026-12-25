@@ -1,11 +1,15 @@
 import type { Intent } from '../game/intent.ts';
-import { step, type GameEvent, type GameState } from '../game/game.ts';
+import type { GameEvent } from '../game/events.ts';
+import type { StepResult } from '../game/game.ts';
+import type { GameState } from '../game/state.ts';
 import { MAX_TICKS_PER_FRAME, TICKS_PER_SECOND } from '../game/tuning.ts';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 
 export interface LoopParts {
   readonly initial: GameState;
+  /** The rules: one tick (`Game.step`). */
+  readonly step: (state: GameState, intent: Intent) => StepResult;
   /** Called exactly once for every tick that runs, and never otherwise. */
   readonly nextIntent: () => Intent;
   /** Called right after every tick, with the state it made. */
@@ -51,7 +55,7 @@ export class Loop {
   }
 
   #tick(): void {
-    const { state, events } = step(this.current, this.#parts.nextIntent());
+    const { state, events } = this.#parts.step(this.current, this.#parts.nextIntent());
     this.previous = this.current;
     this.current = state;
     this.#parts.onTick?.(state, events);

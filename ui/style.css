@@ -144,3 +144,260 @@ body {
   padding: 6px 14px;
   font: inherit;
 }
+
+#hud,
+#screen {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #e8dcc0;
+  user-select: none;
+}
+
+/* The start and pause screens. */
+.screen {
+  display: grid;
+  height: 100%;
+  overflow: auto;
+  place-content: safe center;
+  justify-items: center;
+  gap: 20px;
+  background: rgb(20 24 38 / 72%);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.screen h1 {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.screen button {
+  padding: 12px 28px;
+  border: 2px solid #e8dcc0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.screen button:hover,
+.screen button:focus-visible {
+  background: rgb(232 220 192 / 16%);
+}
+
+.screen .panels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 56px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.screen dl {
+  margin: 0;
+}
+
+.screen dl div,
+.screen label {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 1.7;
+}
+
+.screen dd {
+  margin: 0;
+}
+
+.screen form {
+  cursor: default;
+}
+
+.screen label span {
+  min-width: 10em;
+}
+
+.screen input {
+  accent-color: #e8dcc0;
+}
+
+.screen output {
+  min-width: 3em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The display in play. Nothing here is red or jade: those mean danger and secrets. */
+#hud kbd {
+  font: inherit;
+  text-shadow: 0 0 3px rgb(20 24 38 / 90%);
+}
+
+#hud .shape,
+#hud .charges svg {
+  overflow: visible;
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  /* Readable on sand and on shadow. */
+  filter: drop-shadow(0 0 1.5px rgb(20 24 38 / 90%));
+}
+
+.reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 0;
+  height: 0;
+}
+
+.reticle > * {
+  grid-area: 1 / 1;
+}
+
+.reticle i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff8e6;
+  box-shadow: 0 0 0 1.5px rgb(20 24 38 / 70%);
+}
+
+.reticle.waiting i {
+  opacity: 0.45;
+}
+
+#hud .body {
+  position: absolute;
+  bottom: 28px;
+  left: 32px;
+  display: grid;
+  gap: 8px;
+  width: 230px;
+}
+
+.health {
+  display: flex;
+  gap: 5px;
+}
+
+.health i {
+  flex: 1;
+  height: 16px;
+  border: 2px solid #e8dcc0;
+  background: rgb(20 24 38 / 60%);
+  transition: background 0.25s;
+}
+
+.health i.full {
+  background: #e8dcc0;
+}
+
+.mana {
+  height: 10px;
+  border: 2px solid #8e9bd6;
+  background: rgb(20 24 38 / 60%);
+}
+
+.mana i {
+  display: block;
+  height: 100%;
+  background: #8e9bd6;
+}
+
+.mana.refused {
+  animation: refused 0.3s;
+}
+
+@keyframes refused {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  20%,
+  60% {
+    border-color: #fff;
+    transform: translateX(-5px);
+  }
+
+  40%,
+  80% {
+    border-color: #fff;
+    transform: translateX(5px);
+  }
+}
+
+.charges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.charges svg {
+  width: 20px;
+  height: 25px;
+  stroke: #e8dcc0;
+  opacity: 0.45;
+}
+
+#hud .charges svg.full {
+  fill: #e8dcc0;
+  opacity: 1;
+}
+
+.spells {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  transform: translateX(-50%);
+}
+
+.slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 26px;
+  border: 2px solid rgb(232 220 192 / 45%);
+  background: rgb(20 24 38 / 60%);
+}
+
+.slot.chosen {
+  width: 60px;
+  height: 60px;
+  border: 3px solid var(--colour);
+}
+
+/* What is left of the wait covers the slot like the hand of a clock. */
+.slot::after {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(rgb(20 24 38 / 78%) var(--wait), transparent 0);
+  content: '';
+}
+
+.slot.short svg {
+  opacity: 0.35;
+}
+
+.slot.sight {
+  margin-left: 14px;
+}
+
+.slot kbd {
+  position: absolute;
+  top: 100%;
+  margin-top: 3px;
+}

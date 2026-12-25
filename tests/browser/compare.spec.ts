@@ -141,7 +141,7 @@ test('the speed test ends with a table, stops drawing and leaves nothing behind'
   // The test browser compiles the shaders of 22 cases in software, which takes its time.
   test.slow();
   await watchCard(page);
-  await openGame(page, '?test');
+  await openGame(page, '?test&scene=stress');
   const before = await alive(page);
   expect(before?.['Texture']).toBeGreaterThan(10);
 
@@ -149,7 +149,10 @@ test('the speed test ends with a table, stops drawing and leaves nothing behind'
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1366, height: 600 });
   await page.goto('./?test&perf=compare');
-  await expect(page.locator('.progress')).toContainText('leave this page alone');
+  // Slow to appear while another test keeps the processor busy.
+  await expect(page.locator('.progress')).toContainText('leave this page alone', {
+    timeout: LONG,
+  });
   await expect(page.locator('.comparison')).toBeVisible({ timeout: LONG });
   await expect(page.locator('.progress')).toHaveCount(0);
   await expect(page.locator('.comparison tbody tr')).toHaveCount(22);
@@ -178,7 +181,8 @@ test('without a GPU timer the table says what frame times cannot show', async ({
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const errors = collectErrors(page);
   await page.goto('./?test&perf=compare&zone=pyramid');
-  await expect(page.locator('.progress')).toContainText('Without');
+  // Loading the page comes first, which is slow while another test keeps the processor busy.
+  await expect(page.locator('.progress')).toContainText('Without', { timeout: LONG });
   // Another window comes to the front, such as the one for screenshots.
   await page.evaluate(() => {
     document.hasFocus = () => false;
@@ -204,7 +208,7 @@ test('without a GPU timer the table says what frame times cannot show', async ({
 });
 
 test('every case of the speed test does what its name says', async ({ page }) => {
-  const { errors } = await openGame(page, '?test');
+  const { errors } = await openGame(page, '?test&scene=stress');
   const names = await game(page, 'cases');
   const show = async (part: string) => {
     const name = names.find((one) => one.includes(part));
@@ -244,7 +248,7 @@ test('every setting of the speed test reaches the picture or the graphics card',
 }) => {
   test.slow();
   await watchCard(page);
-  const { errors } = await openGame(page, '?test');
+  const { errors } = await openGame(page, '?test&scene=stress');
   const names = await game(page, 'cases');
   /** Draws a case and tells what it looks like and what was sent to the graphics card for it. */
   const show = async (part: string) => {

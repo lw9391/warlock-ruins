@@ -9,8 +9,7 @@ import {
   type Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { Action } from '../../game/intent.ts';
-import type { Character } from './character.ts';
+import type { Act, Character } from './character.ts';
 
 /** The pack's character is 2.1 m tall with its hood; this makes the warlock about 1.8 m. */
 const SCALE = 0.86;
@@ -18,14 +17,18 @@ const SCALE = 0.86;
 const CLIP_RUN_SPEED = 5;
 const FADE = 0.12;
 
-const CLIP_OF_ACTION: Partial<Record<Action, string>> = {
+const CLIP_OF_ACT: Partial<Record<Act, string>> = {
   cast: 'cast',
   sight: 'sight',
   roll: 'roll',
   heal: 'heal',
+  hit: 'hit',
+  death: 'death',
 };
 /** The game's roll lasts longer than the pack's dodge (DESIGN, section 2). */
-const CLIP_SECONDS: Partial<Record<string, number>> = { roll: 0.6 };
+const CLIP_SECONDS: Partial<Record<string, number>> = { roll: 0.6, 'roll-back': 0.6 };
+/** Movements that end with the action. The others may go on a little after it. */
+const EXACT: ReadonlySet<string> = new Set(['roll', 'roll-back', 'heal']);
 
 export class Warlock implements Character {
   /** It has none: its colours are in its vertices. */
@@ -63,7 +66,7 @@ export class Warlock implements Character {
     this.#current.play();
     this.#mixer.addEventListener('finished', ({ action }) => {
       // A movement that is fading out also ends. Only the one being shown leads back to idle.
-      if (action !== this.#current) return;
+      if (action !== this.#current || action === this.#actions.get('death')) return;
       this.#fadeTo(this.clip('idle'));
     });
   }
@@ -89,14 +92,13 @@ export class Warlock implements Character {
   }
 
   /** Plays the movement of an action once, if there is one. */
-  act(action: Action): void {
-    const name = CLIP_OF_ACTION[action];
-    if (name !== undefined) this.playOnce(name);
+  act(action: Act, speed: number, seconds?: number): void {
+    const name = action === 'roll' && speed === 0 ? 'roll-back' : CLIP_OF_ACT[action];
+    if (name !== undefined) this.playOnce(name, EXACT.has(name) ? seconds : undefined);
   }
 
-  playOnce(name: string): void {
+  playOnce(name: string, seconds = CLIP_SECONDS[name]): void {
     const next = this.clip(name);
-    const seconds = CLIP_SECONDS[name];
     next.setLoop(LoopOnce, 1);
     next.clampWhenFinished = true;
     next.timeScale = seconds === undefined ? 1 : next.getClip().duration / seconds;

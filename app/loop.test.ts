@@ -1,11 +1,21 @@
-import { describe, expect, it } from 'vitest';
-import { createState, type GameEvent, type GameState } from '../game/game.ts';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { GameEvent } from '../game/events.ts';
+import { Game } from '../game/game.ts';
 import { IDLE, type Intent } from '../game/intent.ts';
+import type { GameState } from '../game/state.ts';
 import { MAX_TICKS_PER_FRAME, TICKS_PER_SECOND } from '../game/tuning.ts';
+import { GREY_ROOM } from '../levels/grey-room.ts';
 import { Input } from './input.ts';
 import { Loop } from './loop.ts';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
+
+let game: Game;
+beforeAll(async () => {
+  game = await Game.create(GREY_ROOM);
+});
+
+const step = (state: GameState, intent: Intent) => game.step(state, intent);
 
 /** A made-up player who turns, stops, sprints and presses keys. */
 function scripted(tick: number): Intent {
@@ -15,7 +25,7 @@ function scripted(tick: number): Intent {
     moveRight: Math.sin(tick / 17),
     sprint: tick % 50 > 30,
     aimYaw: tick / 40,
-    pressed: tick % 23 === 0 ? ['roll', 'cast'] : [],
+    pressed: tick % 23 === 0 ? ['spell-previous', 'roll', 'spell-2'] : [],
   };
 }
 
@@ -24,7 +34,8 @@ function play(frames: readonly number[], ticks: number) {
   const states: GameState[] = [];
   const events: GameEvent[] = [];
   const loop: Loop = new Loop({
-    initial: createState(),
+    initial: game.start,
+    step,
     nextIntent: () => {
       states.push(loop.current);
       return scripted(states.length);
@@ -43,7 +54,10 @@ function play(frames: readonly number[], ticks: number) {
 }
 
 describe('the same intents give the same game', () => {
-  const expected = play([TICK_MS], 600);
+  let expected: ReturnType<typeof play>;
+  beforeAll(() => {
+    expected = play([TICK_MS], 600);
+  });
 
   it.each([
     ['30 fps', [1000 / 30]],
@@ -63,7 +77,8 @@ describe('the same intents give the same game', () => {
 function countingLoop() {
   let ticks = 0;
   const loop = new Loop({
-    initial: createState(),
+    initial: game.start,
+    step,
     nextIntent: () => {
       ticks++;
       return { ...IDLE, moveForward: 1 };
@@ -118,13 +133,22 @@ describe('time', () => {
 });
 
 describe('key presses are never lost or doubled', () => {
-  function playing(initial: GameState = createState()) {
+  const start = (): GameState => ({
+    ...game.start,
+    player: { ...game.start.player, previousSpell: 'force' },
+  });
+
+  /** Q goes from one spell to the other, so every press shows, a doubled one too. */
+  function playing(initial: GameState = start()) {
     const input = new Input();
     const used: string[] = [];
     const loop = new Loop({
       initial,
+      step,
       nextIntent: () => input.take(),
-      onTick: (_state, events) => used.push(...events.map((event) => event.action)),
+      onTick: (_state, events) => {
+        used.push(...events.map((event) => (event.type === 'spell-chosen' ? event.spell : '')));
+      },
     });
     let now = 0;
     loop.frame(now);
@@ -140,62 +164,62 @@ describe('key presses are never lost or doubled', () => {
 
   it('keeps a press through frames without a tick', () => {
     const { input, used, frame } = playing();
-    input.down('Space');
-    input.up('Space');
+    input.down('KeyQ');
+    input.up('KeyQ');
     frame(0.3);
     frame(0.3);
     expect(used).toEqual([]);
     frame(0.5);
-    expect(used).toEqual(['roll']);
+    expect(used).toEqual(['force']);
     frame(5);
-    expect(used).toEqual(['roll']);
+    expect(used).toEqual(['force']);
   });
 
   it('gives a press to one tick only when a frame runs five', () => {
     const { input, used, frame } = playing();
-    input.down('Space');
+    input.down('KeyQ');
     frame(5.01);
-    expect(used).toEqual(['roll']);
+    expect(used).toEqual(['force']);
   });
 
   it('keeps two quick presses of one key apart, and the order of different keys', () => {
     const { input, used, frame } = playing();
-    for (const code of ['Mouse0', 'Digit2', 'Mouse0']) {
+    for (const code of ['KeyQ', 'Digit3', 'KeyQ']) {
       input.down(code);
       input.up(code);
     }
     frame(1.01);
-    expect(used).toEqual(['cast', 'spell-2', 'cast']);
+    expect(used).toEqual(['force', 'frost', 'force']);
   });
 
   it('does not press again while the browser repeats a held key', () => {
     const { input, used, frame } = playing();
     for (let i = 0; i < 10; i++) {
-      input.down('KeyE', i > 0);
+      input.down('KeyQ', i > 0);
       frame(1.01);
     }
-    expect(used).toEqual(['use']);
+    expect(used).toEqual(['force']);
   });
 
   it('uses a press made during hit-stop right after it', () => {
-    const { input, loop, used, frame } = playing({ ...createState(), hitStop: 4 });
+    const { input, loop, used, frame } = playing({ ...start(), hitStop: 4 });
     frame(1.01);
-    input.down('Space');
+    input.down('KeyQ');
     frame(1);
     expect(used).toEqual([]);
     frame(3);
     expect(loop.current.tick).toBe(1);
-    expect(used).toEqual(['roll']);
+    expect(used).toEqual(['force']);
   });
 
   it('keeps a press made just before a pause', () => {
     const { input, loop, used, frame } = playing();
-    input.down('Space');
+    input.down('KeyQ');
     loop.paused = true;
     frame(3);
     loop.paused = false;
     expect(used).toEqual([]);
     frame(1.01);
-    expect(used).toEqual(['roll']);
+    expect(used).toEqual(['force']);
   });
 });

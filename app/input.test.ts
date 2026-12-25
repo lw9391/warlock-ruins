@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CAMERA } from '../game/tuning.ts';
 import { Input, listen } from './input.ts';
 
 describe('held keys', () => {
@@ -56,12 +57,78 @@ describe('held keys', () => {
   });
 });
 
+describe('a pause', () => {
+  it('forgets presses made before it and during it', () => {
+    const input = new Input();
+    input.down('Space');
+    input.scroll(200);
+    input.active = false;
+    expect(input.down('Mouse0')).toBe(false);
+    input.turn(50, 50);
+    input.scroll(200);
+    input.active = true;
+    expect(input.take()).toMatchObject({ pressed: [], aimYaw: 0, aimPitch: 0 });
+    input.down('Space');
+    expect(input.take().pressed).toEqual(['roll']);
+  });
+
+  it('knows afterwards what is still held, and what is not', () => {
+    const input = new Input();
+    input.down('KeyW');
+    input.down('KeyD');
+    input.active = false;
+    input.up('KeyW');
+    input.down('ShiftLeft');
+    input.active = true;
+    expect(input.take()).toMatchObject({ moveForward: 0, moveRight: 1, sprint: true });
+  });
+});
+
+describe('the mouse', () => {
+  it('turns right and down, and down is up when inverted', () => {
+    const input = new Input();
+    input.turn(100, 50);
+    expect(input.take()).toMatchObject({ aimYaw: -0.2, aimPitch: -0.1 });
+    input.mouse = { sensitivity: 2, invertY: true };
+    input.turn(-100, 50);
+    expect(input.look.yaw).toBeCloseTo(0.2);
+    expect(input.look.pitch).toBeCloseTo(0.1);
+  });
+
+  it('stops at the highest and lowest view, and turns back at once', () => {
+    const input = new Input();
+    input.turn(0, -99_999);
+    expect(input.look.pitch).toBe(CAMERA.highestPitch);
+    input.turn(0, 10);
+    expect(input.look.pitch).toBeCloseTo(CAMERA.highestPitch - 0.02);
+    input.turn(0, 99_999);
+    expect(input.look.pitch).toBe(CAMERA.lowestPitch);
+  });
+
+  it('chooses the next spell with the wheel, round and round', () => {
+    const input = new Input();
+    input.scroll(100);
+    expect(input.take('ember').pressed).toEqual(['spell-2']);
+    expect(input.take('force').pressed).toEqual([]);
+    input.scroll(100);
+    expect(input.take('frost').pressed).toEqual(['spell-1']);
+    input.scroll(-100);
+    expect(input.take('ember').pressed).toEqual(['spell-3']);
+    // A soft wheel or a touchpad sends many small steps.
+    for (let i = 0; i < 5; i++) input.scroll(10);
+    expect(input.take('ember').pressed).toEqual([]);
+    input.scroll(10);
+    expect(input.take('ember').pressed).toEqual(['spell-2']);
+  });
+});
+
 describe('the page', () => {
   function openPage() {
     const input = new Input();
-    const page = new EventTarget();
     const surface = new EventTarget();
-    listen(input, page as Window, surface as HTMLElement);
+    const document = { pointerLockElement: null as EventTarget | null };
+    const page = Object.assign(new EventTarget(), { document });
+    listen(input, page as unknown as Window, surface as HTMLElement);
     const send = (target: EventTarget, type: string, data: object = {}): Event => {
       const event = Object.assign(new Event(type, { cancelable: true }), data);
       target.dispatchEvent(event);
@@ -69,7 +136,7 @@ describe('the page', () => {
     };
     const key = (type: 'keydown' | 'keyup', code: string, more: object = {}): Event =>
       send(page, type, { code, key: code, shiftKey: code.startsWith('Shift'), ...more });
-    return { input, page, surface, send, key };
+    return { input, page, surface, send, key, document };
   }
 
   it('does not press again when a key is still held after the page lost the focus', () => {
@@ -127,6 +194,26 @@ describe('the page', () => {
     expect(input.take().sprint).toBe(true);
     key('keyup', 'ShiftRight', { shiftKey: false });
     expect(input.take().sprint).toBe(false);
+  });
+
+  it('goes on sprinting after the page lost the focus, as soon as anything shows Shift is held', () => {
+    const { input, page, send, key } = openPage();
+    key('keydown', 'ShiftLeft');
+    send(page, 'blur');
+    expect(input.take().sprint).toBe(false);
+    send(page, 'mouseup', { button: 0, shiftKey: true });
+    expect(input.take().sprint).toBe(true);
+    key('keyup', 'ShiftLeft', { shiftKey: false });
+    expect(input.take().sprint).toBe(false);
+  });
+
+  it('turns the view only while it holds the mouse', () => {
+    const { input, page, surface, send, document } = openPage();
+    send(page, 'mousemove', { movementX: 10, movementY: 0 });
+    expect(input.look.yaw).toBe(0);
+    document.pointerLockElement = surface;
+    send(page, 'mousemove', { movementX: 10, movementY: 0 });
+    expect(input.look.yaw).toBeCloseTo(-0.02);
   });
 
   it('goes on sprinting while other keys are pressed and let go', () => {

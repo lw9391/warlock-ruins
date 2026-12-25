@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { createState } from '../game/game.ts';
+import { Game } from '../game/game.ts';
+import { OPEN_FLOOR } from '../levels/open-floor.ts';
 import { Script } from './test-hook.ts';
 
 describe('scripts for tests', () => {
   it('hands out one intent per tick, then nothing', async () => {
+    const { start } = await Game.create(OPEN_FLOOR);
     const script = new Script();
     expect(script.take()).toBeUndefined();
     const played = script.play([{ moveForward: 1 }, { pressed: ['roll'] }]);
-    const after = (tick: number) => ({ ...createState(), tick });
+    const after = (tick: number) => ({ ...start, tick });
     expect(script.take()).toMatchObject({ moveForward: 1, pressed: [] });
     script.ticked(after(1));
     expect(script.take()).toMatchObject({ moveForward: 0, pressed: ['roll'] });

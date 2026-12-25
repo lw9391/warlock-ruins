@@ -1,4 +1,4 @@
-import type { GameState } from '../../game/game.ts';
+import type { GameState } from '../../game/state.ts';
 import { ATMOSPHERES, type ZoneName } from '../../render/atmosphere.ts';
 import type { GpuTime } from '../../render/gpu-timer.ts';
 import type { View } from '../../render/view.ts';

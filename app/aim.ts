@@ -1,0 +1,41 @@
+import type { Game } from '../game/game.ts';
+import { IDLE } from '../game/intent.ts';
+import { SPELLS, type Spell } from '../game/spells.ts';
+import type { GameState } from '../game/state.ts';
+
+/** Where the player looks, in radians. */
+export interface Look {
+  readonly yaw: number;
+  readonly pitch: number;
+}
+
+/**
+ * Two states with the camera and the aim of someone who looks this way right now. The rules turn
+ * the view once in a tick; the picture must not wait for that. It is still the rules' own camera
+ * with its collision, so the next tick finds exactly what the reticle shows.
+ */
+export function lookNow(
+  game: Pick<Game, 'step'>,
+  [previous, current]: readonly [GameState, GameState],
+  { yaw, pitch }: Look,
+): readonly [GameState, GameState] {
+  const intent = { ...IDLE, aimYaw: yaw, aimPitch: pitch };
+  // While the world stands still a step only looks around. Both see the world as it is now, since
+  // the difference is too small to matter and moving it twice costs time.
+  const { objects, monsters } = current;
+  const seen = (state: GameState): GameState => {
+    const { camera, aim } = game.step({ ...state, objects, monsters, hitStop: 1 }, intent).state;
+    return { ...state, camera, aim };
+  };
+  const now = seen(current);
+  return [previous === current ? now : seen(previous), now];
+}
+
+/**
+ * The chosen spell when it does something to what is under the reticle, and reaches it. Otherwise
+ * null, also for everything hidden: the rules do not tell, so the reticle cannot give it away.
+ */
+export function reticleOf({ player, aim }: Pick<GameState, 'player' | 'aim'>): Spell | null {
+  const does = aim.inReach && aim.affectedBy.includes(SPELLS[player.spell].element);
+  return does ? player.spell : null;
+}

@@ -16,4 +16,11 @@ export const PALETTE = {
   /** Firelight. Yellower than Ember, since tone mapping turns bright orange into red. */
   fire: '#FFB45E',
   bone: '#E8DCC0',
+  force: '#F5EFDC',
+  frost: '#7FD4FF',
+  sight: '#A66BFF',
+  /** Only for what hurts within about a second. */
+  danger: '#FF2338',
+  /** Only for secrets, shrines, shards and progress. */
+  jade: '#2EE6A8',
 } as const;

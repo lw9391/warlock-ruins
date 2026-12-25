@@ -36,11 +36,11 @@ Notice something odd → pulse Spirit Sight → work out which spell it needs �
 | Roll invulnerability | From 0.05 to 0.35 s (ticks 3 to 20 inclusive, 18 ticks) |
 | After a roll | 0.2 s* before the next. No stamina bar |
 | Steps | Climbs up to 0.38 m by walking. Taller edges block |
-| Falling | No jump button. Falling into a pit or deep water costs 1 health and returns the player to safe ground |
+| Falling | No jump button. Falling into a pit or deep water costs 1 health and returns the player to safe ground, where they stand for 0.5 s* without control, so that a held key does not lead back in |
 | Edges | A roll stops at an edge that leads to a pit. Gaps that need a spell are at least 3 m wide |
 | Rolling and monsters | A roll passes through monsters' bodies. If it ends inside one, the player is pushed out |
 
-A roll cancels the end of a cast but not its start. Roll invulnerability covers attacks and traps, not falling.
+A roll cancels the end of a cast but not its start; pressed too early, it waits for that moment. Roll invulnerability covers attacks and traps, not falling.
 
 ### Ground that does not last
 
@@ -71,6 +71,7 @@ Ice, revealed steps, false walls and cracked tiles all end or give way, so:
 
 - The warlock starts with Ember Bolt and Spirit Sight. Force and Frost are found, each in a room whose only exit needs the new spell. The way in closes behind the player and opens again only after they leave by using the spell, die, or reload, so nobody is locked out.
 - Spirit Sight has its own button so the player never gives up the attack spell in a fight to see. It is a pulse, not a mode, so the game is not played through a purple filter.
+- A cone affects every monster in it, but of the things that stand still only the one under the reticle, so nobody changes a puzzle by accident in a fight.
 - Aiming is free, with a centre reticle. Projectiles bend by up to 4°* towards an enemy near the reticle. No lock-on with a mouse.
 
 ### Teaching without text
@@ -78,7 +79,7 @@ Ice, revealed steps, false walls and cracked tiles all end or give way, so:
 - Everything a spell affects has that spell's shape carved on it, plus a material cue: soot and dry vines (Ember), floor grooves (Force), drips and still water (Frost), a closed eye (Sight).
 - The reticle takes the selected spell's shape when it is over something that spell affects.
 - The wrong spell gives a dull fizzle, never silence.
-- **Hidden things are the exception.** Until Sight reveals them they have no carving, no reticle change, no reaction and no fizzle. Hidden false walls are solid and hidden steps are not. Otherwise sweeping the reticle along a wall would find them.
+- **Hidden things are the exception.** Until Sight reveals them they have no carving, no reticle change, no reaction and no fizzle, but soot, as on any wall. Hidden false walls are solid and hidden steps are not. Otherwise sweeping the reticle along a wall would find them.
 
 ## 5. Secrets
 
@@ -133,13 +134,13 @@ All have dark stone bodies and bone-white masks. Eyes turn red only while an att
 
 | Monster | Health* | Speed* | Attack | Wind-up* | Answer |
 |---|---|---|---|---|---|
-| **Jaguar Husk** | 40 | 5.5 m/s | Pounce along a lane, 1 damage | 0.5 s | Roll through; Force interrupts it |
+| **Jaguar Husk** | 70 | 5.5 m/s | Pounce along a lane 5 m long* and 1.4 m wide*, 1 damage. During the first half of the wind-up the lane turns after the player, slowly; then it stays | 0.5 s | Roll through when the wind-up is nearly over, or run aside in time; Force interrupts it |
 | **Obsidian Sentinel** | 80 | 1.5 m/s | Slam in a 3 m cone, 1 damage. Its front blocks damage | 0.9 s | Turn it with Force, or roll behind it; hit the core on its back |
 | **Mask Wraith** | 20 | 3 m/s | Bolt at 14 m/s, 1 damage | 0.7 s | Sight makes it vulnerable. It shimmers while charging, so it is fair without Sight |
 | **The Guardian** | 180 | Stays in place | A stone head and two hands: slam, sweep, volley | 1.0 to 1.2 s | See below |
 
 - At most two monsters attack at the same moment; the others circle.
-- Monsters stay in their own region and lose interest when the player leaves.
+- Monsters stay in their own region and lose interest when the player leaves, unless they are hurt. Then they hunt whoever did it at once, up to 12 m* outside of the region, and attack as soon as they can instead of circling. After 6 s* without a hit or a sight of the player they go home, where they are healthy again. They jump down from edges of up to 2 m*, but never attack in the air.
 - Combat is half of the game, so it cannot simply be run past: each wing's spell room and at least one secret per zone from the Plaza on stay sealed until the monsters guarding them are beaten. Once opened, that seal stays open.
 
 **The Guardian** uses everything the player has learned: Frost slows a slamming hand so it sticks in the floor, Force knocks the stuck hand away, and Ember burns the exposed head. Sight is not needed. A slam comes every 8 to 10 s*, with sweeps and volleys to dodge in between while mana refills, and a stuck hand gives an opening of 4 s*. Frost and Force cost 55 mana, which leaves three Ember Bolts out of 100 mana or five out of 125: six openings, or four. A full fight should take 1.5 to 2.5 minutes*. There is one phase, but the sweeps and volleys come faster below half health.
@@ -209,10 +210,11 @@ All keys can be changed. In a browser:
 
 - Esc releases the mouse, so the game pauses whenever the mouse is released, for whatever reason.
 - Resuming needs a click, and the browser may refuse for about a second after Esc, so the game tries again instead of failing.
+- What was pressed before or during a pause is forgotten, and the click that resumes casts nothing. Keys that are still held count again at once, sprinting too.
 - The game opens with "click to start", because neither sound nor mouse capture may begin before a click.
 - Keys are read by position, not by character. Ctrl cannot be assigned, since Ctrl+W closes the tab.
 
-**Camera:** pivot 1.5 m high, 4.5 m behind, 0.6 m to the right; vertical field of view 60° (50 to 80); the view tilts up to 35° upwards and 60° downwards. It moves in quickly (0.05 s) when something is in the way and out slowly (0.4 s). The warlock fades below 1.2 m.
+**Camera:** pivot 1.5 m high, 4.5 m behind, 0.6 m to the right; vertical field of view 60° (50 to 80); the view tilts up to 35° upwards and 60° downwards. It moves in at once when something is in the way, since any delay would show the inside of a wall, and out slowly (0.4 s). The warlock fades below 1 m, but never fully, so that players keep seeing where they stand.
 
 ## 10. Screens and accessibility
 

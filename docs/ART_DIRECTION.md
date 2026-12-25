@@ -67,7 +67,7 @@ In order of value:
 | Who | Outline | Made from |
 |---|---|---|
 | Warlock | Tall pointed hood, short uneven cape, staff with a floating orb. Robe `#2B2F5A`, trim `#E8DCC0`, against warm stone | The mage of KayKit's Adventurers pack (CC0), recoloured, with a code-built hood and staff |
-| Jaguar Husk | Low, long, oversized mask | Rigid parts, moved by code |
+| Jaguar Husk | Low, long, gaunt and dark, shoulder blades above the back, oversized bone-white mask; in the wind-up flat on the ground with the tail straight up | Our own skinned body, sculpted and moved by code (`render/characters/beast/`). The game still shows the older one of rigid parts |
 | Obsidian Sentinel | 2.4 m slab with a block shield; pale cracked core on its back | Rigid parts, moved by code |
 | Mask Wraith | Floating mask over a tapering cloth | Rigid parts, moved by code |
 | Guardian | Giant stone head, two floating hands | Rigid parts, moved by code |
@@ -80,7 +80,7 @@ In order of value:
 ### Where the characters come from (decided in task 0.6, 2026-12-24)
 
 - **Warlock: the pack.** `Mage.glb` has 76 clips on one skeleton. Looked at in the scene: idle, run, cast, hit and death fit as they are, and so do clips for Spirit Sight and healing. There is **no real roll**: the nearest is a 0.4 s dodge hop, stretched to the 0.6 s of the game's roll. If that does not feel right at the gate of milestone 1, the roll is moved by code. The body is short and wide, and in idle the staff points at the floor; both are for task 4.2.
-- **Jaguar Husk: rigid parts.** No rigged big cat was found with a clear free licence and an attack. Most are paid. The nearest, a free jaguar on vinish.dev, lists idle, walk, trot, run, sit and roar, without a pounce, hit or death; its licence and files could not be checked, because the site cannot be reached from the cloud session. Rigid parts also suit a stone body, and the wind-up and pounce have to match the rules' timing exactly. A first version gallops in the stress scene.
+- **Jaguar Husk: our own body and movement.** No rigged big cat was found with a clear free licence and an attack, so the body is made by `tools/assets/beast/` and has no clips: `render/characters/beast/` works out every picture from the phase, its length, the speed and the direction, which keeps wind-up and pounce exactly on the rules' timing. It walks, trots and gallops with the footfalls of real cats, and paws that carry stay where they landed. Its eyes light up red (`#FF2338`) only in the wind-up. `npm run strips:beast` saves its movements to `shots/`.
 - **Sentinel, wraith, guardian:** rigid parts, as planned.
 
 ## 6. Effects
@@ -95,9 +95,9 @@ In order of value:
 ### Hits and danger
 
 - **Danger on the ground:** a red shape of the exact area, filling from the middle; the hit lands when it is full. Each wind-up has its own sound from the same moment.
-- **Roll:** the warlock becomes a flat glowing outline with two afterimages for exactly the invulnerable time. Rolling through an attack makes a soft whoosh.
+- **Roll:** the warlock becomes a flat glowing outline with two afterimages for exactly the invulnerable time. Rolling through an attack makes a soft whoosh, with a few short lines at the feet: the attacker stays in sight.
 - **Player hit:** 5 ticks of hit-stop, white flash, dark edges of the screen for 0.3 s (not red, which is for what is about to hurt), short shake, then blinking while invulnerable.
-- **Monster hit:** 2 ticks of hit-stop, flash, sparks in the spell's colour, a small health bar for 3 s.
+- **Monster hit:** 2 ticks of hit-stop, flash, sparks in the spell's colour, a small health bar for 3 s. A killed one falls, lies for a moment and crumbles to dust.
 
 Shake and flashes follow the sliders in settings.
 

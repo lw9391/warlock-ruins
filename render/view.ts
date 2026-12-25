@@ -7,21 +7,45 @@ import {
   Scene,
   Vector3,
   WebGLRenderer,
+  type Texture,
 } from 'three';
-import type { GameEvent, GameState, Player } from '../game/game.ts';
+import type { GameEvent } from '../game/events.ts';
+import type { Level } from '../game/level.ts';
+import type { GameState, Player } from '../game/state.ts';
 import { Lighting, type ZoneName } from './atmosphere.ts';
 import { blendPlayer } from './blend.ts';
-import type { Character } from './characters/character.ts';
+import type { Act, Character } from './characters/character.ts';
 import { Warlock } from './characters/warlock.ts';
+import { Effects } from './effects/effects.ts';
+import { GLOW_OF } from './effects/signs.ts';
 import { GpuTimer, type GpuTime } from './gpu-timer.ts';
 import type { HeroName } from './heroes/load.ts';
 import { createSharedUniforms, type SharedUniforms } from './material.ts';
+import { Play } from './play.ts';
+import { PlayerFigure } from './player-figure.ts';
 import { Post } from './post.ts';
+import { RoomScene } from './room/scene.ts';
 import { CURRENT_SETTINGS, type RenderSettings } from './settings.ts';
 import { StressScene } from './stress/scene.ts';
 
-/** Fixed views for screenshots and for checking the budgets. `play` follows the player. */
-export type CameraName = 'play' | 'start' | 'overview' | 'warlock' | 'jaguar';
+/** The game's room, or the scene that is as heavy as the budgets allow. */
+export type SceneName = 'room' | 'stress';
+
+/** What a scene has to offer. The view adds the light, the player and the after-effects. */
+interface World {
+  /** Places that hold fire, for the point lights. */
+  readonly fires: readonly Vector3[];
+  readonly characterMaterial: Material;
+  /** The textures in use. */
+  readonly textures: readonly Texture[];
+  configure(settings: RenderSettings): void;
+}
+
+/**
+ * Fixed views for screenshots and for checking the budgets. `play` follows the player, and `room`
+ * shows the whole room from above. The others are for the stress scene.
+ */
+export type CameraName = 'play' | 'start' | 'overview' | 'warlock' | 'jaguar' | 'room';
 
 type Place = readonly [x: number, y: number, z: number];
 
@@ -32,16 +56,31 @@ export const CAMERAS: Readonly<
   start: { from: [0.6, 2.6, 8.5], to: [0, 1.6, -9] },
   overview: { from: [-6, 8, 13], to: [1, 0, -7] },
   warlock: { from: [-1.7, 1.7, -2.6], to: [0, 1.05, 0] },
+  room: { from: [0, 30, 20], to: [0, 0, -4] },
   jaguar: { from: [-0.6, 1.4, -1.6], to: [-3.3, 0.75, -3.1] },
 };
 
-/** DESIGN, section 9. Aiming, collision and settings come with task 1.2. */
-const FOLLOW = { height: 1.5, behind: 4.5, right: 0.6, fieldOfView: 60 };
+/** DESIGN, section 9. */
+const FIELD_OF_VIEW = 60;
+/**
+ * The stress scene keeps the camera it was measured with, which knows no walls and does not turn.
+ * In the room the rules say where the camera is.
+ */
+const STRESS_CAMERA = { height: 1.5, behind: 4.5, right: 0.6 };
+/** The stress scene has no `PlayerFigure`, but the bodies are compared there while they act. */
+const STRESS_ACTS: Partial<Record<GameEvent['type'], Act>> = {
+  'spell-cast': 'cast',
+  'sight-pulse': 'sight',
+  rolled: 'roll',
+  'heal-started': 'heal',
+};
 
 export interface ViewOptions {
   readonly canvas: HTMLCanvasElement;
   /** Address of public/assets, ending in a slash. */
   readonly assets: string;
+  readonly scene: SceneName;
+  readonly level: Level;
   readonly zone: ZoneName;
   /** One of the bodies being compared, instead of the present warlock. */
   readonly hero: HeroName | undefined;
@@ -74,10 +113,12 @@ export class View {
   readonly warlock: Character;
   readonly #renderer: WebGLRenderer;
   readonly #scene: Scene;
-  readonly #camera = new PerspectiveCamera(FOLLOW.fieldOfView, 1, 0.1, 400);
+  readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 400);
   #post: Post;
   readonly #lighting: Lighting;
-  readonly #stress: StressScene;
+  readonly #world: World;
+  readonly #play: Play | undefined;
+  readonly #stress: StressScene | undefined;
   readonly #shared: SharedUniforms;
   readonly #timer: GpuTimer;
   readonly #gpuName: string;
@@ -101,20 +142,39 @@ export class View {
     const scene = new Scene();
     const shared = createSharedUniforms();
     const lighting = new Lighting(scene, options.zone, shared);
-    const stress = new StressScene(scene, shared, {
-      realShadows: lighting.hasShadows,
-      landmark: lighting.hasLandmark,
-      settings: CURRENT_SETTINGS,
-    });
     const folder = `${options.assets}characters/`;
-    const { hero } = options;
+    const { hero, level } = options;
+    const effects = options.scene === 'room' ? new Effects(scene, level) : undefined;
+    const world = effects
+      ? await RoomScene.load(scene, {
+          particles: effects.particles,
+          lanes: effects.lanes,
+          shared,
+          level,
+          settings: CURRENT_SETTINGS,
+          folder,
+        })
+      : new StressScene(scene, shared, {
+          realShadows: lighting.hasShadows,
+          landmark: lighting.hasLandmark,
+          settings: CURRENT_SETTINGS,
+        });
     const warlock = hero
       ? await import('./heroes/load.ts').then(({ loadHero }) =>
           loadHero(`${folder}heroes/`, hero, shared),
         )
-      : await Warlock.load(`${folder}warlock.glb`, stress.characterMaterial);
+      : await Warlock.load(`${folder}warlock.glb`, world.characterMaterial);
     scene.add(warlock.root);
-    return new View(renderer, scene, shared, lighting, stress, warlock);
+    const play =
+      effects && world instanceof RoomScene
+        ? new Play({
+            room: world,
+            effects,
+            figure: new PlayerFigure(scene, warlock),
+            character: warlock,
+          })
+        : undefined;
+    return new View(renderer, scene, shared, lighting, world, play, warlock);
   }
 
   private constructor(
@@ -122,14 +182,17 @@ export class View {
     scene: Scene,
     shared: SharedUniforms,
     lighting: Lighting,
-    stress: StressScene,
+    world: World,
+    play: Play | undefined,
     warlock: Character,
   ) {
     this.#renderer = renderer;
     this.#scene = scene;
     this.#shared = shared;
     this.#lighting = lighting;
-    this.#stress = stress;
+    this.#world = world;
+    this.#play = play;
+    this.#stress = world instanceof StressScene ? world : undefined;
     this.warlock = warlock;
     renderer.toneMapping = ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
@@ -149,6 +212,7 @@ export class View {
     this.#renderer.setPixelRatio(1);
     this.#renderer.setSize(width, height, false);
     this.#post.setSize(width, height);
+    if (this.#play) this.#play.height = height;
     this.#camera.aspect = width / height;
     this.#camera.updateProjectionMatrix();
   }
@@ -168,10 +232,15 @@ export class View {
       }
     });
     this.#lighting.configure(settings);
-    this.#stress.configure(settings);
+    this.#world.configure(settings);
     this.#post = new Post(this.#renderer, this.#scene, this.#camera, settings);
     const { width, height } = this.#renderer.domElement;
     this.#post.setSize(width, height);
+  }
+
+  /** Called when a foot takes over the weight, with the speed in metres per second. */
+  set onStep(listener: (speed: number) => void) {
+    if (this.#play) this.#play.onStep = listener;
   }
 
   setCamera(name: CameraName): void {
@@ -180,7 +249,17 @@ export class View {
 
   /** `state` is that after the tick of these events. */
   handle(events: readonly GameEvent[], state: GameState): void {
-    for (const event of events) this.warlock.act(event.action, state.player.speed);
+    if (events.length === 0) return;
+    if (!this.#play) {
+      for (const event of events) {
+        const act = STRESS_ACTS[event.type];
+        const still = event.type === 'rolled' && event.backwards;
+        if (act) this.warlock.act(act, still ? 0 : Math.max(1, state.player.speed));
+        if (event.type === 'returned') this.warlock.startAfresh();
+      }
+      return;
+    }
+    this.#play.handle(events, state);
   }
 
   /**
@@ -191,18 +270,26 @@ export class View {
     this.#seconds += seconds;
     const player = blendPlayer(previous.player, current.player, blend);
     this.#shown = player;
-    const feet = new Vector3(player.x, player.y, player.z);
-
-    const { root } = this.warlock;
-    root.position.copy(feet);
-    // The pack's characters face +Z, the game's zero direction is -Z.
-    root.rotation.y = player.yaw + Math.PI;
-    this.warlock.update(seconds, player.speed);
-
+    const feet = new Vector3(player.x, player.feetY, player.z);
     this.#shared.time.value = this.#seconds;
-    this.#placeCamera(feet);
-    this.#stress.update(feet, this.#seconds);
-    this.#lighting.update(feet, this.#camera.position, this.#stress.fires, this.#seconds);
+
+    if (this.#play) {
+      const spell = current.player.doing?.spell ?? current.player.spell;
+      this.#shared.spellColour.value.copy(GLOW_OF[spell]);
+      const stands = this.#placeFixedCamera();
+      this.#play.update({ previous, current, blend }, seconds, this.#camera, stands);
+    } else {
+      const { root } = this.warlock;
+      root.position.copy(feet);
+      // The pack's characters face +Z, the game's zero direction is -Z.
+      root.rotation.y = player.yaw + Math.PI;
+      this.warlock.update(seconds, player.speed);
+      this.#placeStressCamera(feet);
+      this.#stress?.update(feet, this.#seconds);
+    }
+    const eye = this.#camera.position;
+    const glows = this.#play?.glows;
+    this.#lighting.update(feet, eye, this.#world.fires, this.#seconds, glows);
 
     this.#renderer.info.reset();
     this.#timer.begin(++this.#pictures);
@@ -234,7 +321,7 @@ export class View {
   get stats(): ViewStats {
     const { render, memory, programs } = this.#renderer.info;
     const { width, height } = this.#renderer.domElement;
-    const pictures = [...this.#stress.textures, ...this.warlock.textures];
+    const pictures = [...this.#world.textures, ...this.warlock.textures];
     const textures = pictures.reduce((sum, texture) => {
       const { width: w, height: h } = texture.image as { width: number; height: number };
       const bytes = texture.format === RedFormat ? 1 : 4;
@@ -261,21 +348,26 @@ export class View {
   /** Does the slow work of the first frame early: shaders, textures and one hidden picture. */
   async warmUp(state: GameState): Promise<void> {
     await this.#post.compile(this.#scene, this.#camera);
+    if (this.#play) {
+      // The one look for which something is still compiled when it is first drawn.
+      const rolling = { ...state, player: { ...state.player, rollInvulnerable: true } };
+      this.draw(rolling, rolling, 0, 0);
+    }
     this.draw(state, state, 0, 0);
   }
 
-  #placeCamera(feet: Vector3): void {
+  #placeStressCamera(feet: Vector3): void {
+    if (this.#placeFixedCamera()) return;
+    const { height, behind, right } = STRESS_CAMERA;
+    this.#camera.position.set(feet.x + right, feet.y + height + 0.5, feet.z + behind);
+    this.#camera.lookAt(feet.x + right, feet.y + height, feet.z);
+  }
+
+  #placeFixedCamera(): boolean {
     const fixed = CAMERAS[this.#cameraName];
-    if (fixed) {
-      this.#camera.position.set(...fixed.from);
-      this.#camera.lookAt(...fixed.to);
-      return;
-    }
-    this.#camera.position.set(
-      feet.x + FOLLOW.right,
-      feet.y + FOLLOW.height + 0.5,
-      feet.z + FOLLOW.behind,
-    );
-    this.#camera.lookAt(feet.x + FOLLOW.right, feet.y + FOLLOW.height, feet.z);
+    if (!fixed) return false;
+    this.#camera.position.set(...fixed.from);
+    this.#camera.lookAt(...fixed.to);
+    return true;
   }
 }

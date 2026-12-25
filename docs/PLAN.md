@@ -35,15 +35,17 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 
 | Done | Task | Accepted when |
 |---|---|---|
-| [ ] | 1.1 Moving on flat ground, stairs, ramps and ledges, falling and safe ground | Movement tests pass, including steps of 0.2 to 0.38 m and a taller step that blocks |
-| [ ] | 1.2 Camera with collision; aiming with the reticle; click to start, mouse capture, pause, sensitivity | Losing the mouse pauses and a click resumes; the camera never shows the inside of a wall along a scripted path |
-| [ ] | 1.3 Roll | A hit on ticks 3 to 20 misses; a hit on tick 2 or 21 lands |
-| [ ] | 1.4 Reactions; Ember, Force, Frost, Spirit Sight; mana | Each spell affects a test object and a test enemy through data only |
-| [ ] | 1.5 Health, hits, hit-stop, healing, death, shrine; a plain display of health, mana and spell | Death returns to the shrine within 2 s with progress kept |
-| [ ] | 1.6 Jaguar Husk and dart wall with their warnings | The hit area equals the red shape (test) |
-| [ ] | 1.7 First pass of hit effects and sounds | Hits, dodges and warnings can be told apart in screenshots; each has its own sound, judged in 1.9 |
-| [ ] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
+| [x] | 1.1 Moving on flat ground, stairs, ramps and ledges, falling and safe ground | Movement tests pass, including steps of 0.2 to 0.38 m and a taller step that blocks |
+| [x] | 1.2 Camera with collision; aiming with the reticle; click to start, mouse capture, pause, sensitivity | Losing the mouse pauses and a click resumes; the camera never shows the inside of a wall along a scripted path |
+| [x] | 1.3 Roll | A hit on ticks 3 to 20 misses; a hit on tick 2 or 21 lands |
+| [x] | 1.4 Reactions; Ember, Force, Frost, Spirit Sight; mana | Each spell affects a test object and a test enemy through data only |
+| [x] | 1.5 Health, hits, hit-stop, healing, death, shrine; a plain display of health, mana and spell | Death returns to the shrine within 2 s with progress kept |
+| [x] | 1.6 Jaguar Husk and dart wall with their warnings | The hit area equals the red shape (test) |
+| [x] | 1.7 First pass of hit effects and sounds | Hits, dodges and warnings can be told apart in screenshots; each has its own sound, judged in 1.9 |
+| [x] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
 | [ ] | 1.9 (owner) Play the room for 15 minutes | **Gate:** moving, rolling, casting and the sounds feel good. If not, stay in M1 |
+
+The room is `levels/grey-room.ts`. `npm run shots -- fight` draws every moment of a fight from made-up states (`tools/moments.ts`), and `npm run sounds` saves every sound. What only a person can judge is left to 1.9: whether the mouse, the pictures and the sounds feel right.
 
 ## M2 Systems, and proof of the look
 
@@ -118,6 +120,7 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 |---|---|
 | How finished work reaches `main` | One pull request per milestone, reviewed, then merged by the owner. The merge publishes it, the owner plays it, and the gate decides whether the next milestone starts. M3 has two, one before 3.2. Only the planning documents went straight to `main` |
 | Licence for the code | None for now |
+| Order of M0 and M1 | The rules of M1 may be built before gate 0.8 is settled |
 | Mood | Eerie, no blood |
 | Name | *Warlock Ruins* is temporary. Keep the title shown to players in one place, so it is easy to change |
 
@@ -125,10 +128,17 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 
 | From | Follow-up | For task |
 |---|---|---|
-| 0.7 | Presses made while paused are kept and all used on resuming. Decide what a click on the pause screen may do | 1.2 |
-| 0.7 | After the page lost the focus, walking goes on if its key is still held, but sprinting needs a new press | 1.2 |
 | 0.7 | If the `check` job is made a required status, confirm that a failing push run blocks the merge: its copy for pull requests from this repository is skipped, which GitHub counts as passed | 1.8 |
 | 0.7, T.6 | Lights, stress scene and the robe (`render/heroes/robe.ts`, about 30 KB) make small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |
 | T.6 | After a roll, and most of all after one backwards, the front of the skirt stands out flat like a table until 0.7 s. The skirt of `makehuman` has a slit at the back left that shows its dark inside, and at walking speed a leg shows through its front now and then | T.7, for the body that is chosen |
 | T.6 | There is no clip for a backward roll: the forward one is played backwards | 1.9 |
 | T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |
+| 1.6 | Jaguars keep apart while they circle, but one that pounces passes through another and may end inside of it for up to a second. With one in the grey room this does not happen; decide on it before a room has a group | The first room with a group |
+| 1.2 | The mouse was tested in a test browser only. Try Esc, switching windows and raw mouse movement in Chrome, Firefox and Safari | 1.9 (owner) |
+| 1.6 | If the jaguar dies too easily: with 90 health instead of 70 it strikes almost everywhere also when it is shot from more than 11 m away inside its region, where it now dies after 169 ticks, on its way over. That takes nine Ember Bolts, more than a full bar of mana | 1.9 (owner) |
+| 1.6 | If running in circles is too safe: with a lane that aims 28 ticks ahead of a runner and turns 3 rad/s, the jaguar hits somebody who never stops circling in 38 of 39 pounces instead of 6 of 46. Rolls still always work, but it then misses whoever stops at the last moment | 1.9 (owner) |
+| 1.6 | There are places in the grey room from which the jaguar can be shot without reaching the player: the upper terrace around z -5 to -7, the far side of the pit, the alcove and the ledges. And once it has followed somebody into the corridor of the darts, it does not find the way home, since it looks only a short way ahead. Rooms need waypoints, or a jaguar that retreats out of sight | 2.4 |
+| 1.6 | More such places, on the outer rim of the stairs and the terrace: whoever stands still there with their middle 0.06 to 0.3 m over the side is often never attacked, for example at (9, 0.8, 5.72), since the lane follows the floor under its middle line only. Aim it at the nearest point of the floor they stand on, or keep the floor of its whole width. And in the strip south of the terrace (z 9 to 12) the jaguar circles for up to 55 s while the player is above it | 2.4 |
+| 1.7 | Shaking, flashes and dark edges have no sliders yet, and sounds no captions (DESIGN, section 10) | 4.5, 5.1 |
+| 1.7 | Force should ripple the air (ART_DIRECTION, section 1). It has rings and dust instead, since bending the picture needs a pass of its own | 4.4 |
+| 1.7 | An event `spell-landed` does not say which way the surface faces, so sparks fly in all directions from a wall | 2.8 |

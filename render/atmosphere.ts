@@ -116,6 +116,13 @@ const SKY_FIRST = -1;
 /** How far a brazier reaches, in metres. */
 const FIRE_REACH = 8;
 
+/** Light that a spell gives for a moment. */
+export interface Glow {
+  readonly at: Vector3;
+  readonly colour: Color;
+  readonly intensity: number;
+}
+
 /** Sun, sky, fog and the fixed pool of point lights. Their number never changes. */
 export class Lighting {
   readonly #atmosphere: Atmosphere;
@@ -213,8 +220,17 @@ export class Lighting {
     return this.hasShadows ? SHADOW_MAP * SHADOW_MAP * 8 : 0;
   }
 
-  /** Moves the shadows with the player and gives the point lights to the nearest fires. */
-  update(player: Vector3, eye: Vector3, fires: readonly Vector3[], seconds: number): void {
+  /**
+   * Moves the shadows with the player, and gives the point lights to spells and then to the
+   * nearest fires.
+   */
+  update(
+    player: Vector3,
+    eye: Vector3,
+    fires: readonly Vector3[],
+    seconds: number,
+    glows: readonly Glow[] = [],
+  ): void {
     // Move in whole texels, so that the edges of shadows do not crawl while walking.
     const texel = SHADOW_SPAN / SHADOW_MAP;
     const { camera } = this.#sun.shadow;
@@ -229,7 +245,15 @@ export class Lighting {
       (a, b) => a.distanceToSquared(player) - b.distanceToSquared(player),
     );
     this.#points.forEach((light, i) => {
-      const fire = nearest[i];
+      const glow = glows[i];
+      if (glow) {
+        light.color.copy(glow.colour);
+        light.intensity = glow.intensity;
+        light.position.copy(glow.at);
+        return;
+      }
+      light.color.set(PALETTE.fire);
+      const fire = nearest[i - glows.length];
       // A light without a fire stays in the scene, but dark.
       light.intensity = fire ? this.#atmosphere.fire * (0.9 + 0.1 * Math.sin(seconds * 11 + i)) : 0;
       if (fire) light.position.copy(fire);
