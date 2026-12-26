@@ -141,6 +141,14 @@ All have dark stone bodies and bone-white masks. Eyes turn red only while an att
 | **Mask Wraith** | 20 | 3 m/s | Bolt at 14 m/s, 1 damage | 0.7 s | Sight makes it vulnerable. It shimmers while charging, so it is fair without Sight |
 | **The Guardian** | 180 | Stays in place | A stone head and two hands: slam, sweep, volley | 1.0 to 1.2 s | See below |
 
+Two more are chosen by the owner and get their bodies ahead of their rules. The numbers are first guesses, and where they appear is decided with the zones (PLAN, 3.4 and 3.5):
+
+| Monster | Health* | Speed* | What it does | Wind-up* | Answer |
+|---|---|---|---|---|---|
+| **Feathered Serpent** | 90 | 5 m/s, in deep water only | Rears out of the water and bites along a lane 5 m long* and 1.2 m wide*, over the bank, 1 damage. After a miss its head lies on the bank for 1.2 s* | 0.8 s | Roll aside, then hit the head on the bank. Frost on its water catches it in the ice, where it can neither dive nor bite |
+| **Faceless Priest** | 40 | 2 m/s, backing away 3 | Never attacks. It keeps 8 to 12 m* away and raises beaten monsters up to 12 m* from it | 1.8 s | Reach it first. Any harm, or Force, breaks off the raising |
+
+- The serpent must never be the only way that water is frozen or crossed, and the priest can raise a monster only while the fight lasts: a seal that has opened stays open.
 - At most two monsters attack at the same moment; the others circle.
 - When a jaguar has just found the player it mostly rushes (80%*), later sometimes (40%*), also while it has to run after somebody (70%* in each second), and never from nearer than 5 m*. Otherwise it circles for 1 to 2.5 s* at 3 m/s* before it pounces, and for at most 0.75 s* more once it is hurt.
 - While it runs or circles, a jaguar may hop out of the way of what is about to hit it and burns, aside when it comes and ahead when it circles: rarely from 4 m away (15%*), mostly from 11 m on (75%*), and not again for 1.7 s*. Never during an attack or while it recovers or staggers, so a missed attack is always a chance to hit it.
