@@ -1,6 +1,7 @@
 import { Color, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { describe, expect, it } from 'vitest';
+import { MONSTERS } from '../game/monsters.ts';
 import { Beast } from '../render/characters/beast/beast.ts';
 import { gaitAt, LEGS } from '../render/characters/beast/gait.ts';
 import { TOES } from '../render/characters/beast/leg.ts';
@@ -8,7 +9,7 @@ import { beastFrom } from '../render/characters/beast/load.ts';
 import type { BeastPhase, BeastState } from '../render/characters/beast/posture.ts';
 import { BONE_NAMES } from '../render/characters/beast/rig.ts';
 import { createSharedUniforms } from '../render/material.ts';
-import { FIGHT, Play, SCENES, type Part, type Scene } from '../tools/beast-strips/scenes.ts';
+import { FIGHT, HOP, Play, SCENES, type Part, type Scene } from '../tools/beast-strips/scenes.ts';
 import { placeOf, realJaguar, show, skinOf } from './real-beast.ts';
 
 const body = await realJaguar();
@@ -201,18 +202,22 @@ describe('no jumps', () => {
   /**
    * How much faster than before a bone may move from one picture to the next, in metres per second,
    * besides what the root itself does. Front paws that are thrown into the leap come close to it,
-   * and at 30 pictures a second they need only two. A jump of 12 cm would be over it.
+   * and at 30 pictures a second they need only two. The leap and the hop take a third of a second or
+   * less, so there the paws are thrown harder. A jump of 14 cm would be over it, in a leap 20 cm.
    */
-  const JERK_MOST = 17;
-  const jerkAt = (rate: number): number => (rate < 60 ? 27 : JERK_MOST);
+  const JERK_MOST = 19;
+  const THROWN: Partial<Record<BeastPhase, number>> = { strike: 30, dodge: 22 };
+  const jerkAt = (rate: number, phase: BeastPhase): number =>
+    (THROWN[phase] ?? JERK_MOST) + (rate < 60 ? 10 : 0);
 
   // The changes that a fight can ask for: every phase after every other, at any moment of the gait.
   const phases: readonly Part[] = [
     { phase: 'idle', length: 0.7 },
     { phase: 'notice', length: 0.6 },
     { phase: 'approach', length: 0.83, speed: 5.5 },
-    { phase: 'windup', length: 0.5 },
-    { phase: 'strike', length: 0.45, speed: 5 / 0.45 },
+    { phase: 'windup', length: 25 / 60 },
+    { phase: 'strike', length: 16 / 60, speed: 5 / (16 / 60) },
+    { phase: 'dodge', length: 20 / 60 },
     { phase: 'recover', length: 0.7 },
     { phase: 'stagger', length: 0.8 },
     { phase: 'approach', length: 1.07, speed: 1.8, turn: 1 },
@@ -241,7 +246,7 @@ describe('no jumps', () => {
             const jerk = speed.distanceTo(speeds[i] ?? speed) - root;
             if (started) {
               const where = `${name}, ${before.phase} to ${state.phase} at ${time.toFixed(3)} s, ${rate}/s`;
-              expect(jerk, where).toBeLessThan(jerkAt(rate));
+              expect(jerk, where).toBeLessThan(jerkAt(rate, state.phase));
             }
             last[i] = place;
             speeds[i] = speed;
@@ -394,6 +399,49 @@ describe('the leap and the fall', () => {
     const [first = 0, second = 0] = sides;
     expect(Math.abs(first)).toBeGreaterThan(0.1);
     expect(first * second).toBeLessThan(0);
+  });
+});
+
+describe('the hop out of the way', () => {
+  const hop = (side: 1 | -1): Scene =>
+    scene('', going(3, 0, 1), { phase: 'dodge', length: 20 / 60, side });
+
+  it('goes as far and as fast as in the rules', () => {
+    const { metres, first, last } = MONSTERS.jaguar.dodge;
+    expect(HOP).toEqual({ metres, first, last });
+  });
+
+  it.each([1, -1] as const)('leaves the ground and lands on all paws, to side %s', (side) => {
+    const { beast } = newBeast();
+    const rest = restTips();
+    const heights: number[][] = [];
+    const leans: number[] = [];
+    play(beast, hop(side), 120, ({ phase }) => {
+      if (phase !== 'dodge') return;
+      heights.push(PAWS.map((_, leg) => tipOf(beast, rest, leg).y));
+      const paws = PAWS.map((_, leg) => beast.root.worldToLocal(tipOf(beast, rest, leg)).x);
+      leans.push(placeOf(beast, 'chest').x - paws.reduce((sum, x) => sum + x, 0) / 4);
+    });
+    const at = (share: number) => heights[Math.floor(share * heights.length)] ?? [];
+    expect(Math.min(...at(0.45))).toBeGreaterThan(0.06);
+    expect(Math.max(...at(0.98))).toBeLessThan(0.05);
+    // At first the body is ahead of its paws, towards where it goes. Left is +x of the root.
+    expect((leans[Math.floor(0.15 * leans.length)] ?? 0) * side).toBeGreaterThan(0.05);
+  });
+
+  it('pushes off with paws that stay where they are', () => {
+    const { beast } = newBeast();
+    const rest = restTips();
+    const places: Vector3[] = [];
+    const stands: Part = { phase: 'notice', length: 1 };
+    const push = scene('', stands, { phase: 'dodge', length: 20 / 60 });
+    play(beast, push, 120, ({ phase, seconds }) => {
+      // The right front paw, while it pushes the body to the left.
+      if (phase === 'dodge' && seconds < 0.034) places.push(tipOf(beast, rest, 1));
+    });
+    const [first, last] = [places[0], places.at(-1)];
+    if (!first || !last) throw new Error('No pictures');
+    expect(first.distanceTo(last)).toBeLessThan(0.12);
   });
 });
 

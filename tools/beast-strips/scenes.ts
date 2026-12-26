@@ -11,6 +11,19 @@ export interface Part {
   readonly change?: number;
   /** Radians to the left in each second. */
   readonly turn?: number;
+  /** Where a dodge goes: 1 is to the left. */
+  readonly side?: 1 | -1;
+}
+
+/** How a hop goes sideways, as in the rules: metres, and how fast at its two ends. */
+export const HOP = { metres: 2.4, first: 1.7, last: 0.3 };
+const hopped = (done: number): number =>
+  HOP.metres * (HOP.first * done + ((HOP.last - HOP.first) * done * done) / 2);
+
+/** Metres that the root goes sideways, to the left, up to this state from so many seconds before. */
+export function asideOf({ phase, seconds, length, side = 1 }: BeastState, passed: number): number {
+  if (phase !== 'dodge') return 0;
+  return side * (hopped(seconds / length) - hopped(Math.max(0, seconds - passed) / length));
 }
 
 export interface Scene {
@@ -24,8 +37,15 @@ export interface Scene {
 
 /** The starting values of the rules, in seconds and metres per second. */
 const NOTICE = { phase: 'notice', length: 0.6 } as const;
-const WINDUP = { phase: 'windup', length: 0.5 } as const;
-const STRIKE = { phase: 'strike', length: 0.45, speed: 5 / 0.45 } as const;
+const WINDUP = { phase: 'windup', length: 25 / 60 } as const;
+const STRIKE = { phase: 'strike', length: 16 / 60, speed: 5 / (16 / 60) } as const;
+/** Out of the run it slides into the wind-up, and leaps further. */
+const RUSH = { phase: 'approach', length: 1.2, speed: 8.5, change: 0.35 } as const;
+const SLIDE = [
+  { phase: 'windup', length: 25 / 60, speed: 0, change: 0.25 },
+  { phase: 'strike', length: 20 / 60, speed: 7 / (20 / 60) },
+] as const;
+const DODGE = { phase: 'dodge', length: 20 / 60 } as const;
 const RECOVER = { phase: 'recover', length: 0.7 } as const;
 const STAGGER = { phase: 'stagger', length: 0.8 } as const;
 const go = (speed: number, length = 6): Part => ({ phase: 'approach', length, speed });
@@ -49,8 +69,17 @@ export const SCENES: readonly Scene[] = [
     from: 1.9,
     every: 0.1,
   },
+  { name: 'rush', parts: [go(8.5)], from: 3, every: 0.03 },
+  { name: 'slide', parts: [go(8.5, 2), ...SLIDE, RECOVER], from: 1.98, every: 0.07 },
+  { name: 'dodge', parts: [go(3, 2), DODGE, go(3)], from: 1.98, every: 0.07 },
+  {
+    name: 'dodge-rushing',
+    parts: [go(8.5, 2), { ...DODGE, side: -1 }, { ...go(8.5), change: 0.3 }],
+    from: 1.98,
+    every: 0.07,
+  },
   { name: 'stop', parts: [go(5.5, 2), { phase: 'idle', length: 3 }], from: 1.95, every: 0.06 },
-  { name: 'circle', parts: [{ ...go(2), turn: 0.5 }], from: 3, every: 0.07 },
+  { name: 'circle', parts: [{ ...go(3), turn: 0.8 }], from: 3, every: 0.07 },
   { name: 'curve', parts: [{ ...go(5.5), turn: 1.6 }], from: 3, every: 0.045 },
   { name: 'spin', parts: [{ phase: 'idle', length: 5, turn: 1.8 }], from: 2, every: 0.08 },
   { name: 'windup', parts: [go(5.5, 2), WINDUP, STRIKE], from: 1.98, every: 0.045 },
@@ -78,6 +107,13 @@ export const FIGHT: Scene = {
   parts: [
     { phase: 'idle', length: 4 },
     NOTICE,
+    RUSH,
+    ...SLIDE,
+    RECOVER,
+    { phase: 'approach', length: 1.5, speed: 3, change: 0.4, turn: 0.8 },
+    DODGE,
+    { phase: 'approach', length: 1.2, speed: 3, change: 0.4, turn: 0.6 },
+    { ...DODGE, side: -1 },
     { phase: 'approach', length: 3, speed: 1.6, change: 0.4, turn: 0.3 },
     { phase: 'approach', length: 2, speed: 2.4, change: 0.4, turn: -0.75 },
     { phase: 'approach', length: 1.8, speed: 5.5, change: 0.5, turn: 0.35 },
@@ -130,6 +166,7 @@ export class Play {
       length: now.length,
       speed: this.#from + (speed - this.#from) * share,
       yaw: this.state.yaw + turn * seconds,
+      side: now.side ?? 1,
     };
   }
 

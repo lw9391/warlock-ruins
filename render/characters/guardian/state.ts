@@ -43,7 +43,7 @@ export function handsOf(state: GuardianState): readonly [ShownHand, ShownHand] {
   }
   if (state.hands) return state.hands;
   const hovers = { ...RESTING, act: 'hover', seconds } as const;
-  if (phase === 'approach' || phase === 'stagger') return [hovers, hovers];
+  if (phase === 'approach' || phase === 'dodge' || phase === 'stagger') return [hovers, hovers];
   const target = {
     x: state.x - Math.sin(state.yaw) * SLAMS_AHEAD,
     y: state.y,

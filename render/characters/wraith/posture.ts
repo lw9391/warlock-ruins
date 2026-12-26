@@ -63,6 +63,7 @@ export const PACE: Readonly<Record<WraithPhase, number>> = {
   idle: 4.5,
   notice: 11,
   approach: 6.5,
+  dodge: 6.5,
   windup: 20,
   strike: 46,
   recover: 13,

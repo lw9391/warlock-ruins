@@ -21,6 +21,7 @@ export interface Cue {
 const CAST = { ember: 'cast-ember', force: 'cast-force', frost: 'cast-frost' } as const;
 const PHASE: Readonly<Partial<Record<MonsterPhase, SoundName>>> = {
   notice: 'notice',
+  dodge: 'roll',
   windup: 'windup-jaguar',
   strike: 'pounce',
   stagger: 'stagger',
@@ -125,10 +126,11 @@ function cueOf(
     }
     case 'monster-phase': {
       const before = previous.monsters.find(({ id }) => id === event.who)?.phase;
-      // One that is hit from afar comes at once, but not without a growl.
-      const wakes = event.phase === 'approach' && before === 'idle';
-      const sound = wakes ? 'notice' : PHASE[event.phase];
       const monster = monsters.find(({ id }) => id === event.who);
+      // One that is hit from afar comes at once, but not without a growl. Nor does one that rushes.
+      const rushes = monster?.rushes === true && before !== 'notice' && before !== 'dodge';
+      const growls = event.phase === 'approach' && (before === 'idle' || rushes);
+      const sound = growls ? 'notice' : PHASE[event.phase];
       if (!sound || !monster) return null;
       return event.phase === 'windup'
         ? { sound, at: monster, of: event.who }

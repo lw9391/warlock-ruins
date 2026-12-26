@@ -97,7 +97,7 @@ describe('every sound', () => {
 
   it('has a warning that lasts until the attack', () => {
     // 30 ticks for the jaguar, 24 for the darts.
-    expect(sound('windup-jaguar').length / RATE).toBeCloseTo(0.55, 1);
+    expect(sound('windup-jaguar').length / RATE).toBeCloseTo(0.45, 1);
     expect(sound('warn-darts').length / RATE).toBeGreaterThan(0.4);
   });
 });

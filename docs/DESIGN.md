@@ -134,12 +134,14 @@ All have dark stone bodies and bone-white masks. Eyes turn red only while an att
 
 | Monster | Health* | Speed* | Attack | Wind-up* | Answer |
 |---|---|---|---|---|---|
-| **Jaguar Husk** | 70 | 5.5 m/s | Pounce along a lane 5 m long* and 1.4 m wide*, 1 damage. During the first half of the wind-up the lane turns after the player, slowly; then it stays | 0.5 s | Roll through when the wind-up is nearly over, or run aside in time; Force interrupts it |
+| **Jaguar Husk** | 70 | 6.5 m/s, rushing 8.5 | **Pounce** out of its circle, along a lane 5 m long* and 1.4 m wide*, 1 damage. **Rush** from afar: it runs straight at the player and leaps out of the run, along a lane of 7 m*. In both the lane turns after the player during the first half of the wind-up, slowly; then it stays | 0.4 s | Roll through when the wind-up is nearly over, or run aside in time; Force interrupts it. Shoot it from near, or while it recovers: it dodges Ember |
 | **Obsidian Sentinel** | 80 | 1.5 m/s | Slam in a 3 m cone, 1 damage. Its front blocks damage | 0.9 s | Turn it with Force, or roll behind it; hit the core on its back |
 | **Mask Wraith** | 20 | 3 m/s | Bolt at 14 m/s, 1 damage | 0.7 s | Sight makes it vulnerable. It shimmers while charging, so it is fair without Sight |
 | **The Guardian** | 180 | Stays in place | A stone head and two hands: slam, sweep, volley | 1.0 to 1.2 s | See below |
 
 - At most two monsters attack at the same moment; the others circle.
+- When a jaguar has just found the player it mostly rushes (80%*), later sometimes (40%*), and never from nearer than 5 m*. Otherwise it circles for 1 to 2.5 s* at 3 m/s* before it pounces, and for at most 0.75 s* more once it is hurt.
+- While it runs or circles, a jaguar may hop aside from what flies at it and burns: rarely from 4 m away (15%*), mostly from 11 m on (75%*), and not again for 1.7 s*. Never during an attack or while it recovers or staggers, so a missed attack is always a chance to hit it.
 - Monsters stay in their own region and lose interest when the player leaves, unless they are hurt. Then they hunt whoever did it at once, up to 12 m* outside of the region, and attack as soon as they can instead of circling. After 6 s* without a hit or a sight of the player they go home, where they are healthy again. They jump down from edges of up to 2 m*, but never attack in the air.
 - Combat is half of the game, so it cannot simply be run past: each wing's spell room and at least one secret per zone from the Plaza on stay sealed until the monsters guarding them are beaten. Once opened, that seal stays open.
 

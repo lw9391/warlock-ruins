@@ -101,6 +101,8 @@ export interface ShownMonster extends Standing {
   /** Seconds that the phase lasts, or 0 when it lasts until something happens. */
   readonly length: number;
   readonly speed: number;
+  /** The side to which it dodges: 1 is its left. */
+  readonly side?: MonsterState['side'];
 }
 
 export function blendMonster(from: MonsterState, to: MonsterState, amount: number): ShownMonster {
@@ -113,6 +115,7 @@ export function blendMonster(from: MonsterState, to: MonsterState, amount: numbe
     seconds: mix(goesOn ? from.tick : 0, to.tick, amount) * TICK_SECONDS,
     length: to.length * TICK_SECONDS,
     speed: to.speed,
+    side: to.side,
   };
 }
 

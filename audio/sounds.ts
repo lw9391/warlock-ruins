@@ -445,14 +445,14 @@ export const SOUNDS = {
     level: 4,
     varies: 0.04,
     layers: [
-      // Rises until the pounce, half a second in.
+      // Rises until the pounce, 0.4 s in.
       {
-        ...{ source: 'saw', pitch: [85, 120, 230], gain: 1, attack: 0.02, hold: 0.4, decay: 0.12 },
+        ...{ source: 'saw', pitch: [85, 120, 230], gain: 1, attack: 0.02, hold: 0.32, decay: 0.12 },
         ...{ filter: 'band', cutoff: [500, 900, 2300], narrow: 1.6 },
         flutter: { rate: [22, 60], depth: 0.75 },
       },
       {
-        ...{ source: 'noise', gain: 0.35, attack: 0.15, hold: 0.27, decay: 0.1 },
+        ...{ source: 'noise', gain: 0.35, attack: 0.12, hold: 0.22, decay: 0.1 },
         ...{ filter: 'band', cutoff: [900, 3000], narrow: 1.5 },
       },
     ],

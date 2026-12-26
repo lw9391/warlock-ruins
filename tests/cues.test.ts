@@ -106,13 +106,20 @@ describe('what is heard', () => {
 
   it('growls also when it is hit from afar and comes at once', () => {
     const comes = [{ ...phase('approach'), tick: 1 }];
-    const after = (before: MonsterPhase) => {
+    const after = (before: MonsterPhase, rushes = false) => {
       const previous = { ...state(), monsters: [{ ...JAGUAR, phase: before }] };
-      return cuesOf(comes, previous as unknown as GameState, state(), GREY_ROOM);
+      const now = { ...state(), monsters: [{ ...JAGUAR, rushes }] };
+      const [from, to] = [previous, now] as unknown as [GameState, GameState];
+      return cuesOf(comes, from, to, GREY_ROOM);
     };
     expect(after('idle')).toMatchObject([{ sound: 'notice', at: { x: 4, z: 5 } }]);
     expect(after('notice')).toEqual([]);
     expect(after('recover')).toEqual([]);
+    // Every rush is announced, once: right after it has noticed somebody it has growled already.
+    expect(after('recover', true)).toMatchObject([{ sound: 'notice' }]);
+    expect(after('notice', true)).toEqual([]);
+    expect(after('dodge', true)).toEqual([]);
+    expect(heard(phase('dodge'))).toMatchObject([{ sound: 'roll', at: { x: 4, z: 5 } }]);
   });
 
   it('lasts as long as what is done, and ends with it', () => {

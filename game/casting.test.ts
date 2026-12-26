@@ -132,7 +132,9 @@ describe('Ember Bolt', () => {
 
   it('hurts a monster by 10, until none is left', async () => {
     const hunt = await start({ monsters: [jaguar(0, -6)] });
-    let state = hunt.start;
+    // It has just dodged, so it does not do that now.
+    const monsters = hunt.start.monsters.map((one) => ({ ...one, dodgeWait: 9999 }));
+    let state: GameState = { ...hunt.start, monsters };
     for (let health = HEALTH - 10; health >= 0; health -= 10) {
       const aim = { aimYaw: Math.atan2(0.6, 6), aimPitch: -0.15 };
       state = withPlayer(play(hunt, state, [{ ...press('cast'), ...aim }]).state, { mana: 100 });

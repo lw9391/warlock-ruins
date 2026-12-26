@@ -43,6 +43,8 @@ const TREAD = { pace: 3.4, high: 0.045, from: 0.18, until: 0.86, sway: 0.03, tur
 const BLADE_UP = { going: 0.035, crouching: 0.045 };
 /** Each kind of leg comes down in its own time after a leap, and slides on. */
 const LANDING = { front: 0.05, hind: 0.17, slide: 2.6, hindSlide: 0.9 };
+/** After a hop all paws are down already. */
+const HOP_LANDING = 0.05;
 const STEP_TIME: Partial<Record<BeastPhase, number>> = {
   windup: 0.16,
   stagger: 0.15,
@@ -51,7 +53,8 @@ const STEP_TIME: Partial<Record<BeastPhase, number>> = {
 const CALM_STEP = 0.3;
 
 /** A phase in which the paws do not step by themselves. */
-const holds = (phase: BeastPhase): boolean => phase === 'strike' || phase === 'dead';
+const holds = (phase: BeastPhase): boolean =>
+  phase === 'strike' || phase === 'dodge' || phase === 'dead';
 const kindOf = (leg: number): 'front' | 'hind' => (leg < 2 ? 'front' : 'hind');
 
 /**
@@ -178,7 +181,8 @@ export class Beast {
     this.#shown.forEach(({ tip, yaw, roll }, leg) => {
       const kind = kindOf(leg);
       const slide = kind === 'front' ? LANDING.slide : LANDING.hindSlide;
-      this.#paws.land(leg, tip, yaw, roll, LANDING[kind], state.phase === 'recover' ? slide : 0);
+      const time = before.phase === 'dodge' ? HOP_LANDING : LANDING[kind];
+      this.#paws.land(leg, tip, yaw, roll, time, state.phase === 'recover' ? slide : 0);
     });
   }
 

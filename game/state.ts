@@ -140,14 +140,29 @@ export interface Pulse extends Point, Timed {
 export type MonsterKind = 'jaguar';
 
 export type MonsterPhase =
-  'idle' | 'notice' | 'approach' | 'windup' | 'strike' | 'recover' | 'stagger' | 'dead';
+  | 'idle'
+  | 'notice'
+  | 'approach'
+  /** A hop to one side, out of the way of a spell. */
+  | 'dodge'
+  | 'windup'
+  | 'strike'
+  | 'recover'
+  | 'stagger'
+  | 'dead';
+
+/** `pounce`: from where it circles. `rush`: it comes running from afar and leaps out of the run. */
+export type AttackName = 'pounce' | 'rush';
 
 /** `tick` and `length` are those of the phase. */
 export interface MonsterState extends Standing, Timed {
   readonly id: string;
   readonly kind: MonsterKind;
   readonly phase: MonsterPhase;
-  /** Metres per second that it really walks or pounces, always the way it faces. */
+  /**
+   * Metres per second that it really walks or pounces, the way it faces. A dodge goes sideways and
+   * is no part of this.
+   */
   readonly speed: number;
   /** Metres per second downwards, after it went over an edge. */
   readonly fallSpeed: number;
@@ -157,13 +172,20 @@ export interface MonsterState extends Standing, Timed {
    * player at first, and stays where it is from then on.
    */
   readonly lane: Lane | null;
+  /** Which attack that is, or the last one. */
+  readonly attack: AttackName;
+  /** It runs straight at the player and leaps, instead of circling first. */
+  readonly rushes: boolean;
   /** Whom this attack has reached, so that it reaches nobody twice. */
   readonly met: readonly Who[];
   /** Ticks left that it circles around the player before it attacks. */
   readonly circleTicks: number;
   /** Ticks left that it hunts whoever hurt it, outside of its region, too. */
   readonly angryTicks: number;
-  /** The way round: 1 has the player on its right. */
+  /** Ticks left in which it dodges nothing, and the last projectile that it has thought about. */
+  readonly dodgeWait: number;
+  readonly judged: number;
+  /** The way round: 1 has the player on its right. A dodge goes that way, too: 1 is to its left. */
   readonly side: 1 | -1;
   readonly health: number;
   readonly maxHealth: number;

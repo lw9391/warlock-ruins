@@ -60,7 +60,7 @@ const EYE = 1.4;
 const FIGHT = { x: 1.5, y: 0, z: 1.5, yaw: 0 };
 const FOE = { x: 3.2, y: 0, z: -2.8, yaw: Math.atan2(3.2 - FIGHT.x, -2.8 - FIGHT.z) };
 const TO_FOE = FOE.yaw - Math.PI;
-const LANE: Lane = { ...FOE, ...MONSTERS.jaguar.lane };
+const LANE: Lane = { ...FOE, ...MONSTERS.jaguar.attacks.pounce.lane };
 const BY_VINES = { x: -12.75, y: 0, z: 0.9, yaw: 0 };
 const BY_PLATE = { x: -13, y: 0, z: 3.2, yaw: 0 };
 const BY_POOL = { x: 9.2, y: 0, z: -11.4, yaw: -0.25 };
@@ -114,8 +114,15 @@ const cast = (spell: Spell, from: Point & { readonly yaw: number }, ticks: numbe
   }),
 });
 
+const { lasts, attacks, dodge } = MONSTERS.jaguar;
+const LASTS = {
+  ...lasts,
+  dodge: lasts.dodge ?? 1,
+  windup: attacks.pounce.windup,
+  strike: attacks.pounce.strike,
+};
 const jaguar = (phase: MonsterState['phase'], tick: number, more: Partial<MonsterState> = {}) => ({
-  jaguar: { ...FOE, phase, tick, length: MONSTERS.jaguar.lasts[phase] ?? 0, ...more },
+  jaguar: { ...FOE, phase, tick, length: LASTS[phase] ?? 0, ...more },
 });
 /** Out of the picture. */
 const away = { jaguar: { x: 5, z: 2 } };
@@ -127,7 +134,7 @@ const windUp = (ticks: number): Scene => ({
 });
 const pounce = (tick: number) =>
   jaguar('strike', tick, {
-    ...along(FOE, forwards(FOE.yaw), (LANE.length * tick) / (MONSTERS.jaguar.lasts.strike ?? 1)),
+    ...along(FOE, forwards(FOE.yaw), (LANE.length * tick) / LASTS.strike),
     lane: LANE,
     speed: 10,
   });
@@ -240,17 +247,34 @@ export const MOMENTS: readonly Moment[] = [
     ],
   },
   { name: 'windup-early', at: FIGHT, given: facing, then: [windUp(8)] },
-  { name: 'windup-late', at: FIGHT, given: facing, then: [windUp(27)] },
+  { name: 'windup-late', at: FIGHT, given: facing, then: [windUp(LASTS.windup - 2)] },
   {
     name: 'pounce',
     at: { ...FIGHT, x: 3 },
     given: facing,
     then: [
-      windUp(30),
+      windUp(LASTS.windup),
       {
         events: [{ type: 'monster-phase', who: 'jaguar', phase: 'strike' }],
-        ticks: 11,
+        ticks: 9,
         state: pounce,
+      },
+    ],
+  },
+  {
+    name: 'dodge',
+    at: FIGHT,
+    given: facing,
+    then: [
+      cast('ember', FIGHT, 5),
+      {
+        events: [{ type: 'monster-phase', who: 'jaguar', phase: 'dodge' }],
+        ticks: 11,
+        state: (tick) =>
+          jaguar('dodge', tick, {
+            ...along(FOE, forwards(FOE.yaw + Math.PI / 2), (dodge.metres * tick) / LASTS.dodge),
+            side: 1,
+          }),
       },
     ],
   },
