@@ -123,7 +123,7 @@ function release(
     next = land(turn, next, spell, middleOf(monster), monster.id, yawTo(from, monster));
   }
   const isMonster = state.monsters.some(({ id }) => id === on);
-  if (isMonster || !isInReach(turn.physics, state, camera, aim)) return next;
+  if (isMonster || !isInReach(turn.physics, spell, state, camera, aim)) return next;
   return land(turn, next, spell, to, on, aimYaw);
 }
 
@@ -154,15 +154,15 @@ function isInCone(
   );
 }
 
-/** Whether the spell that is being cast, or else the chosen one, touches what is under the reticle. */
+/** Whether a spell, if it left now, would touch what is under the reticle. */
 export function isInReach(
   physics: Physics,
+  spell: Spell,
   { player, monsters }: Pick<GameState, 'player' | 'monsters'>,
   camera: Camera,
   { on, ...to }: Seen,
 ): boolean {
-  const { doing } = player;
-  const { flight, cone } = SPELLS[windsUp(doing) ? doing.spell : player.spell];
+  const { flight, cone } = SPELLS[spell];
   const from = handOf(player);
   if (cone) {
     const monster = monsters.find(({ id }) => id === on);

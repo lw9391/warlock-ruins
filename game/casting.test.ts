@@ -436,6 +436,22 @@ describe('a spell on its way', () => {
   });
 });
 
+describe('the reticle', () => {
+  it('tells of the chosen spell, also while another one is raised', async () => {
+    const game = await start({ traps: [{ ...DARTS, ...ahead(-12, 2, 0.1) }] });
+    const look = { aimYaw: Math.atan2(0.6, 12) };
+    const inReach = (raises: 'ember' | 'frost', chosen: 'ember' | 'frost'): boolean => {
+      const from = withPlayer(raised(game.start, raises), { spell: chosen });
+      const early = withPlayer(from, {
+        doing: from.player.doing && { ...from.player.doing, tick: 5 },
+      });
+      return play(game, early, [look]).state.aim.inReach;
+    };
+    expect(inReach('frost', 'ember')).toBe(true);
+    expect(inReach('ember', 'frost')).toBe(false);
+  });
+});
+
 describe('water', () => {
   const POOL: Partial<Level> = {
     solids: [

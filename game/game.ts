@@ -163,7 +163,8 @@ export class Game {
       aim: {
         ...aim,
         affectedBy: affectedBy(this.#level, state, aim.on),
-        inReach: isInReach(this.#physics, state, camera, aim),
+        // Of the chosen spell, which the reticle shows, also while another is on its way.
+        inReach: isInReach(this.#physics, state.player.spell, state, camera, aim),
       },
     };
   }
