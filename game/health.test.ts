@@ -5,7 +5,8 @@ import { strikePlayer } from './hurt.ts';
 import { MONSTERS } from './monsters.ts';
 import type { GameState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
-import { hold, play, press, still, withPlayer } from './test-play.ts';
+import { SPELLS } from './spells.ts';
+import { hold, play, press, raised, still, withPlayer } from './test-play.ts';
 import {
   DEATH_TICKS,
   HEAL_SIP_TICK,
@@ -155,6 +156,18 @@ describe('falling', () => {
       ...still(5),
     ]);
     expect(rolls.types).toEqual(['rolled']);
+  });
+
+  it('breaks off a spell that has not left yet, which costs nothing', async () => {
+    const pit = await edge();
+    const falls = withPlayer(raised(pit.start, 'frost'), {
+      ...{ z: -4, y: -0.9, fallSpeed: 9, onGround: false },
+      doing: { kind: 'cast', tick: 5, length: SPELLS.frost.ticks, yaw: 0, spell: 'frost' },
+    });
+    const { state, types } = play(pit, falls, [{}]);
+    expect(types).toEqual(['fell', 'cast-broken-off', 'returned']);
+    expect(state.player.mana).toBe(pit.start.player.mana);
+    expect(state.player.waits.cast).toBe(0);
   });
 
   it('breaks off a drink and is followed by a moment of safety', async () => {

@@ -39,7 +39,7 @@ export const ACTS: Readonly<Record<ActName, Act>> = {
 };
 
 /**
- * Seconds before the end of a roll from which the next one may begin. The rules count in ticks and
+ * Seconds before the end of a roll from which the next act may begin. The rules count in ticks and
  * this counts in pictures, so by its own time a roll can be a picture short when the next starts.
  */
 const NEARLY_OVER = 0.1;
@@ -154,10 +154,11 @@ const lasts = ({ name, time, seconds }: Playing): boolean => ACTS[name].stays ??
 function refuses(playing: Playing, next: Act): boolean {
   const { alone, stays } = ACTS[playing.name];
   if (!alone || !lasts(playing)) return false;
-  // Nobody gets up from death but by `stop`. A roll can be broken off by a hit, but starting it
-  // again halfway would turn the body over within one picture.
-  if (stays || !next.whole) return true;
-  return next.alone === true && !next.stays && playing.seconds - playing.time > NEARLY_OVER;
+  // Nobody gets up from death but by `stop`. A roll can be broken off by a hit or by death, but
+  // starting it again halfway would turn the body over within one picture.
+  if (stays) return true;
+  const breaksIn = next.whole && (!next.alone || next.stays);
+  return !breaksIn && playing.seconds - playing.time > NEARLY_OVER;
 }
 
 /** How much of an act is shown, from 0 to 1, and below 0 when it is over. */

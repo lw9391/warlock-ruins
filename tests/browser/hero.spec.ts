@@ -16,8 +16,7 @@ for (const hero of ['makehuman', 'own', 'quaternius']) {
       await game(page, 'photograph', camera);
       const stats = await game(page, 'stats');
       expect(stats.drawCalls, camera).toBeLessThanOrEqual(150);
-      // ART_DIRECTION, section 8: what the trial may add to the 350,000.
-      expect(stats.triangles, camera).toBeLessThanOrEqual(355_000);
+      expect(stats.triangles, camera).toBeLessThanOrEqual(350_000);
       expect(stats.textureMegabytes, camera).toBeLessThanOrEqual(128);
     }
     // Two pictures of 1024 by 1024, with their smaller copies.

@@ -1,4 +1,4 @@
-import { goOn, isLast, press, putOff } from './acting.ts';
+import { breakOffCast, goOn, isLast, press, putOff } from './acting.ts';
 import { checkLevel } from './check-level.ts';
 import { follow, look } from './camera.ts';
 import { fly, goOnCasting, grow, isInReach, reveal } from './casting.ts';
@@ -199,7 +199,7 @@ export class Game {
     if (moved.doing?.kind === 'die') return player;
 
     turn.tell({ type: 'fell', at: point(moved), damage: FALL_DAMAGE });
-    const hurt = loseHealth(turn, breakOffDrink(turn, moved), FALL_DAMAGE);
+    const hurt = loseHealth(turn, breakOffDrink(turn, breakOffCast(turn, moved)), FALL_DAMAGE);
     if (hurt.doing?.kind === 'die') return hurt;
     turn.tell({ type: 'returned', to: 'safe ground' });
     return {

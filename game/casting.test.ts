@@ -420,6 +420,22 @@ describe('Frost', () => {
   });
 });
 
+describe('a spell on its way', () => {
+  it.each(['ember', 'force'] as const)('keeps its own reach when %s is chosen', async (chosen) => {
+    const { reach } = SPELLS.frost.cone ?? { reach: 0 };
+    for (const [away, lands] of [
+      [reach - 1, true],
+      [reach + 1.5, false],
+    ] as const) {
+      const game = await start({ traps: [{ ...DARTS, ...ahead(-away, 2, 0.1) }] });
+      const from = withPlayer(raised(game.start, 'frost'), { spell: chosen });
+      expect(from.player.spell).toBe(chosen);
+      const { events } = play(game, from, [{ aimYaw: Math.atan2(0.6, away) }]);
+      expect(landed(events).length > 0, `${away} m`).toBe(lands);
+    }
+  });
+});
+
 describe('water', () => {
   const POOL: Partial<Level> = {
     solids: [

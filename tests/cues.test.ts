@@ -142,6 +142,14 @@ describe('what is heard', () => {
     expect([ended(phase('strike')), ended({ type: 'healed' })]).toEqual([[], []]);
   });
 
+  it('is not heard of what is broken off in the tick in which it begins', () => {
+    const cast: NewEvent = { type: 'cast-started', spell: 'ember' };
+    const broken: NewEvent = { type: 'cast-broken-off' };
+    expect(names(cast, broken)).toEqual([]);
+    expect(names(broken, cast)).toEqual(['gather']);
+    expect(names(cast, phase('stagger'))).toContain('gather');
+  });
+
   it('is slower for as long as the monster is slowed down', () => {
     const slow = { ...state(), monsters: [{ ...JAGUAR, pace: 0.5 }] } as unknown as GameState;
     expect(paceOf(slow, 'jaguar')).toBe(0.5);

@@ -83,7 +83,7 @@ export interface ViewOptions {
   readonly scene: SceneName;
   readonly level: Level;
   readonly zone: ZoneName;
-  /** One of the bodies being compared, instead of the present warlock. */
+  /** Which body the warlock has. */
   readonly hero: HeroChoice;
 }
 

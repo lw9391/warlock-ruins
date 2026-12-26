@@ -63,6 +63,9 @@ function wayOf({ previous, current }: Moment, facing: number): number {
   return Math.atan2(Math.sin(way), Math.cos(way));
 }
 
+/** Actions that go on after a hit. Of a drink, that is only what follows the sip. */
+const UNSHAKEN: readonly PlayerAction['kind'][] = ['cast', 'sight', 'heal'];
+
 /** The player's body: it stands where the state has it, does what the state says, and shows harm. */
 export class PlayerFigure {
   /** Called when a foot takes over the weight, with the speed in metres per second. */
@@ -101,7 +104,9 @@ export class PlayerFigure {
     for (const event of events) {
       if (event.type === 'hit' && event.who === 'player') {
         this.#whiteFor = WHITE;
-        if (player.health > 0) this.#character.act('hit', player.speed);
+        // What a hit does not break off is shown to its end. The white and the stop tell of the hit.
+        const goesOn = player.doing !== null && UNSHAKEN.includes(player.doing.kind);
+        if (player.health > 0 && !goesOn) this.#character.act('hit', player.speed);
       }
       if (event.type === 'rolled') this.#backwards = event.backwards;
       if (event.type === 'returned') {

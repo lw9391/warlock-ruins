@@ -32,7 +32,7 @@ Notice something odd → pulse Spirit Sight → work out which spell it needs �
 | | Value |
 |---|---|
 | Run / sprint | 5 / 7 m/s* |
-| Walking while casting / drinking | 2.5 / 2 m/s*, any way, while the warlock looks at what they aim at |
+| Walking while casting / drinking | 2.5 / 2 m/s*. Until a spell leaves, the warlock turns with the aim, whichever way they walk; drinking, they face the way they walk |
 | Roll | 0.6 s (36 ticks), about 4.5 m*, in the direction of movement, or backwards when standing still |
 | Roll invulnerability | From 0.05 to 0.35 s (ticks 3 to 20 inclusive, 18 ticks) |
 | After a roll | 0.2 s* before the next. No stamina bar |
@@ -41,7 +41,7 @@ Notice something odd → pulse Spirit Sight → work out which spell it needs �
 | Edges | A roll stops at an edge that leads to a pit. Gaps that need a spell are at least 3 m wide |
 | Rolling and monsters | A roll passes through monsters' bodies. If it ends inside one, the player is pushed out |
 
-A roll breaks off a cast at any time; if the spell has not left the staff yet, there is none, and it costs no mana. The next cast or drink has to wait until a cast is nearly over; pressed a little too early, it is remembered. A hit does not break off a cast. Roll invulnerability covers attacks and traps, not falling.
+A roll, which needs ground under the feet, breaks off a cast at any time, and so does falling into a pit; if the spell has not left the staff yet, there is none, and it costs no mana. The next cast or drink has to wait until a cast is nearly over; pressed a little too early, it is remembered. A hit does not break off a cast. Roll invulnerability covers attacks and traps, not falling.
 
 ### Ground that does not last
 

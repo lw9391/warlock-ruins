@@ -154,14 +154,15 @@ function isInCone(
   );
 }
 
-/** Whether the chosen spell, cast now, touches what is under the reticle. */
+/** Whether the spell that is being cast, or else the chosen one, touches what is under the reticle. */
 export function isInReach(
   physics: Physics,
   { player, monsters }: Pick<GameState, 'player' | 'monsters'>,
   camera: Camera,
   { on, ...to }: Seen,
 ): boolean {
-  const { flight, cone } = SPELLS[player.spell];
+  const { doing } = player;
+  const { flight, cone } = SPELLS[windsUp(doing) ? doing.spell : player.spell];
   const from = handOf(player);
   if (cone) {
     const monster = monsters.find(({ id }) => id === on);

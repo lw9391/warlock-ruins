@@ -140,7 +140,7 @@ function ticksUntil(action: Doing, player: Player): number {
 }
 
 /** Nothing has been cast yet, so nothing has to be waited for. */
-function breakOffCast(turn: Turn, player: Player): Player {
+export function breakOffCast(turn: Turn, player: Player): Player {
   if (!windsUp(player.doing)) return player;
   turn.tell({ type: 'cast-broken-off' });
   return { ...player, doing: null, ...waitFor(player, { cast: 0 }) };

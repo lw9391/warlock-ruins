@@ -62,7 +62,7 @@ In order of value:
 
 ## 5. Characters
 
-> **Being changed (2026-12-24).** The owner wants people instead of puppets, about as detailed as in **Gothic 3**, and natural movement before detail. Three bodies are being compared: see the trial in [PLAN.md](PLAN.md). Until one is chosen, what follows describes the present warlock.
+> The owner wants people instead of puppets, about as detailed as in **Gothic 3**, and natural movement before detail. Three bodies were compared for the warlock: see the trial in [PLAN.md](PLAN.md).
 
 | Who | Outline | Made from |
 |---|---|---|

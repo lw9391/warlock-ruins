@@ -463,6 +463,23 @@ describe('spells and rolls', () => {
     expect(hero.playing).toBe('roll');
   });
 
+  it.each(['ember', 'force', 'frost', 'sight', 'heal'] as const)(
+    'shows %s after a roll also when the picture is a little behind the rules',
+    (act) => {
+      for (const roll of ['roll', 'roll-back'] as const) {
+        const hero = going(RUN_SPEED);
+        hero.play(roll);
+        for (let time = 0; time < 0.3; time += FRAME) advance(hero, FRAME, RUN_SPEED);
+        hero.play(act);
+        expect(hero.playing, 'halfway').toBe(roll);
+        for (let time = 0; time < 0.25; time += FRAME) advance(hero, FRAME, RUN_SPEED);
+        hero.play(act);
+        for (let time = 0; time < 0.3; time += FRAME) advance(hero, FRAME, RUN_SPEED);
+        expect(hero.playing).toBe(act);
+      }
+    },
+  );
+
   it.each(['roll', 'hit', 'death', 'ember'] as const)('stays dead at a %s', (act) => {
     for (const later of [0, 60]) {
       const [hero, plain] = [going(0), going(0)];

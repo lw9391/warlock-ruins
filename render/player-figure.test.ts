@@ -159,6 +159,33 @@ describe('how the warlock looks', () => {
 });
 
 describe('what the body does', () => {
+  it('flinches at a hit, but not out of a spell that goes on', () => {
+    const after = (change: Partial<Player>): string => {
+      const { figure, draw, body } = setUp();
+      const now = state(5, change);
+      draw(now, now, 1, TICK_SECONDS);
+      figure.handle([HIT], now);
+      return body.playing;
+    };
+    expect(after({})).toBe('hit');
+    expect(after(doing('roll', 25))).toBe('hit');
+    expect(after(doing('cast', 5))).toBe('force');
+    expect(after(doing('sight', 5))).toBe('sight');
+  });
+
+  it('leaves no image of what is hidden, such as the flask, when it rolls', () => {
+    const body = new FakeBody();
+    const flask = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    flask.visible = false;
+    body.root.add(flask);
+    const scene = new Scene();
+    const figure = new PlayerFigure(scene, body);
+    const now = state(5, { ...doing('roll', 5), rollInvulnerable: true });
+    figure.update({ previous: now, current: now, blend: 1 }, 0, TICK_SECONDS, new Color(), 4);
+    const images = scene.children.filter(({ name, visible }) => name === 'after-image' && visible);
+    expect(images).toHaveLength(1);
+  });
+
   it('turns to the aim for a spell, and to where it goes otherwise', () => {
     const { body, draw } = setUp();
     const turned = (kind: PlayerAction['kind']): number => {

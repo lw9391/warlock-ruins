@@ -51,7 +51,12 @@ export function cuesOf(
   current: GameState,
   level: Level,
 ): readonly Cue[] {
-  const cues = events.flatMap((event) => cueOf(event, previous, current, level) ?? []);
+  const cues = events.flatMap((event, i) => {
+    const cue = cueOf(event, previous, current, level);
+    // Whoever begins something and breaks it off in the same tick is not heard doing it.
+    const isOver = cue?.of !== undefined && brokenOff(events.slice(i + 1)).includes(cue.of);
+    return cue && !isOver ? [cue] : [];
+  });
   const [before, now] = [previous.player, current.player];
   for (const monster of current.monsters) {
     // A rush is announced. Whoever has just noticed somebody or is woken by a hit growls anyway.

@@ -141,7 +141,7 @@ The savings are switched on since then (`CURRENT_SETTINGS` in `render/settings.t
 | From | Follow-up | For task |
 |---|---|---|
 | 0.7 | If the `check` job is made a required status, confirm that a failing push run blocks the merge: its copy for pull requests from this repository is skipped, which GitHub counts as passed | 1.8 |
-| 0.7, T.6 | Lights, stress scene and the robe (`render/heroes/robe.ts`, about 30 KB) make small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |
+| 0.7, T.6 | Lights, stress scene and the robe (`render/heroes/robe.ts`, about 30 KB) make small objects per frame, and so do the warlock's movements (`render/heroes/hero.ts`, `acts.ts`) and the sparks at the raised staff. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |
 | T.6 | In the middle of a roll the skirt still opens like a fan, and after one backwards its front hangs down only from 0.8 s on. The skirt of `makehuman` has a slit at the back left that shows its dark inside, and at walking speed a leg shows through its front now and then | 2.8 |
 | T.6 | The roll backwards is now our own (`tools/assets/heroes/motion/roll_back.py`). The head skims the ground after the shoulder, and on `own` the left sleeve sinks up to 9 cm into it. How it feels to play is for the owner to judge | 1.9 (owner) |
 | T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |
