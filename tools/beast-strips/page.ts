@@ -20,7 +20,7 @@ import {
 } from 'three';
 import { loadJaguar } from '../../render/characters/beast/load.ts';
 import { createSharedUniforms } from '../../render/material.ts';
-import { FIGHT, Play, SCENES, type Scene } from './scenes.ts';
+import { asideOf, FIGHT, Play, SCENES, type Scene } from './scenes.ts';
 
 declare global {
   interface Window {
@@ -95,6 +95,9 @@ function advance(play: Play): void {
   const { speed, yaw } = play.state;
   jaguar.root.position.x -= Math.sin(yaw) * speed * STEP;
   jaguar.root.position.z -= Math.cos(yaw) * speed * STEP;
+  const aside = asideOf(play.state, STEP);
+  jaguar.root.position.x -= Math.cos(yaw) * aside;
+  jaguar.root.position.z += Math.sin(yaw) * aside;
   jaguar.update(STEP, play.state);
 }
 

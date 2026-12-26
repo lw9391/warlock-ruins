@@ -199,6 +199,7 @@ export class Effects {
         const monster = monsters.find(({ id }) => id === event.who);
         if (!monster) return;
         if (event.phase === 'strike') this.#puff(above(monster, 0.1), 12, 0.6);
+        if (event.phase === 'dodge') this.#puff(above(monster, 0.1), 8, 0.5);
         if (event.phase === 'stagger') {
           particles.emit({
             at: above(monster, 1),

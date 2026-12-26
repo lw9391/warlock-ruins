@@ -4,6 +4,7 @@ import { SkinnedMesh, Vector3, type Group } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Beast } from '../render/characters/beast/beast.ts';
 import type { BeastState } from '../render/characters/beast/posture.ts';
+import { asideOf } from '../tools/beast-strips/scenes.ts';
 
 export const JAGUAR = 'public/assets/characters/jaguar.glb';
 
@@ -29,6 +30,9 @@ export function skinOf(beast: Beast): SkinnedMesh {
 export function show(beast: Beast, seconds: number, state: BeastState): void {
   beast.root.position.x -= Math.sin(state.yaw) * state.speed * seconds;
   beast.root.position.z -= Math.cos(state.yaw) * state.speed * seconds;
+  const aside = asideOf(state, seconds);
+  beast.root.position.x -= Math.cos(state.yaw) * aside;
+  beast.root.position.z += Math.sin(state.yaw) * aside;
   beast.update(seconds, state);
   beast.root.updateMatrixWorld(true);
 }

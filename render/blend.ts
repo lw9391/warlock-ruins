@@ -101,6 +101,8 @@ export interface ShownMonster extends Standing {
   /** Seconds that the phase lasts, or 0 when it lasts until something happens. */
   readonly length: number;
   readonly speed: number;
+  /** The direction in which it hops when it dodges. */
+  readonly dodgeYaw?: number;
 }
 
 export function blendMonster(from: MonsterState, to: MonsterState, amount: number): ShownMonster {
@@ -113,6 +115,7 @@ export function blendMonster(from: MonsterState, to: MonsterState, amount: numbe
     seconds: mix(goesOn ? from.tick : 0, to.tick, amount) * TICK_SECONDS,
     length: to.length * TICK_SECONDS,
     speed: to.speed,
+    dodgeYaw: to.dodgeYaw,
   };
 }
 

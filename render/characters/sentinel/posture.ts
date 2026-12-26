@@ -81,6 +81,7 @@ export const PACE: Readonly<Record<Phase, number>> = {
   idle: 5,
   notice: 12,
   approach: 7,
+  dodge: 7,
   windup: 13,
   strike: 24,
   recover: 16,
@@ -304,6 +305,8 @@ export function holdTo(posture: Posture, state: SentinelState, mood: Mood): void
       }
       break;
     case 'approach':
+    // It never dodges.
+    case 'dodge':
       break;
     case 'notice':
       along(posture, NOTICE, t);

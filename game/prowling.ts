@@ -17,8 +17,8 @@ import {
   type Lane,
   type Point,
 } from './shapes.ts';
-import type { Spell } from './spells.ts';
-import type { GameState, MonsterPhase, MonsterState, Player } from './state.ts';
+import { SPELLS, type Spell } from './spells.ts';
+import type { AttackName, GameState, MonsterPhase, MonsterState, Player } from './state.ts';
 import {
   CAST_HEIGHT,
   GRAVITY,
@@ -90,15 +90,19 @@ export function hurtMonster(
   };
 }
 
-/** Whoever is hurt wastes no time with looking or circling. */
+/** Whoever is hurt wastes no time with looking, and little with circling. */
 function angered(turn: Turn, monster: MonsterState): MonsterState {
-  const angry = { ...monster, angryTicks: MONSTERS[monster.kind].anger.ticks, circleTicks: 0 };
+  const { anger, circle } = MONSTERS[monster.kind];
+  const circleTicks = Math.min(monster.circleTicks, circle.hurt);
+  const angry = { ...monster, angryTicks: anger.ticks, circleTicks };
   return monster.phase === 'notice' ? enter(turn, angry, 'approach') : angry;
 }
 
 function enter(turn: Turn, monster: MonsterState, phase: MonsterPhase): MonsterState {
   turn.tell({ type: 'monster-phase', who: monster.id, phase });
-  const length = MONSTERS[monster.kind].lasts[phase] ?? 0;
+  const { lasts, attacks } = MONSTERS[monster.kind];
+  const attack = attacks[monster.attack];
+  const length = phase === 'windup' || phase === 'strike' ? attack[phase] : (lasts[phase] ?? 0);
   return {
     ...monster,
     phase,
@@ -107,6 +111,7 @@ function enter(turn: Turn, monster: MonsterState, phase: MonsterPhase): MonsterS
     // Only what walks on keeps its speed.
     speed: phase === 'approach' || phase === 'idle' ? monster.speed : 0,
     lane: phase === 'strike' ? monster.lane : null,
+    rushes: phase === 'approach' ? isRushing(turn, monster) : phase === 'dodge' && monster.rushes,
     // After these it circles for a while, unless it is hurt before that.
     circleTicks:
       phase === 'notice' || phase === 'recover'
@@ -116,9 +121,17 @@ function enter(turn: Turn, monster: MonsterState, phase: MonsterPhase): MonsterS
   };
 }
 
+/** After a dodge it goes on with what it was doing. */
+function isRushing({ tick }: Turn, { id, kind, phase, rushes }: MonsterState): boolean {
+  if (phase === 'dodge') return rushes;
+  const { first, later } = MONSTERS[kind].rush.chance;
+  return scatter(id, tick, 'rush') < (phase === 'notice' || phase === 'idle' ? first : later);
+}
+
 /** What a phase that is over leads to. The others last until something happens. */
 const AFTER: Readonly<Partial<Record<MonsterPhase, MonsterPhase>>> = {
   notice: 'approach',
+  dodge: 'approach',
   windup: 'strike',
   strike: 'recover',
   recover: 'approach',
@@ -138,6 +151,7 @@ export function passMonsters(turn: Turn, state: GameState): GameState {
       ...before,
       slowTicks,
       angryTicks: Math.max(0, angryTicks - 1),
+      dodgeWait: Math.max(0, before.dodgeWait - 1),
       pace: slowTicks > 0 ? before.pace : 1,
       shove: shove && shove.tick < shove.length ? { ...shove, tick: shove.tick + 1 } : null,
     };
@@ -158,13 +172,22 @@ export function passMonsters(turn: Turn, state: GameState): GameState {
 const sideOf = (monster: MonsterState, player: Player): 1 | -1 =>
   turnTo(yawTo(monster, player), monster.yaw) < 0 ? -1 : 1;
 
-function circleTicksOf({ tick }: Turn, { kind }: MonsterState): number {
+function circleTicksOf({ tick }: Turn, { id, kind }: MonsterState): number {
   const { least, most } = MONSTERS[kind].circle;
-  return least + Math.floor(scatter(tick) * (most - least));
+  return least + Math.floor(scatter(id, tick, 'circle') * (most - least));
 }
 
-/** From 0 to 1, different in every tick but always the same in the same one. */
-const scatter = (tick: number): number => (Math.imul(tick, 0x9e3779b1) >>> 0) / 2 ** 32;
+/**
+ * From 0 to 1, different in every tick but always the same in the same one. Neither two monsters
+ * nor two decisions of the same one have anything to do with each other.
+ */
+function scatter(who: Who, tick: number, what: string): number {
+  let of = 0;
+  for (const letter of `${who} ${what}`) of = Math.imul(of ^ letter.charCodeAt(0), 0x01000193);
+  let mixed = Math.imul(tick ^ of, 0x9e3779b1);
+  mixed = Math.imul(mixed ^ (mixed >>> 15), 0x85ebca6b);
+  return ((mixed ^ (mixed >>> 13)) >>> 0) / 2 ** 32;
+}
 
 export function moveMonsters(turn: Turn, state: GameState): GameState {
   let next = state;
@@ -229,7 +252,8 @@ function breakOff(turn: Turn, monster: MonsterState): MonsterState {
 
 function move(turn: Turn, state: GameState, before: MonsterState): MonsterState {
   const { player } = state;
-  const monster = before.angryTicks > 0 && sees(turn, before, player) ? remind(before) : before;
+  const reminded = before.angryTicks > 0 && sees(turn, before, player) ? remind(before) : before;
+  const monster = reminded.phase === 'approach' ? dodge(turn, state, reminded) : reminded;
   switch (monster.phase) {
     case 'idle':
       if (monster.angryTicks > 0 && isInRange(turn, monster, player)) {
@@ -248,6 +272,8 @@ function move(turn: Turn, state: GameState, before: MonsterState): MonsterState 
       return windUp(turn, monster, player);
     case 'strike':
       return pounce(turn, monster);
+    case 'dodge':
+      return hop(turn, monster);
     case 'stagger':
     case 'recover':
     case 'dead':
@@ -300,24 +326,38 @@ function goHome(turn: Turn, state: GameState, monster: MonsterState): MonsterSta
 /** Runs at the player, circles around them for a while, and turns in to attack. */
 function prowl(turn: Turn, state: GameState, monster: MonsterState): MonsterState {
   const { player, monsters } = state;
-  const { speed, circling, circle, attack } = MONSTERS[monster.kind];
+  const { speed, circling, circle, attacks, rush } = MONSTERS[monster.kind];
   const far = distance(monster, player);
   const there = yawTo(monster, player);
-  if (far > circle.chases) return steer(turn, state, monster, there, speed);
+  if (monster.rushes) {
+    // Too near for it now, so it does something else.
+    if (far < rush.least) return prowl(turn, state, { ...monster, rushes: false });
+    if (far > attacks.rush.distance) return steer(turn, state, monster, there, rush.speed);
+  }
+  const name = monster.rushes ? 'rush' : 'pounce';
+  if (far > circle.chases && !monster.rushes) {
+    const chance = (rush.chance.chasing * monster.pace) / TICKS_PER_SECOND;
+    const rushes = far > attacks.rush.distance && scatter(monster.id, turn.tick, 'chase') < chance;
+    return steer(turn, state, { ...monster, rushes }, there, speed);
+  }
 
   const attackers = monsters.filter(({ phase }) => phase === 'windup' || phase === 'strike');
   // With something in the way it goes on round until the way is free.
   if (
-    monster.circleTicks === 0 &&
+    (monster.rushes || monster.circleTicks === 0) &&
     attackers.length < MOST_ATTACKERS &&
-    isFreeFor(turn, monster, player)
+    isFreeFor(turn, monster, player, name)
   ) {
-    if (far > attack.distance) return steer(turn, state, monster, there, speed);
-    const faces = head(turn, monster, there, 0);
-    if (faces.speed > 0 || Math.abs(turnTo(faces.yaw, there)) > attack.facing) {
+    const { distance: reach, facing, slides } = attacks[name];
+    if (far > reach) return steer(turn, state, monster, there, speed);
+    const isRunning = slides > 0 && Math.abs(turnTo(monster.yaw, there)) <= facing;
+    const faces = isRunning ? monster : head(turn, monster, there, 0);
+    if (!isRunning && (faces.speed > 0 || Math.abs(turnTo(faces.yaw, there)) > facing)) {
       return faces;
     }
-    return { ...enter(turn, faces, 'windup'), lane: laneFor(turn, faces, there) };
+    const lane = laneFor(turn, slideOf(turn, faces, there, name), there, name);
+    const winds = { ...enter(turn, { ...faces, attack: name }, 'windup'), lane };
+    return slide(turn, winds, lane, slides);
   }
 
   // Straight round at the right distance, and leaning in or out at any other.
@@ -328,7 +368,8 @@ function prowl(turn: Turn, state: GameState, monster: MonsterState): MonsterStat
   const isBlocked = !isFree(turn, state, monster, round(monster.side));
   const side = isBlocked && isFree(turn, state, monster, round(other)) ? other : monster.side;
   const circleTicks = Math.max(0, monster.circleTicks - monster.pace);
-  return steer(turn, state, { ...monster, side, circleTicks }, round(side), circling);
+  const circles = { ...monster, side, circleTicks, rushes: false };
+  return steer(turn, state, circles, round(side), circling);
 }
 
 /** Goes somewhere, around whatever is in the way. */
@@ -362,11 +403,13 @@ function isFree(turn: Turn, state: GameState, monster: MonsterState, yaw: number
     if (!next.onGround && !isDrop(turn, monster, next)) return false;
   }
   const there = along(monster, ahead, way);
+  // Two that stand in each other after an attack may still part.
   const crowded = state.monsters.some(
     (one) =>
       one.id !== monster.id &&
       one.phase !== 'dead' &&
-      distance(one, there) < radius + MONSTERS[one.kind].radius,
+      distance(one, there) < radius + MONSTERS[one.kind].radius &&
+      distance(one, there) < distance(one, monster),
   );
   return !crowded && isGround(turn, monster, there) && isDrop(turn, monster, there);
 }
@@ -394,10 +437,16 @@ function head(turn: Turn, monster: MonsterState, yaw: number, wanted: number): M
 }
 
 /** As much of an attack's strip as there is ground for, without walls, pits or strangers' ground. */
-function laneFor(turn: Turn, monster: MonsterState, yaw: number): Lane {
-  const { lane, radius } = MONSTERS[monster.kind];
+function laneFor(
+  turn: Turn,
+  monster: MonsterState,
+  yaw: number,
+  name: AttackName = monster.attack,
+): Lane {
+  const { attacks, radius } = MONSTERS[monster.kind];
+  const { lane } = attacks[name];
   const { x, y, z } = monster;
-  const length = wayFor(turn, monster, yaw, lane.length - radius) + radius;
+  const length = wayFor(turn, monster, yaw, lane.length - radius).covered + radius;
   const strip = { x, y, z, yaw, width: lane.width, length };
   return { ...strip, ground: turn.physics.groundOf(strip) };
 }
@@ -406,16 +455,32 @@ function laneFor(turn: Turn, monster: MonsterState, yaw: number): Lane {
  * Whether nothing keeps an attack from the player, who is so far away. From where it would attack,
  * they have to stand on the floor that it covers, too.
  */
-function isFreeFor(turn: Turn, monster: MonsterState, player: Player): boolean {
-  const { lane, radius, attack } = MONSTERS[monster.kind];
+function isFreeFor(turn: Turn, monster: MonsterState, player: Player, name: AttackName): boolean {
+  const { attacks, radius } = MONSTERS[monster.kind];
+  const { lane, ...attack } = attacks[name];
   const [far, yaw] = [distance(monster, player), yawTo(monster, player)];
   const needed = Math.min(far, lane.length) - radius;
-  if (needed > 0 && wayFor(turn, monster, yaw, needed) < needed) return false;
-  return far > attack.distance || isOnGround(laneFor(turn, monster, yaw), player);
+  if (needed > 0 && wayFor(turn, monster, yaw, needed).covered < needed) return false;
+  if (far > attack.distance) return true;
+  return isOnGround(laneFor(turn, slideOf(turn, monster, yaw, name), yaw, name), player);
 }
 
-/** How far it could go straight on, at most `most` metres. */
-function wayFor(turn: Turn, monster: MonsterState, yaw: number, most: number): number {
+/** The monster where it comes to rest when it slides into an attack at the speed that it has. */
+function slideOf(turn: Turn, monster: MonsterState, yaw: number, name: AttackName): MonsterState {
+  const { slides } = MONSTERS[monster.kind].attacks[name];
+  // Braking evenly, it covers half of what it would run in that time.
+  const most = ((monster.speed / monster.pace) * slides) / 2 / TICKS_PER_SECOND;
+  const { x, y, z } = wayFor(turn, monster, yaw, most).at;
+  return { ...monster, x, y, z };
+}
+
+/** How far it could go straight on, at most `most` metres, and where it would be then. */
+function wayFor(
+  turn: Turn,
+  monster: MonsterState,
+  yaw: number,
+  most: number,
+): { readonly at: Point; readonly covered: number } {
   const ahead = forwards(yaw);
   let [at, covered]: [Point, number] = [monster, 0];
   while (covered < most) {
@@ -427,28 +492,99 @@ function wayFor(turn: Turn, monster: MonsterState, yaw: number, most: number): n
     at = moved;
     covered += by;
   }
-  return covered;
+  return { at, covered };
 }
 
 /** The strip turns after the player, but only at first and only so fast. */
 function windUp(turn: Turn, monster: MonsterState, player: Player): MonsterState {
-  const { lane, tick, kind, pace } = monster;
+  const { lane, kind, pace, attack } = monster;
   if (!lane) return monster;
-  const { follows } = MONSTERS[kind].lane;
-  if (tick > follows.ticks) return head(turn, monster, lane.yaw, 0);
+  const { slides, lane: row } = MONSTERS[kind].attacks[attack];
+  const { follows } = row;
+  const { tick } = monster;
+  const rests = slide(turn, monster, lane, slides);
+  if (tick > follows.ticks) return face(rests, lane.yaw);
   const most = (follows.turning * pace) / TICKS_PER_SECOND;
   const left = turnTo(lane.yaw, yawTo(monster, player));
   const yaw = lane.yaw + Math.max(-most, Math.min(most, left));
-  return head(turn, { ...monster, lane: laneFor(turn, monster, yaw) }, yaw, 0);
+  const { x, y, z } = lane;
+  return face({ ...rests, lane: laneFor(turn, { ...monster, x, y, z }, yaw) }, yaw);
 }
+
+/** Slower and slower to where the attack starts, so that it is there after so many ticks. */
+function slide(turn: Turn, monster: MonsterState, to: Point, ticks: number): MonsterState {
+  const { tick, pace } = monster;
+  const rest = (at: number): number => Math.max(0, ticks - at) ** 2;
+  const before = rest(tick - pace);
+  if (before === 0) return { ...monster, speed: 0 };
+  const way = distance(monster, to) * (1 - rest(tick) / before);
+  return go(turn, monster, yawTo(monster, to), way);
+}
+
+/** Turns towards a direction as fast as it can, on the spot. */
+function face(monster: MonsterState, yaw: number): MonsterState {
+  const most = (MONSTERS[monster.kind].turning * monster.pace) / TICKS_PER_SECOND;
+  const left = turnTo(monster.yaw, yaw);
+  return { ...monster, yaw: monster.yaw + Math.max(-most, Math.min(most, left)) };
+}
+
+/** Hops out of the way of what is about to hit it, if it is quick and lucky enough. */
+function dodge(turn: Turn, state: GameState, monster: MonsterState): MonsterState {
+  const { dodge: row, radius, height } = MONSTERS[monster.kind];
+  const middle = raised(monster, height / 2);
+  const comes = state.projectiles.find((bolt) => {
+    if (bolt.id <= monster.judged || SPELLS[bolt.spell].element !== row.from) return false;
+    const { x, y, z } = bolt.velocity;
+    const speed = Math.hypot(x, y, z);
+    const [toX, toY, toZ] = [middle.x - bolt.x, middle.y - bolt.y, middle.z - bolt.z];
+    const ahead = (toX * x + toY * y + toZ * z) / speed;
+    const aside = Math.sqrt(Math.max(0, toX ** 2 + toY ** 2 + toZ ** 2 - ahead ** 2));
+    const isNear = ahead > 0 && ahead <= (speed * row.sees) / TICKS_PER_SECOND;
+    return isNear && aside < radius + height && turn.physics.isClear(bolt, middle);
+  });
+  if (!comes) return monster;
+  const { near, far } = row;
+  const share = (distance(monster, state.player) - near.metres) / (far.metres - near.metres);
+  const chance = near.chance + (far.chance - near.chance) * Math.max(0, Math.min(1, share));
+  const judged = { ...monster, judged: comes.id };
+  if (monster.dodgeWait > 0 || scatter(monster.id, comes.id, 'dodge') >= chance) return judged;
+
+  const there = yawTo(monster, state.player);
+  const first = scatter(monster.id, comes.id, 'side') < 0.5 ? 1 : -1;
+  const wayTo = (side: 1 | -1): number => there + (side * Math.PI) / 2;
+  const side = ([first, first === 1 ? -1 : 1] as const).find(
+    (one) =>
+      // Nobody hops backwards out of a walk.
+      Math.cos(turnTo(monster.yaw, wayTo(one))) > row.backwards &&
+      wayFor(turn, monster, wayTo(one), row.metres).covered >= row.least,
+  );
+  if (side === undefined) return judged;
+  const hops = { ...judged, side, dodgeYaw: wayTo(side), dodgeWait: row.waits };
+  return enter(turn, hops, 'dodge');
+}
+
+/** Across the way of what flies at it, fast at first and then slower. */
+function hop(turn: Turn, monster: MonsterState): MonsterState {
+  const { tick, length, kind, dodgeYaw, yaw, pace } = monster;
+  const { metres, ...speeds } = MONSTERS[kind].dodge;
+  const way =
+    metres * (coveredAt(tick / length, speeds) - coveredAt((tick - pace) / length, speeds));
+  const hops = go(turn, monster, dodgeYaw, way);
+  return { ...hops, speed: hops.speed * Math.max(0, Math.cos(turnTo(yaw, dodgeYaw))) };
+}
+
+/** The share of its way that is behind it after a share of its time, if it slows down evenly. */
+const coveredAt = (
+  done: number,
+  { first, last }: { readonly first: number; readonly last: number },
+): number => first * done + ((last - first) * done * done) / 2;
 
 /** Along the strip, with its nose at the end of it when the strike is over. */
 function pounce(turn: Turn, monster: MonsterState): MonsterState {
-  const { lane, tick, length, kind } = monster;
+  const { lane, tick, length, kind, attack } = monster;
   if (!lane) return monster;
-  const { radius, lane: row } = MONSTERS[kind];
-  const done = tick / length;
-  const covered = row.first * done + ((row.last - row.first) * done * done) / 2;
+  const { radius, attacks } = MONSTERS[kind];
+  const covered = coveredAt(tick / length, attacks[attack].lane);
   const ahead = forwards(lane.yaw);
   const goal = along(lane, ahead, (lane.length - radius) * covered);
   const yaw = monster.yaw + turnTo(monster.yaw, lane.yaw);

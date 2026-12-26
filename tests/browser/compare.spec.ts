@@ -138,7 +138,7 @@ const cell = (page: Page, row: number, column: number) =>
 test('the speed test ends with a table, stops drawing and leaves nothing behind', async ({
   page,
 }) => {
-  // The test browser compiles the shaders of 22 cases in software, which takes its time.
+  // The test browser compiles the shaders of 12 cases in software, which takes its time.
   test.slow();
   await watchCard(page);
   await openGame(page, '?test&scene=stress');
@@ -155,7 +155,7 @@ test('the speed test ends with a table, stops drawing and leaves nothing behind'
   });
   await expect(page.locator('.comparison')).toBeVisible({ timeout: LONG });
   await expect(page.locator('.progress')).toHaveCount(0);
-  await expect(page.locator('.comparison tbody tr')).toHaveCount(22);
+  await expect(page.locator('.comparison tbody tr')).toHaveCount(12);
   await expect(cell(page, 0, 0)).toHaveText('As it is now');
   await expect(cell(page, 0, 1)).toHaveText(/^12\.5 ms/);
   await expect(cell(page, 0, 3)).toBeEmpty();
@@ -221,19 +221,19 @@ test('every case of the speed test does what its name says', async ({ page }) =>
   const noShadows = await show('Without sun shadows');
   expect(noShadows.triangles).toBeLessThan(now.triangles * 0.6);
   expect(noShadows.textureMegabytes).toBeCloseTo(now.textureMegabytes - 32);
-  // One pass for the bright spots, five blurs both ways, one to join them and one to add them.
-  expect((await show('Without bloom')).drawCalls).toBe(now.drawCalls - 13);
-  expect((await show('Without the finish')).drawCalls).toBe(now.drawCalls - 1);
-  expect((await show('after-effects only')).drawCalls).toBe(15);
+  // One pass for the bright spots, four blurs both ways and one to join them.
+  expect((await show('Without bloom')).drawCalls).toBe(now.drawCalls - 10);
+  // The last pass stays, since it also maps the tones, but does nothing else.
+  expect((await show('Without the finish')).drawCalls).toBe(now.drawCalls);
+  expect((await show('after-effects only')).drawCalls).toBe(11);
 
-  expect((await show('1 colour channel')).textureMegabytes).toBeCloseTo(
-    32 + (now.textureMegabytes - 32) / 4,
+  expect((await show('Former grainChannels')).textureMegabytes).toBeCloseTo(
+    32 + (now.textureMegabytes - 32) * 4,
   );
-  expect((await show('quarter of the size')).drawCalls).toBe(now.drawCalls - 2);
-  expect((await show('in one pass')).drawCalls).toBe(now.drawCalls - 2);
-  expect((await show('without depth buffers')).bufferMegabytes).toBeLessThan(now.bufferMegabytes);
-  expect((await show('Colours in 4 bytes')).bufferMegabytes).toBeLessThan(
-    now.bufferMegabytes * 0.7,
+  expect((await show('Former bloomDivisor')).drawCalls).toBe(now.drawCalls + 2);
+  expect((await show('Former singleLastPass')).drawCalls).toBe(now.drawCalls + 2);
+  expect((await show('Former colourBytes')).bufferMegabytes).toBeGreaterThan(
+    now.bufferMegabytes * 1.4,
   );
   expect((await show('Depth drawn first')).drawCalls).toBeGreaterThan(now.drawCalls * 1.3);
   expect(await show('0.7 of the size')).toMatchObject({ width: 448, height: 252 });
@@ -273,9 +273,9 @@ test('every setting of the speed test reaches the picture or the graphics card',
     }, name);
   };
   const now = await show('As it is now');
-  expect(now.world).toContain('#define GRAIN_SAMPLES 3');
-  expect(now.world).toContain('#define SHADOW_SAMPLES 5');
-  expect(now.world).toContain('#define USES_LIGHT_PATTERN');
+  expect(now.world).toContain('#define GRAIN_SAMPLES 1');
+  expect(now.world).toContain('#define SHADOW_SAMPLES 1');
+  expect(now.world).not.toContain('#define USES_LIGHT_PATTERN');
   expect((await show('As it is now')).picture).toBe(now.picture);
 
   // These change the picture, if only a little.
@@ -283,41 +283,42 @@ test('every setting of the speed test reaches the picture or the graphics card',
     'Without sun shadows',
     'Without point lights',
     'Without stone grain',
-    'Grain: 1 sample',
-    'Shadows: 1 sample',
-    'Colours in 4 bytes',
+    'Without the finish',
+    'Former grainSamples',
+    'Former shadowSamples',
+    'Former colourBytes',
   ]) {
     expect((await show(part)).picture === now.picture, part).toBe(false);
   }
   // These save work that nobody could see.
   for (const part of [
-    '1 colour channel',
-    'No light pattern',
+    'Former grainChannels',
+    'Former unusedLightPattern',
     'only depths',
-    'without depth buffers',
+    'Former spareDepth',
     'Depth drawn first',
   ]) {
     expect((await show(part)).picture === now.picture, part).toBe(true);
   }
 
   expect((await show('Without stone grain')).world).toContain('#define GRAIN_SAMPLES 0');
-  expect((await show('Grain: 1 sample')).world).toContain('#define GRAIN_SAMPLES 1');
-  expect((await show('Shadows: 1 sample')).world).toContain('#define SHADOW_SAMPLES 1');
-  const noPattern = await show('No light pattern');
-  expect(noPattern.world).toContain('#define GRAIN_SAMPLES 3');
-  expect(noPattern.world).not.toContain('#define USES_LIGHT_PATTERN');
+  expect((await show('Former grainSamples')).world).toContain('#define GRAIN_SAMPLES 3');
+  expect((await show('Former shadowSamples')).world).toContain('#define SHADOW_SAMPLES 5');
+  const pattern = await show('Former unusedLightPattern');
+  expect(pattern.world).toContain('#define GRAIN_SAMPLES 1');
+  expect(pattern.world).toContain('#define USES_LIGHT_PATTERN');
   expect(now.colourless).toBe(0);
   expect((await show('only depths')).colourless).toBeGreaterThan(0);
 
   // The same things in another order: the sky last, and the rest by distance.
-  const nearFirst = await show('Near things');
+  const former = await show('Former drawOrder');
   const withoutSky = ({ draws, places }: typeof now) =>
     places.filter((_, i) => !draws[i]?.startsWith(SKY));
   const skyAt = ({ draws }: typeof now) => draws.findIndex((draw) => draw.startsWith(SKY));
-  expect(skyAt(now)).toBeGreaterThan(-1);
-  expect(skyAt(nearFirst)).toBeGreaterThan(skyAt(now));
-  expect(nearFirst.draws.toSorted()).toEqual(now.draws.toSorted());
+  expect(skyAt(former)).toBeGreaterThan(-1);
+  expect(skyAt(now)).toBeGreaterThan(skyAt(former));
+  expect(former.draws.toSorted()).toEqual(now.draws.toSorted());
   expect(withoutSky(await show('As it is now'))).toEqual(withoutSky(now));
-  expect(withoutSky(nearFirst)).not.toEqual(withoutSky(now));
+  expect(withoutSky(former)).not.toEqual(withoutSky(now));
   expect(errors).toEqual([]);
 });

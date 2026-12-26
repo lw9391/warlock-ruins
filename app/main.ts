@@ -13,7 +13,7 @@ import { Speaker } from '../audio/speaker.ts';
 import { Hud } from '../ui/hud.tsx';
 import { showMessage, showPerf } from '../ui/overlay.tsx';
 import { lookNow, reticleOf } from './aim.ts';
-import { casesFor, zoneLight } from './compare/cases.ts';
+import { casesFor, TAKEN_BACK, zoneLight } from './compare/cases.ts';
 import { compare, showCase } from './compare/compare.ts';
 import { FrameTimes } from './frame-times.ts';
 import { openFront } from './front.ts';
@@ -130,7 +130,7 @@ async function start(places: Places, options: Options): Promise<void> {
   }
 
   if (options.test) {
-    const cases = casesFor(zoneLight(ATMOSPHERES[options.zone]));
+    const cases = [...casesFor(zoneLight(ATMOSPHERES[options.zone])), ...TAKEN_BACK];
     window.warlockTest = {
       state: () => loop.current,
       stats: () => view.stats,

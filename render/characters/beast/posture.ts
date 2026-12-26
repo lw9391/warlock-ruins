@@ -12,10 +12,20 @@ export interface BeastState {
   readonly speed: number;
   /** Radians to the left; at 0 it faces -Z, like everyone in the game. */
   readonly yaw: number;
+  /** The direction in which it hops when it dodges. Without it that is to its left. */
+  readonly dodgeYaw?: number;
+}
+
+/** The way of a hop as the body sees it: the parts that go ahead and to the left make 1 together. */
+export function hopOf({ yaw, dodgeYaw = yaw + Math.PI / 2 }: BeastState): {
+  readonly ahead: number;
+  readonly left: number;
+} {
+  return { ahead: Math.cos(dodgeYaw - yaw), left: Math.sin(dodgeYaw - yaw) };
 }
 
 export type BeastPhase =
-  'idle' | 'notice' | 'approach' | 'windup' | 'strike' | 'recover' | 'stagger' | 'dead';
+  'idle' | 'notice' | 'approach' | 'dodge' | 'windup' | 'strike' | 'recover' | 'stagger' | 'dead';
 
 /** How the body is held, apart from what the gait does to it. Metres and radians; 0 is standing. */
 export interface Posture {
@@ -79,6 +89,7 @@ export const PACE: Readonly<Record<BeastPhase, number>> = {
   idle: 7,
   notice: 15,
   approach: 9,
+  dodge: 30,
   windup: 24,
   strike: 34,
   recover: 22,
@@ -104,6 +115,38 @@ const NOTICE: Curves = {
   nod: [0, 0, 0.25, -0.1, 1, 0.04],
   ears: [0, 0, 0.2, -0.35],
   tail: [0, 0, 0.4, 0.28],
+};
+
+/**
+ * A hop to the left: it dips, throws itself over, and lands on the paws of that side. It never takes
+ * its eyes off whoever shoots.
+ */
+const DODGE: Curves = {
+  withers: [0, -0.06, 0.12, -0.15, 0.36, 0.06, 0.6, 0.04, 0.88, -0.13, 1, -0.09],
+  hips: [0, -0.05, 0.12, -0.14, 0.4, 0.05, 0.64, 0.03, 0.9, -0.12, 1, -0.08],
+  aside: [0, 0, 0.14, -0.1, 0.5, 0.02, 0.86, 0.13, 1, 0.05],
+  roll: [0, 0, 0.18, -0.34, 0.5, -0.22, 0.84, 0.2, 1, 0.08],
+  bend: [0, 0, 0.2, 0.22, 0.7, -0.12, 1, 0],
+  arch: [0, 0.1, 0.4, 0.22, 1, 0.12],
+  head: [0, 0.6, 0.3, 0.66, 1, 0.6],
+  tilt: [0, 0, 0.25, -0.2, 0.8, 0.1, 1, 0],
+  jaw: [0, 0.1, 0.25, 0.4, 1, 0.15],
+  ears: [0, 0.4, 0.2, 1, 1, 0.6],
+  tail: [0, 0.4, 0.4, 1.1, 1, 0.5],
+  wag: [0, 0, 0.25, -0.95, 0.7, 0.6, 1, 0.2],
+  wide: [0, 1.1, 0.3, 1.0, 0.85, 1.3, 1, 1.2],
+};
+
+/** The same straight ahead: a short leap, off the hind paws and onto the front ones. */
+const SPRING: Curves = {
+  withers: [0, -0.06, 0.14, -0.07, 0.36, 0.1, 0.62, 0.05, 0.88, -0.12, 1, -0.07],
+  hips: [0, -0.06, 0.14, -0.15, 0.4, 0.03, 0.66, 0.09, 0.9, -0.03, 1, -0.06],
+  ahead: [0, 0, 0.14, -0.07, 0.5, 0.04, 1, 0.03],
+  arch: [0, 0.1, 0.16, 0.24, 0.45, -0.22, 0.8, 0.12, 1, 0.1],
+  head: [0, 0.6, 0.3, 0.7, 1, 0.6],
+  jaw: [0, 0.1, 0.25, 0.4, 1, 0.15],
+  ears: [0, 0.4, 0.2, 1, 1, 0.6],
+  tail: [0, 0.4, 0.4, 0.9, 1, 0.5],
 };
 
 /** Sinks between its shoulders, weight on the hind legs, the tail up like a flag. */
@@ -252,6 +295,8 @@ export function postureOf(state: BeastState, gait: Gait, seconds: number, side: 
       return base;
     case 'notice':
       return along({ ...base, wag: 0, look: 0, bend: 0 }, NOTICE, t);
+    case 'dodge':
+      return hopping(state, { ...base, wag: 0, look: 0 }, t);
     case 'windup':
       return along({ ...base, wag: 0 }, WINDUP, t);
     case 'strike':
@@ -263,6 +308,17 @@ export function postureOf(state: BeastState, gait: Gait, seconds: number, side: 
     case 'dead':
       return mirrored(along(STANDING, DEATH, fallen(state)), side);
   }
+}
+
+/** Between the hop aside and the one ahead, by how much of its way goes where. */
+function hopping(state: BeastState, base: Posture, t: number): Posture {
+  const { ahead, left } = hopOf(state);
+  const posture = mirrored(along(base, DODGE, t), left < 0 ? -1 : 1);
+  const springs = along(base, SPRING, t);
+  for (const name of Object.keys(posture) as Trait[]) {
+    posture[name] = mixed(posture[name], springs[name], ahead * ahead);
+  }
+  return posture;
 }
 
 /** The same towards the right when `side` is -1. */

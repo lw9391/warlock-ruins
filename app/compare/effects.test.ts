@@ -38,7 +38,8 @@ const CHIPS: Readonly<Record<string, (random: () => number) => (step: number) =>
     const bad = baselines[Math.floor(random() * baselines.length)];
     return (step) => (step === bad ? 2 : 0);
   },
-  'a bad baseline in the middle': () => (step) => (step === last / 2 ? 0.8 : 0),
+  'a bad baseline in the middle': () => (step) =>
+    step === baselines[Math.floor(baselines.length / 2)] ? 0.8 : 0,
 };
 
 /** Many tests with the same chip. Every third case may have a real saving. */
@@ -84,8 +85,9 @@ describe('telling effects from chance', () => {
   });
 
   it('is unsure of a case that was measured only once', () => {
-    const missing = order.lastIndexOf(5);
-    const keep = <T>(list: readonly T[]): T[] => list.filter((_, step) => step !== missing);
+    const first = order.indexOf(5);
+    const keep = <T>(list: readonly T[]): T[] =>
+      list.filter((_, step) => order[step] !== 5 || step === first);
     const random = seededRandom(3);
     const values = keep(order).map(() => NOW + ERROR * (random() - 0.5));
     const found = prepareEffects(keep(order))(values);

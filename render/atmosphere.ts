@@ -195,13 +195,16 @@ export class Lighting {
     // Three's own material always fills the unused colours. It also keeps a shader for every number
     // of lights there has been and cannot be reached to free them, so with fewer lights an equal
     // one stands in for it.
-    this.#shadowMaterial?.dispose();
+    const before = this.#shadowMaterial;
+    before?.dispose();
     this.#shadowMaterial =
       settings.shadowMapColour && settings.pointLights
         ? undefined
         : new MeshDepthMaterial({ colorWrite: settings.shadowMapColour });
     this.#scene.traverse((item) => {
-      if (item.castShadow && item instanceof Mesh) item.customDepthMaterial = this.#shadowMaterial;
+      if (!item.castShadow || !(item instanceof Mesh)) return;
+      // Whoever has a way of its own to throw a shadow keeps it, like the unseen wraith.
+      if (item.customDepthMaterial === before) item.customDepthMaterial = this.#shadowMaterial;
     });
   }
 

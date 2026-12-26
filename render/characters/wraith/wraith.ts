@@ -56,6 +56,7 @@ const FOLLOWS: Readonly<Record<WraithPhase, number>> = {
   idle: 8,
   notice: 9,
   approach: 9,
+  dodge: 9,
   windup: 21,
   strike: 30,
   recover: 13,

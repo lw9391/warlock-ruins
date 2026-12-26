@@ -43,6 +43,7 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 | [x] | 1.6 Jaguar Husk and dart wall with their warnings | The hit area equals the red shape (test) |
 | [x] | 1.7 First pass of hit effects and sounds | Hits, dodges and warnings can be told apart in screenshots; each has its own sound, judged in 1.9 |
 | [x] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
+| [x] | 1.10 The jaguar after the owner's first fights: it rushes, dodges what flies and burns, circles and pounces faster | Both attacks can be rolled through in every direction; it dodges more often from afar, and never while it attacks or recovers (tests) |
 | [ ] | 1.9 (owner) Play the room for 15 minutes | **Gate:** moving, rolling, casting and the sounds feel good. If not, stay in M1 |
 
 The room is `levels/grey-room.ts`. `npm run shots -- fight` draws every moment of a fight from made-up states (`tools/moments.ts`), and `npm run sounds` saves every sound. What only a person can judge is left to 1.9: whether the mouse, the pictures and the sounds feel right.
@@ -98,11 +99,19 @@ The room is `levels/grey-room.ts`. `npm run shots -- fight` draws every moment o
 | [ ] | 5.5 (owner) Performance in the busiest view of each zone | **Gate:** 60 fps at 1080p |
 | [ ] | 5.6 (owner) Release 0.1.0 | Published on GitHub Pages |
 
-### Measured for 0.8 (2026-12-24)
+### Measured for 0.8
 
-Intel UHD 620, Chrome or Edge, 1920 × 1080: **44 to 50 fps**, so the gate is not passed. Graphics take 20 to 24 ms, the processor 5 to 8 ms.
+The owner's laptop: Intel UHD 620, Edge, the stress scene in the light of the plaza at 1920 × 1080.
 
-What costs the most is not known yet, because the runs disagree. The pyramid, with half the triangles and no real shadows, takes as long as the plaza (20.1 against 20.8 ms). At 0.7 scale, with half the pixels, the plaza still takes 17.3 ms. A better test is being built, and the budgets are decided from its results.
+| When | Graphics card | Frames per second |
+|---|---|---|
+| 2026-12-24, `?perf` | 20 to 24 ms | 44 to 50 |
+| 2026-12-26, `?perf=compare` | 19.3 ms | 49 |
+| The same run, all savings but the depth pass | 13.5 ms | 60, the most that the screen shows |
+
+What costs the most: sun shadows 3.7 ms, bloom 3.0, stone grain 1.6, point lights 1.3, edge smoothing and colour 1.3 (each ± 1.1). A frame has 16.7 ms.
+
+The savings are switched on since then (`CURRENT_SETTINGS` in `render/settings.ts`) but for the shadow map without colours, which gained nothing for certain. Before and after look the same but for slightly harder edges of shadows and a slightly tighter glow around fires. The gate stays open until the owner has measured the game as it is now, with the laptop plugged in: its speed changed a lot during that run.
 
 ## Biggest risks
 
@@ -112,7 +121,7 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | It looks like grey boxes | The look test in M2, before the area is built; the checklist in ART_DIRECTION, section 4 |
 | Secrets are invisible or obvious | Three clues for each, scripts that prove they can be solved, playtests in 3.2 and 3.8 |
 | No fitting free characters | Decided in 0.6: the warlock comes from a pack, the other four are our own bodies, built by code |
-| Too slow on ordinary laptops | Measured in 0.8, before any content exists |
+| Too slow on ordinary laptops | Measured in 0.8, before any content exists, and savings switched on from its results |
 
 ## Decided by the owner (2026-12-24)
 
@@ -133,10 +142,11 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | T.6 | In the middle of a roll the skirt still opens like a fan, and after one backwards its front hangs down only from 0.8 s on. The skirt of `makehuman` has a slit at the back left that shows its dark inside, and at walking speed a leg shows through its front now and then | T.7, for the body that is chosen |
 | T.6 | The roll backwards is now our own (`tools/assets/heroes/motion/roll_back.py`). The head skims the ground after the shoulder, and on `own` the left sleeve sinks up to 9 cm into it. How it feels to play is for the owner to judge | 1.9 (owner) |
 | T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |
-| 1.6 | Jaguars keep apart while they circle, but one that pounces passes through another and may end inside of it for up to a second. With one in the grey room this does not happen; decide on it before a room has a group | The first room with a group |
+| 1.6 | Jaguars keep apart while they circle, but one that pounces passes through another and may end inside of it. The two part again as soon as they walk. With one in the grey room this does not happen; decide on it before a room has a group | The first room with a group |
 | 1.2 | The mouse was tested in a test browser only. Try Esc, switching windows and raw mouse movement in Chrome, Firefox and Safari | 1.9 (owner) |
-| 1.6 | If the jaguar dies too easily: with 90 health instead of 70 it strikes almost everywhere also when it is shot from more than 11 m away inside its region, where it now dies after 169 ticks, on its way over. That takes nine Ember Bolts, more than a full bar of mana | 1.9 (owner) |
-| 1.6 | If running in circles is too safe: with a lane that aims 28 ticks ahead of a runner and turns 3 rad/s, the jaguar hits somebody who never stops circling in 38 of 39 pounces instead of 6 of 46. Rolls still always work, but it then misses whoever stops at the last moment | 1.9 (owner) |
+| 1.6 | If the jaguar dies too easily now that it dodges: 90 health instead of 70 takes nine Ember Bolts, more than a full bar of mana | 1.9 (owner) |
+| 1.6 | On open floor the jaguar hits somebody who always runs round it the same way in 29 of 71 attacks, and somebody who changes direction every two seconds in 4 of 67. The rush hits hardly anybody who keeps moving aside. If that is too safe, aim the lane 28 ticks ahead of a runner and turn it by 3 rad/s: before task 1.10 that hit 38 of 39 times. Rolls still always work, but it then misses whoever stops at the last moment | 1.9 (owner) |
+| 1.10 | Once in 974 wind-ups a slowed jaguar beside the ramp slid 0.13 m less than its lane expects and made up for it in the first tick of the leap. Nobody was hit outside of the red shape | 2.4 |
 | 1.6 | There are places in the grey room from which the jaguar can be shot without reaching the player: the upper terrace around z -5 to -7, the far side of the pit, the alcove and the ledges. And once it has followed somebody into the corridor of the darts, it does not find the way home, since it looks only a short way ahead. Rooms need waypoints, or a jaguar that retreats out of sight | 2.4 |
 | 1.6 | More such places, on the outer rim of the stairs and the terrace: whoever stands still there with their middle 0.06 to 0.3 m over the side is often never attacked, for example at (9, 0.8, 5.72), since the lane follows the floor under its middle line only. Aim it at the nearest point of the floor they stand on, or keep the floor of its whole width. And in the strip south of the terrace (z 9 to 12) the jaguar circles for up to 55 s while the player is above it | 2.4 |
 | 1.7 | Shaking, flashes and dark edges have no sliders yet, and sounds no captions (DESIGN, section 10) | 4.5, 5.1 |
@@ -149,6 +159,5 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | 4.2 | `blendMonster` copies a fixed list of fields. `revealed`, `exposed`, `blocked`, `hands`, `looksAt`, `hurt` and `worn` have to be added there. All are optional, so nothing warns of one that is missing: without `revealed`, a wraith can always be seen | 2.5, 3.5 |
 | 4.2 | What `render/room/monsters.ts` and `Effects` do around a monster is measured for the jaguar: the bar of health 1.35 m above the ground, how far a dead one sinks and how large its dust is, and dust at the start of `strike`, while the sentinel's fist lands at its end and the wraith floats. Every body has to say how large it is and when it hits the ground | 2.5 |
 | 4.2 | A point light that changes hands jumps to its new place at full strength within one picture: seen when the fire of the dead guardian goes out, and it can happen after any spell. Fade it (`Lighting.update`) | 2.8 |
-| 4.2 | `Lighting.configure` puts its own `customDepthMaterial` on all that casts a shadow, also on the wraith, which has one so that nobody sees the shadow of an unseen one. Only the speed test calls it today | 2.5 |
 | 4.2 | The tests of the four monsters read their files with four copies of nearly the same code (`tests/real-*.ts`, `tools/assets/sentinel/file.ts`), the tools that draw their strips are alike too, and the unit tests now take twice as long (about 85 s instead of 40). Share and shorten them before the next monster | 2.5 |
 | 4.2 | The warning of an unseen wraith and the flares of the guardian were counted by our own measure of flashes only, for one monster at a time. Check fights with a real tool for photosensitivity | 5.3 |

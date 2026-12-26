@@ -1,8 +1,8 @@
 import { Vector3 } from 'three';
 import type { PawTarget } from './leg.ts';
-import { fallen, type BeastState } from './posture.ts';
+import { fallen, hopOf, type BeastState } from './posture.ts';
 import type { Rig } from './rig.ts';
-import { curve, smooth } from '../curves.ts';
+import { curve, mixed, smooth, type Curve } from '../curves.ts';
 
 /** Where a paw is when the ground does not hold it, and how much this counts, from 0 to 1. */
 export interface FreePaw extends PawTarget {
@@ -12,7 +12,7 @@ export interface FreePaw extends PawTarget {
 /** The leap, over its whole length. Metres, from the root, for the tip of the toes. */
 const LEAP = {
   front: {
-    share: [0, 0, 0.22, 1],
+    share: [0, 0, 0.34, 1],
     ahead: [0, 0.4, 0.2, 0.78, 0.45, 1.05, 0.75, 1.06, 1, 0.9],
     height: [0, 0.02, 0.18, 0.28, 0.42, 0.43, 0.72, 0.29, 1, 0],
     fold: [0, 1, 0.2, 0.9, 0.45, 0.1, 1, -0.1],
@@ -29,6 +29,25 @@ const LEAP = {
     limp: [0.1, 0.4, 0.4, 1, 1, 0.4],
   },
 } as const;
+/**
+ * A hop, for the paws of the side to which it goes and for those that push it off. The ground rushes
+ * past below the body, so a paw that stays on it falls behind: metres along the way of the hop.
+ */
+const HOP = {
+  leads: {
+    share: [0, 0, 0.16, 1],
+    along: [0, -0.02, 0.14, -0.06, 0.5, 0.18, 0.8, 0.2, 1, 0.08],
+    height: [0, 0.02, 0.14, 0.08, 0.42, 0.19, 0.65, 0.12, 0.82, 0],
+    fold: [0, 0.2, 0.35, 0.8, 0.8, 0],
+  },
+  pushes: {
+    share: [0, 0, 0.1, 1],
+    along: [0, 0, 0.1, -0.3, 0.3, -0.3, 0.68, 0.0, 0.9, 0.07, 1, 0.02],
+    height: [0, 0, 0.12, 0, 0.45, 0.16, 0.7, 0.11, 0.92, 0],
+    fold: [0, 0, 0.12, 0, 0.45, 0.8, 0.92, 0],
+  },
+} as const;
+
 /** No two paws do quite the same: metres that the right one of a pair is behind. */
 const RIGHT_BEHIND = 0.07;
 const LEAP_WIDE = { front: 1.2, hind: 0.95 };
@@ -67,6 +86,20 @@ export function freePaw(
     paw.fold = curve(act.fold, t);
     paw.roll = curve(act.roll, t);
     paw.limp = curve(act.limp, t);
+    paw.yaw = 0;
+  } else if (state.phase === 'dodge') {
+    const t = state.length > 0 ? state.seconds / state.length : 1;
+    const { ahead, left } = hopOf(state);
+    const { leads, pushes } = HOP;
+    const lies = Math.sign(rest.x) * left + (leg < 2 ? 1 : -1) * ahead;
+    const first = smooth(-0.5, 0.5, lies);
+    const at = (one: Curve, other: Curve): number => mixed(curve(other, t), curve(one, t), first);
+    const along = at(leads.along, pushes.along);
+    paw.share = smooth(0, 1, at(leads.share, pushes.share));
+    paw.tip.set(rest.x + left * along, at(leads.height, pushes.height), rest.z + ahead * along);
+    paw.fold = at(leads.fold, pushes.fold);
+    paw.roll = 0;
+    paw.limp = Math.min(1, paw.tip.y * 4);
     paw.yaw = 0;
   } else if (state.phase === 'dead') {
     const t = fallen(state);

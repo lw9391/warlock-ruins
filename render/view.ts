@@ -199,6 +199,8 @@ export class View {
     renderer.shadowMap.type = PCFShadowMap;
     // A frame is many draws: shadows, scene and after-effects. Count them together.
     renderer.info.autoReset = false;
+    lighting.configure(CURRENT_SETTINGS);
+    world.configure(CURRENT_SETTINGS);
     this.#post = new Post(renderer, scene, this.#camera, CURRENT_SETTINGS);
 
     const gl = renderer.getContext() as WebGL2RenderingContext;

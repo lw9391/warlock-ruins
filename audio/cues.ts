@@ -51,6 +51,13 @@ export function cuesOf(
 ): readonly Cue[] {
   const cues = events.flatMap((event) => cueOf(event, previous, current, level) ?? []);
   const [before, now] = [previous.player, current.player];
+  for (const monster of current.monsters) {
+    // A rush is announced. Whoever has just noticed somebody or is woken by a hit growls anyway.
+    const was = previous.monsters.find(({ id }) => id === monster.id);
+    const growled = was?.phase === 'idle' || was?.phase === 'notice';
+    if (monster.rushes && was?.rushes === false && !growled)
+      cues.push({ sound: 'notice', at: monster });
+  }
   if (!before.onGround && now.onGround && before.fallSpeed > FALL) {
     cues.push({ sound: 'touch-down', at: null });
   }
@@ -125,10 +132,12 @@ function cueOf(
     }
     case 'monster-phase': {
       const before = previous.monsters.find(({ id }) => id === event.who)?.phase;
-      // One that is hit from afar comes at once, but not without a growl.
-      const wakes = event.phase === 'approach' && before === 'idle';
-      const sound = wakes ? 'notice' : PHASE[event.phase];
       const monster = monsters.find(({ id }) => id === event.who);
+      // One that is hit from afar comes at once, but not without a growl.
+      const growls = event.phase === 'approach' && before === 'idle';
+      const sound = growls ? 'notice' : PHASE[event.phase];
+      // Like a roll of the player, but of something heavier.
+      if (event.phase === 'dodge' && monster) return { sound: 'roll', at: monster, higher: 0.7 };
       if (!sound || !monster) return null;
       return event.phase === 'windup'
         ? { sound, at: monster, of: event.who }

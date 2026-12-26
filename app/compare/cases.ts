@@ -1,5 +1,5 @@
 import type { ATMOSPHERES } from '../../render/atmosphere.ts';
-import { CURRENT_SETTINGS, type RenderSettings } from '../../render/settings.ts';
+import { CURRENT_SETTINGS, FORMER_SETTINGS, type RenderSettings } from '../../render/settings.ts';
 
 export type CaseGroup = 'now' | 'off' | 'saving' | 'scale';
 
@@ -18,11 +18,10 @@ export interface CompareCase {
 /** What a zone has, since a case that changes nothing there would only waste time. */
 export interface ZoneLight {
   readonly sun: boolean;
-  readonly pattern: boolean;
 }
 
 export function zoneLight(zone: (typeof ATMOSPHERES)[keyof typeof ATMOSPHERES]): ZoneLight {
-  return { sun: zone.sun !== null, pattern: zone.pattern !== null };
+  return { sun: zone.sun !== null };
 }
 
 type Changes = Partial<RenderSettings>;
@@ -47,87 +46,66 @@ const OFF: readonly Row[] = [
   { name: 'Without the world: after-effects only', changes: { world: false }, light: true },
 ];
 
+/** All that task 0.8 changed, in one row, so that its worth can be measured again. */
+const FORMER: Row = {
+  name: 'As it was before the savings',
+  changes: FORMER_SETTINGS,
+  changesLook: true,
+};
+
+/** Ways to save that the game does not use. */
 const SAVINGS: readonly Row[] = [
-  { name: 'Near things drawn first', changes: { drawOrder: 'near-first' } },
-  { name: 'Grain: 1 sample instead of 3', changes: { grainSamples: 1 } },
-  { name: 'Grain: 1 colour channel instead of 4', changes: { grainChannels: 1 } },
-  {
-    name: 'No light pattern, as this zone has none',
-    changes: { unusedLightPattern: false },
-    // Without a sun nothing asks for the pattern.
-    when: ({ sun, pattern }) => sun && !pattern,
-  },
-  {
-    name: 'Shadows: 1 sample instead of 5',
-    changes: { shadowSamples: 1 },
-    changesLook: true,
-    when: inSun,
-  },
   {
     name: 'Shadow map: only depths, no colours',
     changes: { shadowMapColour: false },
     when: inSun,
   },
-  { name: 'Bloom from a quarter of the size', changes: { bloomDivisor: 4 }, changesLook: true },
-  {
-    name: 'Bloom, tones and finish in one pass',
-    changes: { singleLastPass: true },
-    changesLook: true,
-  },
-  { name: 'After-effects without depth buffers', changes: { spareDepth: false } },
-  { name: 'Colours in 4 bytes instead of 8', changes: { colourBytes: 4 } },
+  // Takes nearly twice the draw calls of the scene, more than its budget.
+  { name: 'Depth drawn first', changes: { drawOrder: 'depth-first' } },
 ];
 
-/**
- * Takes nearly twice the draw calls of the scene, more than its budget, so it is tried on its own
- * and does not belong to the savings measured together.
- */
-const DEPTH_FIRST: Row = { name: 'Depth drawn first', changes: { drawOrder: 'depth-first' } };
-
 const LOWER_SCALES = [0.85, 0.7];
-const SCALE_WITH_SAVINGS = 0.85;
 
 /** Everything to measure in a zone. The first is the game as it is now. */
 export function casesFor(light: ZoneLight): readonly [CompareCase, ...CompareCase[]] {
-  const make = (row: Row, group: CaseGroup, scale = 1): CompareCase => ({
+  const fitting = (rows: readonly Row[]): readonly Row[] =>
+    rows.filter(({ when }) => when?.(light) ?? true);
+  return [
+    make({ name: 'As it is now', changes: {} }, 'now'),
+    ...fitting(OFF).map((row) => make(row, 'off')),
+    ...[...fitting(SAVINGS), FORMER].map((row) => make(row, 'saving')),
+    ...LOWER_SCALES.map((scale) =>
+      make({ name: `Picture at ${scale} of the size`, changes: {}, light: true }, 'scale', scale),
+    ),
+  ];
+}
+
+/** The game with one saving taken back, for the tests: measured alone, most are lost in noise. */
+export const TAKEN_BACK: readonly CompareCase[] = (
+  Object.keys(FORMER_SETTINGS) as (keyof RenderSettings)[]
+)
+  .filter((key) => FORMER_SETTINGS[key] !== CURRENT_SETTINGS[key])
+  .map((key) =>
+    make({ name: `Former ${key}`, changes: { [key]: FORMER_SETTINGS[key] } }, 'saving'),
+  );
+
+function make(row: Row, group: CaseGroup, scale = 1): CompareCase {
+  return {
     name: row.name,
     group,
     settings: { ...CURRENT_SETTINGS, ...row.changes },
     scale,
     changesLook: row.changesLook ?? false,
     light: row.light ?? false,
-  });
-  const fitting = (rows: readonly Row[]): readonly Row[] =>
-    rows.filter(({ when }) => when?.(light) ?? true);
-
-  const savings = fitting(SAVINGS);
-  const all: Row = {
-    name: 'All savings but depth first',
-    changes: Object.assign({}, ...savings.map(({ changes }) => changes)) as Changes,
-    changesLook: true,
-    light: true,
   };
-  return [
-    make({ name: 'As it is now', changes: {} }, 'now'),
-    ...fitting(OFF).map((row) => make(row, 'off')),
-    ...[...savings, DEPTH_FIRST, all].map((row) => make(row, 'saving')),
-    ...LOWER_SCALES.map((scale) =>
-      make({ name: `Picture at ${scale} of the size`, changes: {}, light: true }, 'scale', scale),
-    ),
-    make(
-      { ...all, name: `Picture at ${SCALE_WITH_SAVINGS}, all savings but depth first` },
-      'scale',
-      SCALE_WITH_SAVINGS,
-    ),
-  ];
 }
 
 /** How the cases are lined up. */
 export interface Order {
   /** The most cases from one baseline to the next. */
   readonly atMost: number;
-  /** Measures every case a second time, on the way back. */
-  readonly twice: boolean;
+  /** How often every case is measured: there, back, and there again. */
+  readonly passes: number;
 }
 
 /**
@@ -138,7 +116,7 @@ export interface Order {
  */
 export function measuringOrder(
   cases: readonly { readonly light: boolean }[],
-  { atMost, twice }: Order,
+  { atMost, passes }: Order,
 ): readonly number[] {
   const others = cases.map((_, i) => i).slice(1);
   const count = Math.max(1, Math.ceil(others.length / atMost));
@@ -153,7 +131,9 @@ export function measuringOrder(
     0,
   ]).flat();
   const once = [0, ...there];
-  return twice ? [...once, ...once.toReversed().slice(1)] : once;
+  return Array.from({ length: passes }, (_, pass) =>
+    pass === 0 ? once : (pass % 2 === 0 ? once : once.toReversed()).slice(1),
+  ).flat();
 
   function lightFirst(a: number, b: number): number {
     return Number(cases[b]?.light) - Number(cases[a]?.light);
