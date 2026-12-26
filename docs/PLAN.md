@@ -98,11 +98,19 @@ The room is `levels/grey-room.ts`. `npm run shots -- fight` draws every moment o
 | [ ] | 5.5 (owner) Performance in the busiest view of each zone | **Gate:** 60 fps at 1080p |
 | [ ] | 5.6 (owner) Release 0.1.0 | Published on GitHub Pages |
 
-### Measured for 0.8 (2026-12-24)
+### Measured for 0.8
 
-Intel UHD 620, Chrome or Edge, 1920 × 1080: **44 to 50 fps**, so the gate is not passed. Graphics take 20 to 24 ms, the processor 5 to 8 ms.
+The owner's laptop: Intel UHD 620, Edge, the stress scene in the light of the plaza at 1920 × 1080.
 
-What costs the most is not known yet, because the runs disagree. The pyramid, with half the triangles and no real shadows, takes as long as the plaza (20.1 against 20.8 ms). At 0.7 scale, with half the pixels, the plaza still takes 17.3 ms. A better test is being built, and the budgets are decided from its results.
+| When | Graphics card | Frames per second |
+|---|---|---|
+| 2026-12-24, `?perf` | 20 to 24 ms | 44 to 50 |
+| 2026-12-26, `?perf=compare` | 19.3 ms | 49 |
+| The same run, all savings but the depth pass | 13.5 ms | 60, the most that the screen shows |
+
+What costs the most: sun shadows 3.7 ms, bloom 3.0, stone grain 1.6, point lights 1.3, edge smoothing and colour 1.3 (each ± 1.1). A frame has 16.7 ms.
+
+The savings are switched on since then (`CURRENT_SETTINGS` in `render/settings.ts`) but for the shadow map without colours, which gained nothing for certain. Before and after look the same but for slightly harder edges of shadows and a slightly tighter glow around fires. The gate stays open until the owner has measured the game as it is now, with the laptop plugged in: its speed changed a lot during that run.
 
 ## Biggest risks
 
@@ -112,7 +120,7 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | It looks like grey boxes | The look test in M2, before the area is built; the checklist in ART_DIRECTION, section 4 |
 | Secrets are invisible or obvious | Three clues for each, scripts that prove they can be solved, playtests in 3.2 and 3.8 |
 | No fitting free characters | Decided in 0.6: the warlock comes from a pack, the other four are our own bodies, built by code |
-| Too slow on ordinary laptops | Measured in 0.8, before any content exists |
+| Too slow on ordinary laptops | Measured in 0.8, before any content exists, and savings switched on from its results |
 
 ## Decided by the owner (2026-12-24)
 
@@ -149,6 +157,5 @@ What costs the most is not known yet, because the runs disagree. The pyramid, wi
 | 4.2 | `blendMonster` copies a fixed list of fields. `revealed`, `exposed`, `blocked`, `hands`, `looksAt`, `hurt` and `worn` have to be added there. All are optional, so nothing warns of one that is missing: without `revealed`, a wraith can always be seen | 2.5, 3.5 |
 | 4.2 | What `render/room/monsters.ts` and `Effects` do around a monster is measured for the jaguar: the bar of health 1.35 m above the ground, how far a dead one sinks and how large its dust is, and dust at the start of `strike`, while the sentinel's fist lands at its end and the wraith floats. Every body has to say how large it is and when it hits the ground | 2.5 |
 | 4.2 | A point light that changes hands jumps to its new place at full strength within one picture: seen when the fire of the dead guardian goes out, and it can happen after any spell. Fade it (`Lighting.update`) | 2.8 |
-| 4.2 | `Lighting.configure` puts its own `customDepthMaterial` on all that casts a shadow, also on the wraith, which has one so that nobody sees the shadow of an unseen one. Only the speed test calls it today | 2.5 |
 | 4.2 | The tests of the four monsters read their files with four copies of nearly the same code (`tests/real-*.ts`, `tools/assets/sentinel/file.ts`), the tools that draw their strips are alike too, and the unit tests now take twice as long (about 85 s instead of 40). Share and shorten them before the next monster | 2.5 |
 | 4.2 | The warning of an unseen wraith and the flares of the guardian were counted by our own measure of flashes only, for one monster at a time. Check fights with a real tool for photosensitivity | 5.3 |

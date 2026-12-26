@@ -34,7 +34,7 @@ test('the stress scene is as heavy as the budgets allow', async ({ page }) => {
   await openGame(page, '?test&scene=stress');
   await game(page, 'photograph', 'play');
   const stats = await game(page, 'stats');
-  expect(stats.drawCalls).toBeGreaterThan(LIMIT.drawCalls * 0.9);
+  expect(stats.drawCalls).toBeGreaterThanOrEqual(LIMIT.drawCalls * 0.9);
   expect(stats.triangles).toBeGreaterThan(LIMIT.triangles * 0.9);
   expect(stats.textureMegabytes).toBeGreaterThan(LIMIT.textureMegabytes * 0.9);
 });

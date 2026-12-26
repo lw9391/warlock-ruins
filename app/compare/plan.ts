@@ -12,7 +12,7 @@ export interface Plan {
 export const FULL: Plan = {
   width: 1920,
   height: 1080,
-  order: { atMost: 4, twice: true },
+  order: { atMost: 4, passes: 3 },
   timing: {
     settleFrames: 10,
     settleMilliseconds: 500,
@@ -27,7 +27,7 @@ export const FULL: Plan = {
 export const SHORT: Plan = {
   width: 320,
   height: 180,
-  order: { atMost: Infinity, twice: false },
+  order: { atMost: Infinity, passes: 1 },
   timing: {
     settleFrames: 0,
     settleMilliseconds: 0,

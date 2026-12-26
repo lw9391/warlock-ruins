@@ -6,7 +6,7 @@ import type { Measured } from './run.ts';
 /** Seven cases and a baseline after every second one, there and back. */
 const ORDER = measuringOrder(
   Array.from({ length: 8 }, () => ({ light: false })),
-  { atMost: 2, twice: true },
+  { atMost: 2, passes: 2 },
 );
 
 /** The GPU times of a case at a step of the order, each a little apart, or none. */

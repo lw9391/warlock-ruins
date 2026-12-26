@@ -43,7 +43,8 @@ export interface RenderSettings {
   readonly colourBytes: 8 | 4;
 }
 
-export const CURRENT_SETTINGS: RenderSettings = {
+/** Three's ways, as the game was drawn until the measurements of task 0.8 (docs/PLAN.md). */
+export const FORMER_SETTINGS: RenderSettings = {
   sunShadows: true,
   bloom: true,
   pointLights: true,
@@ -60,4 +61,17 @@ export const CURRENT_SETTINGS: RenderSettings = {
   singleLastPass: false,
   spareDepth: true,
   colourBytes: 8,
+};
+
+export const CURRENT_SETTINGS: RenderSettings = {
+  ...FORMER_SETTINGS,
+  drawOrder: 'near-first',
+  grainSamples: 1,
+  grainChannels: 1,
+  unusedLightPattern: false,
+  shadowSamples: 1,
+  bloomDivisor: 4,
+  singleLastPass: true,
+  spareDepth: false,
+  colourBytes: 4,
 };

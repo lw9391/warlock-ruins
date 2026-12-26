@@ -111,6 +111,10 @@ const FinishShader = {
       #ifdef MAPS_TONES
         glow = texture2D(bloom, vUv).rgb;
       #endif
+      #ifdef ONLY_MAPS_TONES
+        gl_FragColor = vec4(shown(at(vec2(0.0))), 1.0);
+        return;
+      #endif
       vec3 colour = smoothEdges();
       // Shadows lean to purple-blue, never to black.
       colour = mix(colour, colour + vec3(0.020, 0.012, 0.045), 1.0 - smoothstep(0.0, 0.45, luma(colour)));
@@ -278,7 +282,9 @@ export class Post {
     }
     if (settings.finish || settings.singleLastPass) {
       this.#finish = new ShaderPass(FinishShader);
-      if (settings.singleLastPass) this.#finish.material.defines['MAPS_TONES'] = '';
+      const { defines } = this.#finish.material;
+      if (settings.singleLastPass) defines['MAPS_TONES'] = '';
+      if (!settings.finish) defines['ONLY_MAPS_TONES'] = '';
       const bloom = this.#finish.uniforms['bloom'];
       if (bloom) bloom.value = this.#bloom?.texture ?? null;
       composer.addPass(this.#finish);
