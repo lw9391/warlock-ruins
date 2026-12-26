@@ -4,6 +4,7 @@ import type { Physics } from './physics.ts';
 import { along, distance, forwards, yawTo, type Point, type Standing } from './shapes.ts';
 import type { MonsterState, Player, Waits } from './state.ts';
 import {
+  CAST_SPEED,
   GRAVITY,
   HEAL_SPEED,
   MAX_HEAL_CHARGES,
@@ -135,12 +136,12 @@ function wish(
     return run(ROLL_SPEED.first + (ROLL_SPEED.last - ROLL_SPEED.first) * done, doing.yaw, yaw);
   }
   const casts = doing?.kind === 'cast';
-  const drinks = doing?.kind === 'heal';
-  const fastest = drinks ? HEAL_SPEED : intent.sprint && !casts ? SPRINT_SPEED : RUN_SPEED;
+  const slowed = casts ? CAST_SPEED : doing?.kind === 'heal' ? HEAL_SPEED : null;
+  const fastest = slowed ?? (intent.sprint ? SPRINT_SPEED : RUN_SPEED);
   const way = wishedWay(intent);
   // Half-pressed sticks walk slower, but diagonals are not faster.
   const speed = fastest * Math.min(Math.hypot(intent.moveRight, intent.moveForward), 1);
-  return run(speed, way ?? yaw, casts ? intent.aimYaw : (way ?? yaw));
+  return run(speed, way ?? yaw, casts ? doing.yaw : (way ?? yaw));
 }
 
 /** The way the player wants to go, or null for standing still. */

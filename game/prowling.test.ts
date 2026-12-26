@@ -18,7 +18,7 @@ import {
 import type { Spell } from './spells.ts';
 import type { GameState, MonsterPhase, MonsterState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
-import { aimAt, hold, play, press, still, withPlayer } from './test-play.ts';
+import { aimAt, hold, play, press, raised, still, withPlayer } from './test-play.ts';
 import {
   MOST_ATTACKERS,
   REGION_MARGIN,
@@ -84,8 +84,10 @@ describe('a jaguar notices the player', () => {
   it('at once when it is hit, even behind its back', async () => {
     const wide = { minX: -20, maxX: 20, minZ: -20, maxZ: 20 };
     const game = await start({ monsters: [jaguar(0, -15, { yaw: 0, region: wide })] });
-    const cast = { ...press('cast'), aimYaw: Math.atan2(0.6, 15), aimPitch: -0.06 };
-    expect(phases(play(game, game.start, [cast, ...still(50)]).events)).toEqual(['approach']);
+    const aim = { aimYaw: Math.atan2(0.6, 15), aimPitch: -0.06 };
+    expect(phases(play(game, raised(game.start), [aim, ...still(50)]).events)).toEqual([
+      'approach',
+    ]);
   });
 
   it('and hunts who hurt it far outside of its region, but not for ever', async () => {
@@ -118,20 +120,21 @@ describe('a jaguar notices the player', () => {
 
   it('and circles only for a moment when it was hurt', async () => {
     const game = await start({ monsters: [jaguar(0, -4)] });
-    const attackAfter = (from: GameState, intent: Partial<Intent> = {}): number => {
-      const { events } = play(game, from, [intent, ...still(300)]);
+    const aim = { aimYaw: Math.atan2(0.6, 4), aimPitch: -0.22 };
+    const attackAfter = (from: GameState): number => {
+      const { events } = play(game, from, [aim, ...still(300)]);
       return events.find((one) => 'phase' in one && one.phase === 'windup')?.tick ?? 999;
     };
     const circles = withMonster(game.start, { phase: 'approach', circleTicks: 120 });
-    const cast = { ...press('cast'), aimYaw: Math.atan2(0.6, 4), aimPitch: -0.22 };
     const soon = JAGUAR.circle.hurt + 40;
     expect(attackAfter(circles)).toBeGreaterThan(110);
-    expect(attackAfter(circles, cast)).toBeLessThan(soon);
-    expect(attackAfter(circles, cast)).toBeGreaterThan(JAGUAR.circle.hurt);
+    expect(attackAfter(raised(circles))).toBeLessThan(soon);
+    expect(attackAfter(raised(circles))).toBeGreaterThan(JAGUAR.circle.hurt);
     const looks = withMonster(game.start, { phase: 'notice', length: 36, yaw: Math.PI });
-    expect(attackAfter(looks, cast)).toBeLessThan(32);
-    const force = { ...cast, pressed: ['spell-2', 'cast'] as const };
-    expect(attackAfter(circles, force)).toBeLessThan(soon + (JAGUAR.lasts.stagger ?? 0) + 20);
+    expect(attackAfter(raised(looks))).toBeLessThan(32);
+    expect(attackAfter(raised(circles, 'force'))).toBeLessThan(
+      soon + (JAGUAR.lasts.stagger ?? 0) + 20,
+    );
   });
 
   it('and reaches everybody whom it goes for, also just outside of its region', async () => {
@@ -550,10 +553,7 @@ describe('the pounce', () => {
     for (const ticks of [10, LAST + 3]) {
       const now = withPlayer(play(game, state, still(ticks)).state, { x: 0, z: 0 });
       const aimYaw = yawTo(now.player, monsterOf(now));
-      const { events, state: after } = play(game, now, [
-        { ...press('spell-2', 'cast'), aimYaw },
-        ...still(40),
-      ]);
+      const { events, state: after } = play(game, raised(now, 'force'), [{ aimYaw }, ...still(40)]);
       expect(phases(events)).toEqual(['stagger']);
       expect(events.some((event) => event.type === 'hit' && event.who === 'player')).toBe(false);
       expect(monsterOf(after)).toMatchObject({ phase: 'stagger', lane: null });
@@ -719,8 +719,8 @@ describe('a jaguar dodges', () => {
     const { game, state } = await hunts(far, { circleTicks: 900, yaw: Math.PI, ...change }, level);
     return Array.from({ length: 60 }, (_, i) => {
       const from = { ...state, tick: i * 37 };
-      const cast = { ...press('cast'), ...aimAt(from, { ...monsterOf(from), y: 0.45 }) };
-      return play(game, from, [cast, ...still(50)]);
+      const aim = aimAt(from, { ...monsterOf(from), y: 0.45 });
+      return play(game, raised(from), [aim, ...still(50)]);
     });
   };
   const share = (all: Awaited<ReturnType<typeof shots>>, type: 'dodge' | 'hit') =>
@@ -1104,10 +1104,11 @@ describe('the body of a jaguar', () => {
 describe('the dead', () => {
   it('lie still, hurt nobody and are in nobody’s way', async () => {
     const game = await start({ monsters: [jaguar(0, -4)] });
-    const { state } = play(game, withMonster(game.start, { health: 1, phase: 'approach' }), [
-      { ...press('cast'), aimYaw: Math.atan2(0.6, 4), aimPitch: -0.22 },
-      ...still(200),
-    ]);
+    const { state } = play(
+      game,
+      raised(withMonster(game.start, { health: 1, phase: 'approach' })),
+      [{ aimYaw: Math.atan2(0.6, 4), aimPitch: -0.22 }, ...still(200)],
+    );
     const dead = monsterOf(state);
     expect(dead).toMatchObject({ phase: 'dead', health: 0, speed: 0, tick: 96, length: 96 });
     expect(play(game, state, hold(200, { moveForward: 1 })).types).toEqual([]);

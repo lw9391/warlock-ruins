@@ -20,7 +20,7 @@ import { loadHero, type HeroName } from '../../render/heroes/load.ts';
 import { createSharedUniforms } from '../../render/material.ts';
 import { SCENES, type Scene } from './scenes.ts';
 
-const PICTURES = 8;
+const PICTURES = 12;
 const SIZE = { width: 240, height: 300 };
 /** Metres from the bottom to the top of a picture. */
 const TALL = 2.8;
@@ -97,11 +97,12 @@ function draw(hero: Hero, scene: Scene, side: Vector3, onto: CanvasRenderingCont
     if (scene.act && Math.abs(time - scene.act[1]) < STEP / 2) hero.play(scene.act[0]);
     const [speed, yaw] = [scene.speed(time + STEP), scene.yaw?.(time + STEP) ?? 0];
     const step = speed * STEP * (scene.backwards ? -1 : 1);
-    place.x -= Math.sin(yaw) * step;
-    place.z -= Math.cos(yaw) * step;
+    const way = scene.way ?? 0;
+    place.x -= Math.sin(yaw + way) * step;
+    place.z -= Math.cos(yaw + way) * step;
     root.position.copy(place);
     root.rotation.y = yaw + Math.PI;
-    hero.update(i === 0 ? 0 : STEP, speed);
+    hero.update(i === 0 ? 0 : STEP, speed, way);
   }
 }
 

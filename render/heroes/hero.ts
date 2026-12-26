@@ -1,5 +1,6 @@
 import {
   Group,
+  Quaternion,
   type AnimationClip,
   type Material,
   type Mesh,
@@ -7,12 +8,13 @@ import {
   type Texture,
   type Vector3,
 } from 'three';
-import type { Action } from '../../game/intent.ts';
-import type { Character } from '../characters/character.ts';
+import type { Act, Character } from '../characters/character.ts';
 import { ACTS, Acts, actOf, isAct, type ActName } from './acts.ts';
 import { Carriage } from './carriage.ts';
 import { Feet } from './feet.ts';
+import { createFlask, FLASK_SHOWN } from './flask.ts';
 import { GAIT_SPEED, GAITS, gaitShares, Steps, type Gait } from './gait.ts';
+import { Legs } from './legs.ts';
 import { mix, mixHips, movedBones, Movement, Rig, type Pose } from './pose.ts';
 import { Robe } from './robe.ts';
 import { createStaff, holdStaff, ORB } from './staff.ts';
@@ -37,7 +39,10 @@ export class Hero implements Character {
   readonly #acts: Acts;
   readonly #robe: Robe;
   readonly #carriage: Carriage;
+  readonly #legs = new Legs();
+  readonly #hips: number;
   readonly #staff: Mesh;
+  readonly #flask: Mesh;
   readonly #pose: Pose;
   readonly #sample: Pose;
   /** Seconds of standing, which has a clip but no steps. */
@@ -57,6 +62,7 @@ export class Hero implements Character {
     const feet = new Feet(body);
     this.#robe = new Robe(body);
     this.#rig = new Rig(body, movedBones(skeleton));
+    this.#hips = this.#rig.indexOf('pelvis');
     this.#movements = new Map(clips.map((clip) => [clip.name, new Movement(clip, this.#rig)]));
     for (const name of [...GAITS, ...Object.keys(ACTS)]) this.#movement(name);
     this.#pose = this.#rig.empty();
@@ -70,12 +76,17 @@ export class Hero implements Character {
     this.#steps = new Steps({
       idle: 0,
       walk: stride('walk'),
+      brisk: stride('brisk'),
       run: stride('run'),
       sprint: stride('sprint'),
     });
     this.#acts = new Acts(this.#movements, this.#rig);
     this.#carriage = new Carriage(this.root, body);
     this.#staff = createStaff(staffMaterial);
+    // The left hand is closed only while it drinks.
+    this.#movement('heal').sample(FLASK_SHOWN.from + 0.1, this.#pose);
+    this.#rig.apply(this.#pose);
+    this.#flask = createFlask(staffMaterial, body);
     this.#show(0);
     holdStaff(this.#staff, body);
   }
@@ -94,7 +105,7 @@ export class Hero implements Character {
     return this.#staff.localToWorld(target.set(0, ORB, 0));
   }
 
-  act(action: Action, speed: number): void {
+  act(action: Act, speed: number): void {
     const name = actOf(action, speed);
     if (name !== undefined) this.play(name);
   }
@@ -103,7 +114,7 @@ export class Hero implements Character {
     this.#acts.play(name);
   }
 
-  /** `name` is a clip, or a gait and an act together, such as "run+cast". */
+  /** `name` is a clip, or a gait and an act together, such as "run+ember". */
   freeze(name: string, seconds: number): void {
     const parts = name.split('+');
     const gait = parts.find(isGait) ?? 'idle';
@@ -126,12 +137,13 @@ export class Hero implements Character {
     this.#frozen = true;
   }
 
-  update(seconds: number, speed: number): void {
+  update(seconds: number, speed: number, way = 0): void {
     if (this.#frozen) return;
     // The speed of a roll backwards is no running: nobody leans, steps or is blown back by it.
     this.#carriage.update(seconds, this.#acts.playing === 'roll-back' ? 0 : speed);
     this.#standing += seconds;
-    this.#steps.advance(seconds, this.#carriage.speed);
+    this.#legs.update(seconds, way);
+    this.#steps.advance(seconds, this.#carriage.speed * (this.#legs.backwards ? -1 : 1));
     this.#show(seconds);
   }
 
@@ -140,6 +152,7 @@ export class Hero implements Character {
     this.#acts.stop();
     this.#robe.reset();
     this.#carriage.reset();
+    this.#legs.reset();
     this.#toFirstStep();
   }
 
@@ -163,9 +176,16 @@ export class Hero implements Character {
       mix(this.#pose, this.#sample, share);
       mixHips(this.#pose, this.#sample, share);
     }
-    this.#acts.update(seconds, Math.min(1, speed / GAIT_SPEED.walk), this.#pose);
+    const { turn, backwards } = this.#legs;
+    new Quaternion()
+      .fromArray(this.#pose.turns, this.#hips * 4)
+      .premultiply(new Quaternion().setFromAxisAngle(this.#rig.up, turn))
+      .toArray(this.#pose.turns, this.#hips * 4);
+    this.#acts.update(seconds, Math.min(1, speed / GAIT_SPEED.walk), this.#pose, turn);
     this.#rig.apply(this.#pose);
-    this.#robe.update(seconds, speed);
+    this.#robe.update(seconds, backwards ? -speed : speed);
+    const drinking = this.#acts.since('heal') ?? 0;
+    this.#flask.visible = drinking > FLASK_SHOWN.from && drinking < FLASK_SHOWN.to;
   }
 
   #movement(name: string): Movement {

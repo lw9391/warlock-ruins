@@ -3,7 +3,7 @@ import { Game } from '../game/game.ts';
 import { IDLE, type Action, type Intent } from '../game/intent.ts';
 import type { Area, Box, Point, Standing } from '../game/shapes.ts';
 import type { GameState } from '../game/state.ts';
-import { aimAt, play, press, still } from '../game/test-play.ts';
+import { aimAt, hold, play, press, still } from '../game/test-play.ts';
 import { AIM_REACH, CAMERA, STEP_HEIGHT, TICKS_PER_SECOND } from '../game/tuning.ts';
 import { GREY_ROOM } from '../levels/grey-room.ts';
 import { TICK_SECONDS } from '../render/blend.ts';
@@ -303,9 +303,10 @@ it('the picture counts ticks as long as the rules do', () => {
 
 describe('the grey room can be solved with the spells', () => {
   /** Turns to something, casts, and waits until the spell has done its work. */
-  const castAt = (from: GameState, spell: Action, at: Point, wait = 60): GameState => {
+  const castAt = (from: GameState, spell: Action, at: Point, wait = 90): GameState => {
     const aim = aimAt(from, at);
-    const { state } = play(game, from, [{ ...press(spell, 'cast'), ...aim }, ...still(wait)]);
+    // Aimed until the spell has left the staff.
+    const { state } = play(game, from, [{ ...press(spell, 'cast'), ...aim }, ...hold(wait, aim)]);
     return state;
   };
   const objectOf = (state: GameState, id: string) => state.objects.find((one) => one.id === id);

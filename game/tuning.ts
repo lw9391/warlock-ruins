@@ -32,12 +32,14 @@ export const DEATH_TICKS = 90;
 
 /** Spells leave the staff at this height above the feet, in metres. */
 export const CAST_HEIGHT = 1.4;
+/** Walking while casting. */
+export const CAST_SPEED = 2.5;
 
 /** The first tick of Spirit Sight in which something else may break it off. See SPELLS, too. */
 export const SIGHT_CANCEL_TICK = 9;
 /**
- * A press that comes this much too early waits until it can be used, so that a roll wished for
- * during the start of a cast is not lost.
+ * A press that comes this much too early waits until it can be used, so that the next cast or roll
+ * is not lost.
  */
 export const PATIENCE_TICKS = 12;
 
@@ -67,7 +69,9 @@ export const ROLL_SPEED = { first: 9, last: 6 } as const;
 export const SIGHT_TICKS = 36;
 export const SIGHT_REACH = 14;
 export const SIGHT_WAIT_TICKS = 360;
-export const HEAL_TICKS = 48;
+export const HEAL_TICKS = 96;
+/** The tick of a drink in which it helps. A hit before it wastes the time, but not the charge. */
+export const HEAL_SIP_TICK = 67;
 export const HEAL_AMOUNT = 2;
 /** Walking while drinking. */
 export const HEAL_SPEED = 2;

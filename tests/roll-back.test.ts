@@ -77,8 +77,8 @@ interface Then {
   readonly runs?: number;
   /** Something that is done at a tick. */
   readonly at?: number;
-  readonly does?: 'roll' | 'cast';
-  readonly before?: 'cast';
+  readonly does?: 'roll' | 'ember';
+  readonly before?: 'ember';
   readonly ticks?: number;
 }
 
@@ -287,9 +287,9 @@ describe('the roll backwards', () => {
   it.each<[string, Then]>([
     ['from standing to standing', {}],
     ['into running', { runs: RUN_SPEED, ticks: 70 }],
-    ['into a cast', { at: ROLL_TICKS + 1, does: 'cast', ticks: 80 }],
+    ['into a cast', { at: ROLL_TICKS + 1, does: 'ember', ticks: 80 }],
     ['into the next roll', { at: ROLL_TICKS + ROLL_WAIT_TICKS + 1, does: 'roll', ticks: 100 }],
-    ['out of a cast', { before: 'cast' }],
+    ['out of a cast', { before: 'ember' }],
   ])('goes %s without a jump between two pictures', (_, then) => {
     const all = roll(newHero(), then);
     for (const [before, now, tick] of pairs(all)) {

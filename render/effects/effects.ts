@@ -8,10 +8,11 @@ import type { Glow } from '../atmosphere.ts';
 import { TICK_SECONDS, type Moment } from '../blend.ts';
 import type { Unrest } from '../camera-rig.ts';
 import { PALETTE } from '../palette.ts';
+import { seededRandom, spread } from '../random.ts';
 import { Bolts } from './bolts.ts';
 import { Lanes } from './lanes.ts';
 import { Marks, surfaceAt } from './marks.ts';
-import { above, Particles } from './particles.ts';
+import { above, Particles, Rate } from './particles.ts';
 import { LIGHT_OF, SIGN_OF } from './signs.ts';
 import { Veil } from './veil.ts';
 import { Waves } from './waves.ts';
@@ -23,6 +24,11 @@ const ORB_LIGHT = 3.2;
 const ORB_SIZE = 0.9;
 const DARK_EDGES = 0.3;
 const SHAKE = 0.28;
+/** While the staff is raised, light gathers at the orb: seconds until it is at its brightest. */
+const GATHERS = 0.4;
+const GATHERED = 0.45;
+/** Sparks in a second, from how far away in metres, and the seconds they need. */
+const DRAWN = { rate: 70, from: 0.55, life: 0.24 };
 /** Short and weak, since flashes tire and can harm. */
 const WHITE = 0.09;
 const WHITE_MOST = 0.16;
@@ -90,12 +96,16 @@ export class Effects {
   readonly #landed = new Fading(LANDING_LIGHT);
   readonly #landedAt = new Vector3();
   readonly #landedColour = new Color();
+  readonly #random = seededRandom(31);
   readonly #orb = new Vector3();
   readonly #light = new Color();
   #orbColour: Color = LIGHT_OF.ember;
   #seconds = 0;
   /** Casts whose light at the orb is still to be drawn, since the orb is known only with the body. */
   #cast: Spell | null = null;
+  /** The spell for which the staff is raised, and for how many seconds it is. */
+  #raised: { readonly spell: Spell; seconds: number } | null = null;
+  readonly #drawn = new Rate();
   #wasFalling = false;
 
   constructor(scene: Scene, level: Level) {
@@ -117,8 +127,16 @@ export class Effects {
     const chest = above(feet, CHEST);
     const { particles } = this;
     switch (event.type) {
+      case 'cast-started':
+        this.#raised = { spell: event.spell, seconds: 0 };
+        return;
+      case 'cast-broken-off':
+        this.#raised = null;
+        this.#puff(this.#orb, 5, 0.18);
+        return;
       case 'spell-cast': {
         const { spell, from, to, cone } = event;
+        this.#raised = null;
         this.#cast = spell;
         if (!cone) return;
         const yaw = Math.atan2(from.x - to.x, from.z - to.z);
@@ -163,9 +181,6 @@ export class Effects {
           return;
         }
         this.#strike(event.at, event.spell);
-        return;
-      case 'heal-started':
-        particles.emit(motes(chest, 10, WARM));
         return;
       case 'healed':
         particles.emit({ ...motes(chest, 40, WARM), spread: 1.8, room: 0.4 });
@@ -244,7 +259,9 @@ export class Effects {
       });
       this.#cast = null;
     }
-    const flare = this.#flare.share;
+    if (player.doing?.kind !== 'cast') this.#raised = null;
+    this.#gather(orb, world);
+    const flare = Math.max(this.#flare.share, this.#gathered);
     this.#light.copy(this.#orbColour).multiplyScalar(ORB_LIGHT * flare);
     this.particles.light(orb, this.#light, flare > 0 ? ORB_SIZE : 0);
     if (this.#wasFalling && player.onGround) this.#puff(player, 14, 0.5);
@@ -289,10 +306,37 @@ export class Effects {
     for (const { at, spell } of this.#bolts.flying) {
       glows.push({ at, colour: LIGHT_OF[spell], intensity: 9 });
     }
-    if (this.#flare.share > 0) {
-      glows.push({ at: this.#orb, colour: this.#orbColour, intensity: 12 * this.#flare.share });
-    }
+    const flare = Math.max(this.#flare.share, this.#gathered);
+    if (flare > 0) glows.push({ at: this.#orb, colour: this.#orbColour, intensity: 12 * flare });
     return glows.slice(0, MOST_GLOWS);
+  }
+
+  /** How bright the light is that a raised staff has gathered. */
+  get #gathered(): number {
+    return GATHERED * Math.min(1, (this.#raised?.seconds ?? 0) / GATHERS) ** 2;
+  }
+
+  /** Sparks of the spell are drawn into the orb. */
+  #gather(orb: Point, seconds: number): void {
+    if (!this.#raised) return;
+    const { spell } = this.#raised;
+    this.#raised.seconds += seconds;
+    this.#orbColour = LIGHT_OF[spell];
+    for (let due = this.#drawn.take(seconds, DRAWN.rate); due > 0; due--) {
+      const [up, around] = [spread(this.#random, 1), this.#random() * 2 * Math.PI];
+      const flat = Math.sqrt(1 - up * up) * DRAWN.from;
+      const from = { x: Math.cos(around) * flat, y: up * DRAWN.from, z: Math.sin(around) * flat };
+      this.particles.emit({
+        at: { x: orb.x + from.x, y: orb.y + from.y, z: orb.z + from.z },
+        count: 1,
+        sign: SIGN_OF[spell],
+        colour: this.#orbColour,
+        light: 2.4,
+        size: 0.1,
+        life: DRAWN.life,
+        along: { x: -from.x / DRAWN.life, y: -from.y / DRAWN.life, z: -from.z / DRAWN.life },
+      });
+    }
   }
 
   #darkness({ current, blend }: Moment): number {

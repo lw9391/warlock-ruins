@@ -194,7 +194,8 @@ export class AfterImage {
       if (skeleton) skeleton.take();
       else image.matrix.copy(from.matrixWorld);
       image.matrixWorldNeedsUpdate = true;
-      image.visible = true;
+      // The flask, for example, is hidden but for a drink.
+      image.visible = from.visible;
     }
   }
 

@@ -25,13 +25,10 @@ over by 90 lies on its back.
 
 import math
 
-from mathutils import Matrix, Quaternion, Vector
+from body import ARMS, Body, Curve, FPS, frame, higher, SIDES, smooth, turn, X, Y, Z
+from mathutils import Quaternion, Vector
 
-FPS = 60
 SECONDS = 0.82
-SIDES = ("l", "r")
-ARMS = {s: tuple(f"{name}_{s}" for name in ("upperarm", "lowerarm", "hand")) for s in SIDES}
-X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 
 # From game/tuning.ts (ROLL_TICKS, ROLL_SPEED), and CATCH_UP from render/heroes/carriage.ts. If one
 # of them changes, feet slide, and tests/roll-back.test.ts says so.
@@ -50,7 +47,7 @@ CHIN = [(0, 0), (0.05, 14), (0.12, 38), (0.2, 58), (0.3, 70), (0.4, 72), (0.46, 
         (0.57, -34), (0.63, -28), (0.7, -14), (0.82, 0)]
 ASIDE = [(0, 0), (0.12, -6), (0.22, -26), (0.32, -38), (0.4, -32), (0.48, -4), (0.54, 0), (0.82, 0)]
 # How the bend of the back is shared, from below, and that of neck and head.
-BACK = {"spine_01": 0.28, "spine_02": 0.36, "spine_03": 0.36}
+BENDS = {"spine_01": 0.28, "spine_02": 0.36, "spine_03": 0.36}
 HEAD = {"neck_01": 0.5, "head": 0.5}
 # The middle between the hip joints: metres back from where the rules have the player, and up while in
 # the air. On the ground the back decides.
@@ -127,54 +124,8 @@ PALM, CLEAR = 0.085, 0.04
 # Before it lands and after it leaves, a foot or hand goes no farther than this towards its place on
 # the ground, which is still or already out of reach.
 AHEAD = 0.14
-# Limbs are never quite straight: over this last share of their length they give way.
-GIVES = 0.06
 # A hand bends back this far at most, in degrees.
 WRIST = 72
-# Metres within which lying on the ground and flying over it go over into each other.
-SOFT = 0.03
-
-
-class Curve:
-    """A line through keys (seconds, value) without a jerk: its bend never jumps, and it starts and
-    ends at rest."""
-
-    def __init__(self, keys):
-        self.at = [float(t) for t, _ in keys]
-        first = keys[0][1]
-        self.many = not isinstance(first, (int, float))
-        values = [Vector(v) if self.many else Vector((v, 0, 0)) for _, v in keys]
-        self.values, n = values, len(keys)
-        gaps = [b - a for a, b in zip(self.at, self.at[1:])]
-        # The slopes at the keys, from the condition that the bend is the same on both sides.
-        low, mid, high, right = [0.0] * n, [1.0] * n, [0.0] * n, [Vector((0, 0, 0)) for _ in keys]
-        for k in range(1, n - 1):
-            a, b = gaps[k - 1], gaps[k]
-            low[k], mid[k], high[k] = b, 2 * (a + b), a
-            right[k] = 3 * ((values[k] - values[k - 1]) * (b / a) + (values[k + 1] - values[k]) * (a / b))
-        for k in range(1, n):
-            share = low[k] / mid[k - 1]
-            mid[k] -= share * high[k - 1]
-            right[k] = right[k] - right[k - 1] * share
-        slopes = [right[-1] / mid[-1]]
-        for k in range(n - 2, -1, -1):
-            slopes.insert(0, (right[k] - slopes[0] * high[k]) / mid[k])
-        self.slopes = slopes
-
-    def __call__(self, t):
-        t = min(self.at[-1], max(self.at[0], t))
-        k = max(0, min(len(self.at) - 2, sum(1 for a in self.at if a <= t) - 1))
-        gap = self.at[k + 1] - self.at[k]
-        x = (t - self.at[k]) / gap
-        value = (self.values[k] * (2 * x**3 - 3 * x**2 + 1) + self.slopes[k] * (gap * (x**3 - 2 * x**2 + x))
-                 + self.values[k + 1] * (3 * x**2 - 2 * x**3) + self.slopes[k + 1] * (gap * (x**3 - x**2)))
-        return value if self.many else value.x
-
-
-def smooth(x):
-    """From 0 to 1, starting and ending at rest and without a push."""
-    x = min(1.0, max(0.0, x))
-    return x * x * x * (10 - 15 * x + 6 * x * x)
 
 
 def travel():
@@ -189,29 +140,12 @@ def travel():
     return found
 
 
-def turn(axis, degrees):
-    return Quaternion(axis, math.radians(degrees))
-
-
-def frame(along, side):
-    """A turn whose X is `along` and whose Y is as near to `side` as it can be."""
-    x = along.normalized()
-    y = (side - x * side.dot(x)).normalized()
-    return Matrix((x, y, x.cross(y))).transposed().to_quaternion()
-
-
-def higher(a, b):
-    """The larger of two heights, with the corner between them rounded off."""
-    near = max(0.0, SOFT - abs(a - b)) / SOFT
-    return max(a, b) + near * near * near * SOFT / 6
-
-
-class RollBack:
-    """`rig` is the shared skeleton at rest, `idle` the pose to start from and to end in: the turn of
-    every bone from rest, and the place of the hips."""
+class RollBack(Body):
+    """`idle` is the pose to start from and to end in."""
 
     def __init__(self, rig, idle):
-        self.rig, (self.idle, self.idle_hips) = rig, idle
+        super().__init__(rig)
+        self.idle, self.idle_hips = idle
         head = rig.head
         self.travel = travel()
         self.seat = (head["thigh_l"] + head["thigh_r"]) / 2 - head["pelvis"]
@@ -224,19 +158,15 @@ class RollBack:
         self.still = at
         chest = self.idle["spine_03"].inverted()
         ends = lambda first, keys: Curve([(0, first), *keys, (SECONDS, first)])
-        self.hands, self.elbows, self.hinge = {}, {}, {}
+        self.hands, self.elbows = {}, {}
         for s in SIDES:
             shoulder, elbow, wrist = (at[name] for name in ARMS[s])
             self.hands[s] = ends(chest @ (wrist - shoulder), HANDS[s])
             self.elbows[s] = ends(chest @ (elbow - (shoulder + wrist) / 2).normalized(), ELBOWS[s])
-            a, b, c = (head[name] for name in ARMS[s])
-            self.hinge[f"arm_{s}"] = (b - a).cross(c - b).normalized()
-            self.hinge[f"leg_{s}"] = X.copy()
         # The palm lies on the side of the thumb.
         palm = (head["index_01_l"] - head["pinky_01_l"]).cross(head["middle_01_l"] - head["hand_l"])
         self.palm = palm if palm.dot(head["thumb_02_l"] - head["middle_01_l"]) > 0 else -palm
-        self.grip = (head["index_01_r"] - head["pinky_01_r"]).normalized()
-        self.staff = ends(chest @ self.idle["hand_r"] @ self.grip, STAFF)
+        self.staff = ends(chest @ self.idle["hand_r"] @ self.grip["r"], STAFF)
         # The hand pushes where the shoulder passes over it halfway through.
         middle = sum(PUSHES) / 2
         turns = self.trunk(middle, 0)
@@ -245,7 +175,7 @@ class RollBack:
         fingers = head["middle_01_l"] - head["hand_l"]
         self.palm_down = frame(Vector((0.7, -1, 0)), -Z) @ frame(fingers, self.palm).inverted()
         # How the hand lies in the forearm while it pushes.
-        self.pushing, self.rest, self.twists = Quaternion(), {}, {s: 0.0 for s in SIDES}
+        self.pushing, self.rest = Quaternion(), {}
         shoulder.y = self.push - self.gone(middle)
         wrist = Vector((PUSH_SIDE, shoulder.y, PALM))
         self.limb(turns, ARMS["l"], shoulder, wrist, self.pole(turns, middle, "l", 1), self.hinge["arm_l"])
@@ -271,20 +201,6 @@ class RollBack:
         stood = self.gone(min(last, max(first, t)))
         more = self.gone(t) - stood
         return stood + math.copysign(AHEAD * (1 - math.exp(-abs(more) / AHEAD)), more)
-
-    def local(self, turns, name):
-        return turns[self.rig.parent[name]].inverted() @ turns[name]
-
-    def places(self, turns, hips):
-        """Where every bone starts."""
-        head, found = self.rig.head, {}
-        for name in self.rig.order:
-            parent = self.rig.parent[name]
-            if name == "pelvis":
-                found[name] = hips
-            else:
-                found[name] = found[parent] + turns[parent] @ (head[name] - head[parent]) if parent else head[name]
-        return found
 
     def pose(self, k):
         t = k / FPS
@@ -315,7 +231,7 @@ class RollBack:
         turns = {"Root": Quaternion()}
         whole = turn(Y, self.aslant(t)) @ turn(X, -self.over(t)) @ turn(Z, self.facing(t))
         turns["pelvis"] = whole @ Quaternion().slerp(self.idle["pelvis"], calm)
-        parts = {name: turn(X, self.round(t) * share) for name, share in BACK.items()}
+        parts = {name: turn(X, self.round(t) * share) for name, share in BENDS.items()}
         for name, share in HEAD.items():
             parts[name] = turn(Y, self.aside(t) * share) @ turn(X, self.chin(t) * share)
         for name, part in parts.items():
@@ -338,27 +254,6 @@ class RollBack:
         return hips
 
     # Limbs
-
-    def limb(self, turns, names, joint, wanted, towards, hinge):
-        """Bends a limb of two bones so that it ends where wanted, its middle pushed to one side, and
-        both bones turned as their hinge needs them."""
-        head = self.rig.head
-        first, second, last = names
-        a, b = head[second] - head[first], head[last] - head[second]
-        way = wanted - joint
-        whole = a.length + b.length
-        soft, near = whole * GIVES, whole * (1 - GIVES)
-        far = way.length if way.length < near else near + soft * (1 - math.exp((near - way.length) / soft))
-        ahead = way.normalized()
-        towards = (towards - ahead * towards.dot(ahead)).normalized()
-        cos = min(1.0, max(-1.0, (a.length**2 + far**2 - b.length**2) / (2 * a.length * far)))
-        middle = joint + ahead * (a.length * cos) + towards * (a.length * math.sqrt(1 - cos * cos))
-        end = joint + ahead * far
-        axis = towards.cross(ahead)
-        # Knee and elbow bend to opposite sides of their hinge, which the pose at rest shows.
-        for name, at_rest, now in ((first, a, middle - joint), (second, b, end - middle)):
-            turns[name] = frame(now, axis) @ frame(at_rest, hinge).inverted()
-        return end
 
     def leg(self, turns, hips, t, s):
         head, legs = self.rig.head, self.legs[s]
@@ -404,13 +299,6 @@ class RollBack:
         places = (foot @ (heel - ankle), foot @ (flat(joint) - ankle), foot @ (joint - ankle) + toes @ (tip - joint))
         return -min(place.z for place in places)
 
-    def shoulder(self, turns, hips, s):
-        head, place = self.rig.head, hips
-        chain = ("pelvis", *BACK, f"clavicle_{s}", f"upperarm_{s}")
-        for above, name in zip(chain, chain[1:]):
-            place = place + turns[above] @ (head[name] - head[above])
-        return place
-
     def pole(self, turns, t, s, on_ground=0.0):
         """Where the elbow points: up and outwards while the hand is on the ground."""
         return (turns["spine_03"] @ self.elbows[s](t)).normalized().lerp(Vector((0.3, -0.1, 1)), 0.7 * on_ground)
@@ -428,15 +316,10 @@ class RollBack:
         self.limb(turns, names, joint, wrist, self.pole(turns, t, s, on_ground), self.hinge[f"arm_{s}"])
         along = head[hand] - head[lower]
         if s == "r":
-            turns[hand] = frame(chest @ self.staff(t), turns[lower] @ along) @ frame(self.grip, along).inverted()
+            turns[hand] = frame(chest @ self.staff(t), turns[lower] @ along) @ frame(self.grip["r"], along).inverted()
         else:
             turns[hand] = self.free_hand(turns[lower], t, on_ground)
-        # Half of the hand's twist is the forearm's, as in people, and the same way round as in the
-        # picture before.
-        twist, axis = turns[lower].inverted() @ turns[hand], along.normalized()
-        amount = 2 * math.atan2(Vector((twist.x, twist.y, twist.z)).dot(axis), twist.w)
-        self.twists[s] += math.remainder(amount - self.twists[s], 2 * math.pi)
-        turns[lower] = turns[lower] @ Quaternion(axis, self.twists[s] / 2)
+        self.twist(turns, s)
 
     def free_hand(self, forearm, t, on_ground):
         """The left hand: as in `idle`, but flat on the ground while it pushes."""

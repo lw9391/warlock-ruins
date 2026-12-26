@@ -1,6 +1,12 @@
 import type { Who } from './events.ts';
 import type { GameState, Player } from './state.ts';
-import { CAST_HEIGHT, DEATH_TICKS, HIT_INVULNERABLE_TICKS, HIT_STOP } from './tuning.ts';
+import {
+  CAST_HEIGHT,
+  DEATH_TICKS,
+  HEAL_SIP_TICK,
+  HIT_INVULNERABLE_TICKS,
+  HIT_STOP,
+} from './tuning.ts';
 import type { Turn } from './turn.ts';
 
 /**
@@ -51,9 +57,9 @@ export function loseHealth(turn: Turn, player: Player, damage: number): Player {
   return { ...player, health, doing, rollInvulnerable: false };
 }
 
-/** The charge is only spent by a drink that is finished. */
+/** The charge is only spent by the sip. After it there is nothing to break off. */
 export function breakOffDrink(turn: Turn, player: Player): Player {
-  if (player.doing?.kind !== 'heal') return player;
+  if (player.doing?.kind !== 'heal' || player.doing.tick >= HEAL_SIP_TICK) return player;
   turn.tell({ type: 'heal-interrupted' });
   return { ...player, doing: null };
 }

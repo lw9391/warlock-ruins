@@ -62,6 +62,18 @@ const bell = (pitch: number, decay: number, gain: number, at = 0): Layer[] =>
  */
 export const SOUNDS = {
   // Spells
+  gather: {
+    means: 'light gathers at the staff',
+    level: -7,
+    varies: 0.03,
+    layers: [
+      {
+        ...{ source: 'noise', gain: 0.5, attack: 0.28, decay: 0.09 },
+        ...{ filter: 'band', cutoff: [500, 2600], narrow: 2.2 },
+      },
+      { source: 'triangle', pitch: [180, 420], gain: 0.4, attack: 0.28, decay: 0.09 },
+    ],
+  },
   'cast-ember': {
     means: 'a flame leaps from the staff',
     level: 0,
@@ -90,10 +102,12 @@ export const SOUNDS = {
     ],
   },
   'cast-frost': {
-    means: 'cold breath and thin ice',
+    means: 'the staff strikes the ground, cold breath and thin ice',
     level: 0,
     varies: 0.05,
     layers: [
+      { source: 'sine', pitch: [150, 70], gain: 0.9, decay: 0.12 },
+      { source: 'noise', gain: 0.6, decay: 0.03, filter: 'low', cutoff: 1800 },
       {
         ...{ source: 'noise', gain: 0.5, attack: 0.05, decay: 0.4 },
         ...{ filter: 'high', cutoff: [7000, 4200] },
@@ -352,14 +366,15 @@ export const SOUNDS = {
     means: 'you drink',
     level: -2,
     varies: 0.05,
-    layers: repeated(
-      { source: 'sine', pitch: [240, 330, 620], gain: 0.8, attack: 0.02, decay: 0.1 },
-      [
-        [0.12, 1],
-        [0.32, 1.12],
-        [0.52, 1.22],
-      ],
-    ),
+    // The cork, and the last gulp with the sip that heals (HEAL_SIP_TICK).
+    layers: [
+      { source: 'sine', pitch: [420, 900], gain: 0.5, at: 0.42, decay: 0.05 },
+      ...repeated({ source: 'sine', pitch: [240, 330, 620], gain: 0.8, attack: 0.02, decay: 0.1 }, [
+        [0.72, 1],
+        [0.88, 1.12],
+        [1.04, 1.22],
+      ]),
+    ],
   },
   healed: {
     means: 'your health comes back',

@@ -1,29 +1,27 @@
 import { expect, test } from '@playwright/test';
 import { game, openGame } from './open-game.ts';
 
-test('without ?hero= nothing of the bodies being compared is downloaded', async ({ page }) => {
+test('nothing of the other bodies is downloaded', async ({ page }) => {
   const files: string[] = [];
   page.on('request', (request) => files.push(new URL(request.url()).pathname));
   await openGame(page, '?test');
-  expect(files.filter((file) => /heroes|load-/.test(file))).toEqual([]);
   const models = files.filter((file) => file.endsWith('.glb')).map((file) => file.split('/').pop());
-  expect(models.sort()).toEqual(['jaguar.glb', 'warlock.glb']);
+  expect(models.sort()).toEqual(['jaguar.glb', 'makehuman.glb', 'motion.glb']);
 });
 
-for (const hero of ['own', 'makehuman', 'quaternius']) {
-  test(`${hero} is drawn with its pictures, within the limits of the trial`, async ({ page }) => {
+for (const hero of ['makehuman', 'own', 'quaternius']) {
+  test(`${hero} is drawn with its pictures, within the limits`, async ({ page }) => {
     const { errors } = await openGame(page, `?test&hero=${hero}`);
     for (const camera of ['play', 'overview', 'warlock'] as const) {
       await game(page, 'photograph', camera);
       const stats = await game(page, 'stats');
       expect(stats.drawCalls, camera).toBeLessThanOrEqual(150);
-      // ART_DIRECTION, section 8: what the trial may add to the 350,000.
-      expect(stats.triangles, camera).toBeLessThanOrEqual(355_000);
+      expect(stats.triangles, camera).toBeLessThanOrEqual(350_000);
       expect(stats.textureMegabytes, camera).toBeLessThanOrEqual(128);
     }
     // Two pictures of 1024 by 1024, with their smaller copies.
     const { textureMegabytes } = await game(page, 'stats');
-    await openGame(page, '?test&scene=stress');
+    await openGame(page, '?test&scene=stress&hero=pack');
     const without = (await game(page, 'stats')).textureMegabytes;
     expect(textureMegabytes - without).toBeCloseTo((2 * 4 * 4) / 3, 1);
     expect(errors).toEqual([]);
@@ -54,7 +52,7 @@ test('?hero= plays, casts on the run and rolls', async ({ page }) => {
   await game(page, 'play', [{ moveForward: 1, pressed: ['roll'] }, ...running]);
   await rolled;
   await shown('idle');
-  await game(page, 'poseWarlock', 'run+cast', 0.4);
+  await game(page, 'poseWarlock', 'run+ember', 0.4);
   await game(page, 'photograph', 'warlock');
   expect(errors).toEqual([]);
 });

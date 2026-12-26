@@ -229,7 +229,8 @@ function layOut(): Placement[] {
       0.6 + random() * 0.7,
     );
   }
-  for (let i = 0; i < 250; i++) {
+  // As many as the budget leaves beside the warlock's 12,000 triangles.
+  for (let i = 0; i < 220; i++) {
     const side = random() < 0.5 ? -1 : 1;
     const x = side * (4.5 + random() * 15);
     put('plant', x, 0, spread(random, 30), random() * 6, 0.6 + random() * 0.9);

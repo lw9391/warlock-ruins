@@ -1,8 +1,12 @@
 import type { Object3D, Texture, Vector3 } from 'three';
 import type { Action } from '../../game/intent.ts';
+import type { Spell } from '../../game/spells.ts';
 
-/** Everything that has a movement of its own: what the player does, and what is done to them. */
-export type Act = Action | 'hit' | 'death';
+/**
+ * Everything that has a movement of its own: what the player does, and what is done to them. Each
+ * spell has one.
+ */
+export type Act = Exclude<Action, 'cast'> | Spell | 'hit' | 'death';
 
 /** What the rest of the game uses of the main character, whichever body it has. */
 export interface Character {
@@ -27,6 +31,9 @@ export interface Character {
   startAfresh(): void;
   /** Holds one moment of a movement, to look at it. */
   freeze(name: string, seconds: number): void;
-  /** `speed` is in metres per second over the ground. */
-  update(seconds: number, speed: number): void;
+  /**
+   * `speed` is in metres per second over the ground. `way` is where it goes, in radians to the left
+   * of where `root` faces: whoever casts may walk sideways or backwards.
+   */
+  update(seconds: number, speed: number, way?: number): void;
 }

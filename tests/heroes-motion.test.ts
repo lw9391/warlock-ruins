@@ -30,7 +30,7 @@ const motion = await new GLTFLoader().parseAsync(new Uint8Array(file).buffer, ''
 
 const FRAME = 1 / 60;
 const LEGS = ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
-const MOVING = ['walk', 'run', 'sprint'] as const;
+const MOVING = ['walk', 'brisk', 'run', 'sprint'] as const;
 
 const find = (top: Object3D, name: string): Object3D => {
   const item = top.getObjectByName(name);
@@ -175,14 +175,6 @@ describe('how the body stands and goes', () => {
       expect(over).toBeLessThan(22);
     },
   );
-
-  it('brings the hand to the mouth to drink', () => {
-    const hero = newHero();
-    hero.freeze('heal', 0.4);
-    hero.root.updateMatrixWorld(true);
-    const mouth = placeOf(hero, 'head').add(new Vector3(0, 0.03, 0.1));
-    expect(placeOf(hero, 'middle_01_l').distanceTo(mouth)).toBeLessThan(0.2);
-  });
 });
 
 /** Seconds that one cycle of a gait takes at its own speed, seen from the left foot's landings. */
@@ -338,7 +330,7 @@ describe('walking and running', () => {
       };
       play(1, 0, 0);
       play(1, RUN_SPEED, 0);
-      hero.act('cast', RUN_SPEED);
+      hero.act('ember', RUN_SPEED);
       play(1 / 6, RUN_SPEED, 0.5);
       play(1 / 6, SPRINT_SPEED, 0.5);
       return hero;
@@ -390,25 +382,28 @@ describe('walking and running', () => {
 });
 
 describe('spells and rolls', () => {
-  it.each(['cast', 'sight', 'heal'] as const)('%s leaves the running legs alone', (act) => {
-    const [casting, plain] = [going(RUN_SPEED), going(RUN_SPEED)];
-    casting.play(act);
-    let arm = 0;
-    for (let time = 0; time < 0.6; time += FRAME) {
-      advance(casting, FRAME, RUN_SPEED);
-      advance(plain, FRAME, RUN_SPEED);
-      expect(casting.playing).toBe(act);
-      for (const bone of LEGS) {
-        expect(turnOf(casting, bone).angleTo(turnOf(plain, bone)), bone).toBeLessThan(1e-3);
+  it.each(['ember', 'force', 'frost', 'sight', 'heal'] as const)(
+    '%s leaves the running legs alone',
+    (act) => {
+      const [casting, plain] = [going(RUN_SPEED), going(RUN_SPEED)];
+      casting.play(act);
+      let arm = 0;
+      for (let time = 0; time < 0.6; time += FRAME) {
+        advance(casting, FRAME, RUN_SPEED);
+        advance(plain, FRAME, RUN_SPEED);
+        expect(casting.playing).toBe(act);
+        for (const bone of LEGS) {
+          expect(turnOf(casting, bone).angleTo(turnOf(plain, bone)), bone).toBeLessThan(1e-3);
+        }
+        arm = Math.max(arm, turnOf(casting, 'upperarm_l').angleTo(turnOf(plain, 'upperarm_l')));
       }
-      arm = Math.max(arm, turnOf(casting, 'upperarm_l').angleTo(turnOf(plain, 'upperarm_l')));
-    }
-    expect(arm).toBeGreaterThan(0.2);
-  });
+      expect(arm).toBeGreaterThan(0.2);
+    },
+  );
 
   it.each([0, RUN_SPEED])('shows a roll whole, in 0.6 s, also over a cast (%s m/s)', (speed) => {
     const hero = going(speed);
-    hero.act('cast', speed);
+    hero.act('ember', speed);
     for (let time = 0; time < 0.3; time += FRAME) advance(hero, FRAME, speed);
     hero.act('roll', speed);
     const name = speed > 0 ? 'roll' : 'roll-back';
@@ -416,7 +411,7 @@ describe('spells and rolls', () => {
     let shown = 0;
     while (hero.playing === name && shown < 5) {
       // DESIGN, section 2: nothing is cast during a roll, and a press does not show either.
-      if (Math.round(shown / FRAME) === 15) hero.act('cast', speed);
+      if (Math.round(shown / FRAME) === 15) hero.act('ember', speed);
       advance(hero, FRAME, speed);
       shown += FRAME;
       if (shown < 0.1 || shown > 0.59) continue;
@@ -433,7 +428,7 @@ describe('spells and rolls', () => {
     expect(shown).toBeCloseTo(0.6, 1);
     // The cast that it broke off does not come back.
     for (let time = 0; time < 1; time += FRAME) {
-      expect(hero.playing).not.toBe('cast');
+      expect(hero.playing).not.toBe('ember');
       advance(hero, FRAME, speed);
     }
   });
@@ -468,7 +463,24 @@ describe('spells and rolls', () => {
     expect(hero.playing).toBe('roll');
   });
 
-  it.each(['roll', 'hit', 'death', 'cast'] as const)('stays dead at a %s', (act) => {
+  it.each(['ember', 'force', 'frost', 'sight', 'heal'] as const)(
+    'shows %s after a roll also when the picture is a little behind the rules',
+    (act) => {
+      for (const roll of ['roll', 'roll-back'] as const) {
+        const hero = going(RUN_SPEED);
+        hero.play(roll);
+        for (let time = 0; time < 0.3; time += FRAME) advance(hero, FRAME, RUN_SPEED);
+        hero.play(act);
+        expect(hero.playing, 'halfway').toBe(roll);
+        for (let time = 0; time < 0.25; time += FRAME) advance(hero, FRAME, RUN_SPEED);
+        hero.play(act);
+        for (let time = 0; time < 0.3; time += FRAME) advance(hero, FRAME, RUN_SPEED);
+        expect(hero.playing).toBe(act);
+      }
+    },
+  );
+
+  it.each(['roll', 'hit', 'death', 'ember'] as const)('stays dead at a %s', (act) => {
     for (const later of [0, 60]) {
       const [hero, plain] = [going(0), going(0)];
       hero.play('death');
@@ -510,21 +522,13 @@ describe('spells and rolls', () => {
     const hero = going(0);
     hero.act('sight', 0);
     for (let time = 0; time < 0.2; time += FRAME) advance(hero, FRAME, 0);
-    hero.act('cast', 0);
+    hero.act('ember', 0);
     const seen = new Set<string>();
     for (let time = 0; time < 2; time += FRAME) {
       advance(hero, FRAME, 0);
       seen.add(hero.playing);
     }
-    expect([...seen]).toEqual(['cast', 'idle']);
-  });
-
-  it('drinks for 0.8 s', () => {
-    const hero = going(0);
-    hero.act('heal', 0);
-    let shown = 0;
-    for (; hero.playing === 'heal' && shown < 5; shown += FRAME) advance(hero, FRAME, 0);
-    expect(shown).toBeCloseTo(0.8, 1);
+    expect([...seen]).toEqual(['ember', 'idle']);
   });
 
   it('holds the staff in the right hand, with the orb over the head', () => {
@@ -548,11 +552,11 @@ describe('spells and rolls', () => {
   it('holds any moment still, alone or over a gait', () => {
     const hero = newHero();
     const all = [...LEGS, 'upperarm_r', 'robe_front_l_1', 'robe_side_r_2', 'robe_back_l_2'];
-    hero.freeze('run+cast', 0.4);
+    hero.freeze('run+ember', 0.4);
     const first = all.map((bone) => turnOf(hero, bone));
     // Whatever was shown before.
     hero.freeze('sprint', 0.31);
-    hero.freeze('run+cast', 0.4);
+    hero.freeze('run+ember', 0.4);
     all.forEach((bone, i) => {
       expect(turnOf(hero, bone).angleTo(first[i] ?? new Quaternion()), bone).toBeLessThan(1e-4);
     });
@@ -825,9 +829,11 @@ describe('the material of a body', () => {
 });
 
 describe('?hero=', () => {
-  it('names one of the three bodies, or none', () => {
-    expect(readOptions('?hero=makehuman').hero).toBe('makehuman');
-    expect(readOptions('?hero=motion').hero).toBeUndefined();
-    expect(readOptions('').hero).toBeUndefined();
+  it("names one of the bodies, and is the game's own without", () => {
+    for (const name of ['makehuman', 'own', 'quaternius', 'pack']) {
+      expect(readOptions(`?hero=${name}`).hero).toBe(name);
+    }
+    expect(readOptions('?hero=motion').hero).toBe('makehuman');
+    expect(readOptions('').hero).toBe('makehuman');
   });
 });

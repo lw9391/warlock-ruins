@@ -3,7 +3,7 @@
  *
  *   npm run shots              all of them
  *   npm run shots -- plaza     only those whose name contains "plaza"
- *   npm run shots -- plaza own the same with one of the bodies being compared (`?hero=own`)
+ *   npm run shots -- plaza own the same with another body of the warlock (`?hero=own`)
  *   npm run shots -- fight     the made-up moments of tools/moments.ts, with the display
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -40,9 +40,11 @@ const SHOTS: readonly Shot[] = [
       ['idle', 0.4],
       ['run', 0.2],
       ['roll', 0.2],
-      ['cast', 0.45],
+      ['ember', 0.4],
+      ['force', 0.47],
+      ['frost', 0.62],
       ['sight', 1.1],
-      ['heal', 0.4],
+      ['heal', 0.95],
       ['hit', 0.2],
       ['death', 0.8],
     ] as const

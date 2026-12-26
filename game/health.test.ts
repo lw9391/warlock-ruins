@@ -5,9 +5,11 @@ import { strikePlayer } from './hurt.ts';
 import { MONSTERS } from './monsters.ts';
 import type { GameState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
-import { hold, play, press, still, withPlayer } from './test-play.ts';
+import { SPELLS } from './spells.ts';
+import { hold, play, press, raised, still, withPlayer } from './test-play.ts';
 import {
   DEATH_TICKS,
+  HEAL_SIP_TICK,
   HEAL_SPEED,
   HEAL_TICKS,
   HIT_INVULNERABLE_TICKS,
@@ -59,18 +61,17 @@ const strike = (state: GameState, damage = 1) => {
 };
 
 describe('drinking', () => {
-  it('takes 0.8 s and gives 2 segments for a charge', () => {
-    expect(HEAL_TICKS / TICKS_PER_SECOND).toBe(0.8);
+  it('takes 1.6 s, and its sip after 1.1 s gives 2 segments for a charge', () => {
+    expect(HEAL_TICKS / TICKS_PER_SECOND).toBe(1.6);
+    expect((HEAL_SIP_TICK - 1) / TICKS_PER_SECOND).toBe(1.1);
     const { states, events } = play(game, hurt(2), [press('heal'), ...still(HEAL_TICKS)]);
-    expect(states[HEAL_TICKS]?.player).toMatchObject({ health: 2, healCharges: 2 });
-    expect(states[HEAL_TICKS + 1]?.player).toMatchObject({
-      health: 4,
-      healCharges: 1,
-      doing: null,
-    });
+    expect(states[HEAL_SIP_TICK - 1]?.player).toMatchObject({ health: 2, healCharges: 2 });
+    expect(states[HEAL_SIP_TICK]?.player).toMatchObject({ health: 4, healCharges: 1 });
+    expect(states[HEAL_TICKS]?.player.doing?.kind).toBe('heal');
+    expect(states[HEAL_TICKS + 1]?.player).toMatchObject({ health: 4, doing: null });
     expect(events).toMatchObject([
       { type: 'heal-started', tick: 1 },
-      { type: 'healed', tick: HEAL_TICKS + 1 },
+      { type: 'healed', tick: HEAL_SIP_TICK },
     ]);
   });
 
@@ -93,8 +94,8 @@ describe('drinking', () => {
   });
 
   it('is broken off by a hit and keeps the charge', () => {
-    // Even in its very last tick.
-    for (const ticks of [5, HEAL_TICKS - 1]) {
+    // Even in the very last tick before the sip.
+    for (const ticks of [5, HEAL_SIP_TICK - 2]) {
       const drinks = play(game, hurt(3), [press('heal'), ...still(ticks)]).state;
       const { state, events } = strike(drinks);
       expect(events.map(({ type }) => type)).toEqual(['hit', 'heal-interrupted']);
@@ -102,6 +103,16 @@ describe('drinking', () => {
       expect(later.player).toMatchObject({ health: 2, healCharges: 2 });
       expect(types).toEqual([]);
     }
+  });
+
+  it('has nothing to lose after the sip', () => {
+    const { state: drunk } = play(game, hurt(3), [press('heal'), ...still(HEAL_SIP_TICK - 1)]);
+    const { state, events } = strike(drunk);
+    expect(events.map(({ type }) => type)).toEqual(['hit']);
+    expect(state.player).toMatchObject({ health: 4, healCharges: 1, doing: { kind: 'heal' } });
+    expect(play(game, drunk, [press('roll')]).types).toEqual(['rolled']);
+    // And it helps once.
+    expect(play(game, drunk, still(60)).state.player).toMatchObject({ health: 5, healCharges: 1 });
   });
 
   it('is broken off by a roll, but not by a spell', () => {
@@ -145,6 +156,18 @@ describe('falling', () => {
       ...still(5),
     ]);
     expect(rolls.types).toEqual(['rolled']);
+  });
+
+  it('breaks off a spell that has not left yet, which costs nothing', async () => {
+    const pit = await edge();
+    const falls = withPlayer(raised(pit.start, 'frost'), {
+      ...{ z: -4, y: -0.9, fallSpeed: 9, onGround: false },
+      doing: { kind: 'cast', tick: 5, length: SPELLS.frost.ticks, yaw: 0, spell: 'frost' },
+    });
+    const { state, types } = play(pit, falls, [{}]);
+    expect(types).toEqual(['fell', 'cast-broken-off', 'returned']);
+    expect(state.player.mana).toBe(pit.start.player.mana);
+    expect(state.player.waits.cast).toBe(0);
   });
 
   it('breaks off a drink and is followed by a moment of safety', async () => {
@@ -265,7 +288,7 @@ describe('a new beginning', () => {
     );
     const intents = still(DEATH_TICKS + 2);
     intents[DEATH_TICKS - 1] = press('cast');
-    expect(play(game, dying, intents).types).toEqual(['returned', 'spell-cast']);
+    expect(play(game, dying, intents).types).toEqual(['returned', 'cast-started']);
     // The dead do nothing, not even choose.
     expect(play(game, dying, [press('spell-3', 'use', 'sight')]).types).toEqual([]);
   });

@@ -1,7 +1,7 @@
-import { goOn, isLast, press, putOff } from './acting.ts';
+import { breakOffCast, goOn, isLast, press, putOff } from './acting.ts';
 import { checkLevel } from './check-level.ts';
 import { follow, look } from './camera.ts';
-import { fly, grow, isInReach, reveal } from './casting.ts';
+import { fly, goOnCasting, grow, isInReach, reveal } from './casting.ts';
 import type { GameEvent, NewEvent } from './events.ts';
 import { breakOffDrink, loseHealth } from './hurt.ts';
 import type { Intent } from './intent.ts';
@@ -116,6 +116,7 @@ export class Game {
     for (const action of [...state.waiting, ...intent.pressed]) {
       next = action === 'use' ? this.#rest(turn, next) : press(turn, next, action, intent);
     }
+    next = goOnCasting(turn, next, intent);
     next = { ...next, player: this.#move(turn, next, intent) };
     // Last what can turn solid, when everybody is where they will be.
     for (const rule of [reveal, fly, moveMonsters, springTraps, settleObjects]) {
@@ -162,7 +163,8 @@ export class Game {
       aim: {
         ...aim,
         affectedBy: affectedBy(this.#level, state, aim.on),
-        inReach: isInReach(this.#physics, state, camera, aim),
+        // Of the chosen spell, which the reticle shows, also while another is on its way.
+        inReach: isInReach(this.#physics, state.player.spell, state, camera, aim),
       },
     };
   }
@@ -198,7 +200,7 @@ export class Game {
     if (moved.doing?.kind === 'die') return player;
 
     turn.tell({ type: 'fell', at: point(moved), damage: FALL_DAMAGE });
-    const hurt = loseHealth(turn, breakOffDrink(turn, moved), FALL_DAMAGE);
+    const hurt = loseHealth(turn, breakOffDrink(turn, breakOffCast(turn, moved)), FALL_DAMAGE);
     if (hurt.doing?.kind === 'die') return hurt;
     turn.tell({ type: 'returned', to: 'safe ground' });
     return {

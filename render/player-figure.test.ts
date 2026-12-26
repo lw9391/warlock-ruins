@@ -17,6 +17,7 @@ class FakeBody implements Character {
   /** Seconds into what it does. */
   into = 0;
   acts = 0;
+  way = 0;
 
   constructor() {
     this.root.add(new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
@@ -34,7 +35,8 @@ class FakeBody implements Character {
   freeze(): void {
     this.into = 0;
   }
-  update(seconds: number): void {
+  update(seconds: number, _: number, way = 0): void {
+    this.way = way;
     this.into += seconds;
   }
 }
@@ -49,7 +51,7 @@ const state = (tick: number, change: Partial<Player> = {}): GameState =>
   }) as GameState;
 
 const doing = (kind: PlayerAction['kind'], tick: number): Partial<Player> => ({
-  doing: { kind, tick, length: 36, yaw: 0, spell: null },
+  doing: { kind, tick, length: 36, yaw: 0, spell: kind === 'cast' ? 'force' : null },
 });
 
 const HIT: GameEvent = {
@@ -157,6 +159,33 @@ describe('how the warlock looks', () => {
 });
 
 describe('what the body does', () => {
+  it('flinches at a hit, but not out of a spell that goes on', () => {
+    const after = (change: Partial<Player>): string => {
+      const { figure, draw, body } = setUp();
+      const now = state(5, change);
+      draw(now, now, 1, TICK_SECONDS);
+      figure.handle([HIT], now);
+      return body.playing;
+    };
+    expect(after({})).toBe('hit');
+    expect(after(doing('roll', 25))).toBe('hit');
+    expect(after(doing('cast', 5))).toBe('force');
+    expect(after(doing('sight', 5))).toBe('sight');
+  });
+
+  it('leaves no image of what is hidden, such as the flask, when it rolls', () => {
+    const body = new FakeBody();
+    const flask = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    flask.visible = false;
+    body.root.add(flask);
+    const scene = new Scene();
+    const figure = new PlayerFigure(scene, body);
+    const now = state(5, { ...doing('roll', 5), rollInvulnerable: true });
+    figure.update({ previous: now, current: now, blend: 1 }, 0, TICK_SECONDS, new Color(), 4);
+    const images = scene.children.filter(({ name, visible }) => name === 'after-image' && visible);
+    expect(images).toHaveLength(1);
+  });
+
   it('turns to the aim for a spell, and to where it goes otherwise', () => {
     const { body, draw } = setUp();
     const turned = (kind: PlayerAction['kind']): number => {
@@ -170,10 +199,26 @@ describe('what the body does', () => {
     expect(turned('roll')).toBeCloseTo(1);
   });
 
+  it('knows which way it goes while it looks at the aim', () => {
+    const { body, draw } = setUp();
+    const way = (kind: PlayerAction['kind'], x: number, z: number, speed = 2.5): number => {
+      const now = state(6, { x, z, speed, ...doing(kind, 3) });
+      draw(state(5, { speed, ...doing(kind, 2) }), now, 1, TICK_SECONDS);
+      return body.way;
+    };
+    // The aim is ahead, which is -Z.
+    expect(way('cast', 0, -0.04)).toBeCloseTo(0);
+    expect(way('cast', -0.04, 0)).toBeCloseTo(Math.PI / 2);
+    expect(way('cast', 0.04, 0)).toBeCloseTo(-Math.PI / 2);
+    expect(Math.abs(way('cast', 0, 0.04))).toBeCloseTo(Math.PI);
+    expect(way('cast', 0.04, 0, 0)).toBe(0);
+    expect(way('roll', 0.04, 0)).toBe(0);
+  });
+
   it('is as far into a movement as the rules are, however late it is first drawn', () => {
     const { body, draw } = setUp();
     draw(state(9, doing('cast', 4)), state(10, doing('cast', 5)), 0.5, 0.2);
-    expect(body.playing).toBe('cast');
+    expect(body.playing).toBe('force');
     expect(body.into).toBeCloseTo(4.5 * TICK_SECONDS);
     draw(state(11, doing('cast', 6)), state(12, doing('cast', 7)), 0.5, 2 * TICK_SECONDS);
     expect(body.into).toBeCloseTo(6.5 * TICK_SECONDS);

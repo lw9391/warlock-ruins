@@ -1,13 +1,13 @@
 """Makes public/assets/characters/heroes/motion.glb: the shared skeleton with every movement.
 
-    python tools/assets/heroes/motion/build.py ual1=<path to UAL1_Standard.glb> ual2=<path to UAL2_Standard.glb>
+    python tools/assets/heroes/motion/build.py ual1=<path to UAL1_Standard.glb>
     python tools/assets/heroes/motion/build.py ual1=<path> --list
 
 `--list` only shows the bones and clips of a file, and which names of its table it lacks.
 A new pack needs only a new table in sources.py. Its resting pose, size and proportions may differ:
 limbs and back are first turned to point as the pack's do at rest, and feet are flat where they are
-flat in its standing clip. What cannot be used stops the script and says why. The roll backwards comes
-from no pack, but from roll_back.py.
+flat in its standing clip. What cannot be used stops the script and says why. The spells, the
+drink and the roll backwards come from no pack, but from gestures.py and roll_back.py.
 """
 
 import math
@@ -20,6 +20,8 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 from common import OUTPUT, activate, load_skeleton, new_scene
+from carrying import Carrying, CARRIES
+from gestures import Gesture, GESTURES
 from roll_back import RollBack
 from sources import FINGERS, SOURCES
 
@@ -35,8 +37,6 @@ SAME_BACK = math.radians(12)
 LEAN = {"pelvis": 1.0, "spine_01": 0.75, "spine_02": 0.5, "spine_03": 0.5}
 # How thick the trunk is around its bones, in metres, to lay it on the ground.
 THICKNESS = {"pelvis": 0.12, "spine_02": 0.12, "spine_03": 0.13, "head": 0.1}
-# Where the wrist of a drinking hand goes, from the start of the head bone.
-MOUTH = Vector((0.06, -0.19, -0.03))
 # The wrist may bend this far to keep the staff in its direction.
 WRIST = math.radians(50)
 # How far each finger is bent at its three joints around the staff.
@@ -411,8 +411,6 @@ class Retarget:
         for k, turn in enumerate(turns):
             for s in SIDES:
                 self.leg(turn, hips[k], ankles[s][k], s)
-            if "drink" in clip and (amount := smooth(between(clip["drink"], k / FPS))) > 0:
-                self.drink(turn, hips[k], amount)
         return turns, hips
 
     def places(self, turn, hip):
@@ -551,14 +549,6 @@ class Retarget:
         front = turn[names[0]] @ Vector((0, -1, 0))
         self.bend(turn, joint, ankle, names, knee - line * knee.dot(line) + front * 0.04)
 
-    def drink(self, turn, hip, amount):
-        """Brings the left hand to the mouth, the elbow hanging, and tips the head back."""
-        turn["head"] = Quaternion((1, 0, 0), math.radians(-14) * amount) @ turn["head"]
-        at = self.places(turn, hip)
-        mouth = at["hand_l"].lerp(at["head"] + turn["head"] @ MOUTH, amount)
-        names = ["upperarm_l", "lowerarm_l", "hand_l"]
-        self.bend(turn, at[names[0]], mouth, names, (at[names[1]] - at[names[0]]).lerp(Vector((0.2, 0, -0.3)), amount))
-
     def bend(self, turn, joint, wanted, names, towards):
         """Turns the two bones of a limb so that it ends where wanted, its middle pushed to one side."""
         head = self.ours.head
@@ -641,12 +631,17 @@ def main(arguments):
         work = Retarget(armature, pack)
         for name, clip in pack.table["clips"].items():
             made[name] = work.clip(clip)
+            if name in CARRIES:
+                Carrying(work.ours).swing(name, *made[name])
             print(f"{name}: {(len(made[name][0]) - 1) / FPS:.2f} s, hips lowered by up to {work.dropped * 100:.0f} cm")
     if only_list:
         return
     # Ours begins and ends in the pose in which `idle` begins.
     turns, hips = made["idle"]
-    made["roll-back"] = RollBack(work.ours, (turns[0], hips[0])).clip()
+    idle = (turns[0], hips[0])
+    made["roll-back"] = RollBack(work.ours, idle).clip()
+    for name, table in GESTURES.items():
+        made[name] = Gesture(work.ours, idle, table).clip()
     for action in list(bpy.data.actions):
         bpy.data.actions.remove(action)
     export(armature, [work.key(name, *made[name]) for name in sorted(made)])

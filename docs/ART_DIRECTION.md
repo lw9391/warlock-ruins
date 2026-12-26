@@ -62,7 +62,7 @@ In order of value:
 
 ## 5. Characters
 
-> **Being changed (2026-12-24).** The owner wants people instead of puppets, about as detailed as in **Gothic 3**, and natural movement before detail. Three bodies are being compared: see the trial in [PLAN.md](PLAN.md). Until one is chosen, what follows describes the present warlock.
+> The owner wants people instead of puppets, about as detailed as in **Gothic 3**, and natural movement before detail. Three bodies were compared for the warlock: see the trial in [PLAN.md](PLAN.md).
 
 | Who | Outline | Made from |
 |---|---|---|
@@ -79,7 +79,7 @@ In order of value:
 
 ### Where the characters come from (decided in task 0.6, 2026-12-24)
 
-- **Warlock: the pack.** `Mage.glb` has 76 clips on one skeleton. Looked at in the scene: idle, run, cast, hit and death fit as they are, and so do clips for Spirit Sight and healing. There is **no real roll**: the nearest is a 0.4 s dodge hop, stretched to the 0.6 s of the game's roll. If that does not feel right at the gate of milestone 1, the roll is moved by code. The body is short and wide, and in idle the staff points at the floor; both are for task 4.2.
+- **Warlock: `makehuman`**, chosen by the owner from three bodies (PLAN, the trial): MakeHuman's face and hands in our robe, on our skeleton. Walking, running and falling are clips of a pack, moved onto that skeleton; the three spells, the drink, the roll backwards and the arm that carries the staff are our own, made by `tools/assets/heroes/motion/`. The staff hangs low at the side on the run and swings with the arm, a little late, because it is heavy. While casting, the chest stays on the aim and the legs walk where they have to, sideways and backwards too. The flask is amber. The other two bodies, and the pack's `Mage.glb` that the game began with, stay behind `?hero=` to try things on. `npm run strips -- makehuman` saves the movements to `shots/`.
 - **Jaguar Husk: our own body and movement.** No rigged big cat was found with a clear free licence and an attack, so the body is made by `tools/assets/beast/` and has no clips: `render/characters/beast/` works out every picture from the phase, its length, the speed and the direction, which keeps wind-up and pounce exactly on the rules' timing. It walks, trots and gallops with the footfalls of real cats, slides out of the gallop into its crouch, hops aside off the paws of one side, and paws that carry stay where they landed. Its eyes light up red (`#FF2338`) only in the wind-up. `npm run strips:beast` saves its movements to `shots/`.
 - **Obsidian Sentinel: our own body and movement.** `tools/assets/sentinel/` builds it of separate stones, one bone for each corner, with round stones in the joints so that nothing opens. There are no clips: `render/characters/sentinel/` works out every picture like the jaguar's. The weight goes over to one leg before the other is hauled ahead, feet that carry stay where they landed, the fist hits the ground 3 m ahead exactly when the strike ends and sticks there, and in death every stone falls by itself. Its eyes are red (`#FF2338`) only in the wind-up; its core glows in pale stone, brighter while it can be hurt. `npm run strips:sentinel` saves its movements to `shots/`.
 - **Mask Wraith: our own body and movement**, made by `tools/assets/wraith/`. Nobody is inside, so it hangs from its mask: `render/characters/wraith/` moves the mask by phase, and cloth and sleeves are worked out as real threads that are dragged after it. Until Spirit Sight shows it there are only a few drifting shards and a faint haze; in the wind-up a calm veil shows all of it, darker than bright stone and lighter than dark, and its eyes light up red. It never flickers, since that can bring on a seizure. `npm run strips:wraith` saves its movements to `shots/`.
@@ -89,10 +89,11 @@ In order of value:
 
 | Spell | Cast and travel | What the world does |
 |---|---|---|
+| Every spell | While the staff is raised, light grows at the orb and draws in small marks of the spell | |
 | Ember | Orb flares for 0.15 s; a glowing shard with a trail | Scorch mark; braziers light, and stay lit unless a puzzle puts them out; vines blacken and curl for 1 s |
 | Spirit Sight | A violet sphere grows to 14 m in 0.6 s | Hidden things show as violet lines that turn solid; false walls ripple and clear |
-| Force | A push of the palm; a pale widening ring | Dust; blocks grind along one cell |
-| Frost | A short spray of flakes | Rime spreads; water becomes a pale sheet that cracks for its last 3 s |
+| Force | A sweep of the staff; a pale widening ring | Dust; blocks grind along one cell |
+| Frost | The staff strikes the ground; a short spray of flakes | Rime spreads; water becomes a pale sheet that cracks for its last 3 s |
 
 ### Hits and danger
 
@@ -112,7 +113,7 @@ One inscription-like typeface with an open licence for titles, a plain sans-seri
 | | Limit |
 |---|---|
 | Kit piece / prop / plant cluster | 300 / 500 / 100 triangles |
-| Warlock / monster / guardian | 5,000 / 8,000 / 12,000 triangles. These numbers are for now: task 0.8 decides. The builders of our own monsters make lighter ones on demand |
+| Warlock / monster / guardian | 12,000 / 8,000 / 12,000 triangles. These numbers are for now: task 0.8 decides. The builders of our own monsters make lighter ones on demand |
 | In view, from every review camera | 350,000 triangles, 150 draw calls, shadows included |
 | Texture memory: textures and the shadow map | 128 MB |
 | First download | 15 MB compressed |
@@ -120,8 +121,6 @@ One inscription-like typeface with an open licence for titles, a plain sans-seri
 Pixel ratio is capped at 1 by default, with resolution scaling between 0.7 and 1.
 
 The buffers of the after-effects depend only on the size of the picture and come on top: about 18 MB at 1920 × 1080. `?perf` shows them on their own line.
-
-During the trial of three warlocks (PLAN) each of them may have 12,000 triangles, which brings the heaviest view to about 355,000. The one that is chosen gets its own line in this table, and the stress scene gives up as many triangles as it needs. All of this waits for the measurements of task 0.8.
 
 The browser test checks triangles, draw calls, texture memory and download size against these limits. The stress scene fills more than 90% of draw calls, triangles and texture memory in the view behind the player.
 
