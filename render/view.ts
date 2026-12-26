@@ -15,11 +15,10 @@ import type { GameState, Player } from '../game/state.ts';
 import { Lighting, type ZoneName } from './atmosphere.ts';
 import { blendPlayer } from './blend.ts';
 import type { Act, Character } from './characters/character.ts';
-import { Warlock } from './characters/warlock.ts';
 import { Effects } from './effects/effects.ts';
 import { GLOW_OF } from './effects/signs.ts';
 import { GpuTimer, type GpuTime } from './gpu-timer.ts';
-import type { HeroName } from './heroes/load.ts';
+import { loadHero, type HeroName } from './heroes/load.ts';
 import { createSharedUniforms, type SharedUniforms } from './material.ts';
 import { Play } from './play.ts';
 import { PlayerFigure } from './player-figure.ts';
@@ -69,11 +68,13 @@ const FIELD_OF_VIEW = 60;
 const STRESS_CAMERA = { height: 1.5, behind: 4.5, right: 0.6 };
 /** The stress scene has no `PlayerFigure`, but the bodies are compared there while they act. */
 const STRESS_ACTS: Partial<Record<GameEvent['type'], Act>> = {
-  'spell-cast': 'cast',
   'sight-pulse': 'sight',
   rolled: 'roll',
   'heal-started': 'heal',
 };
+
+/** One of the bodies on the shared skeleton, or the pack's warlock that the game began with. */
+export type HeroChoice = HeroName | 'pack';
 
 export interface ViewOptions {
   readonly canvas: HTMLCanvasElement;
@@ -83,7 +84,7 @@ export interface ViewOptions {
   readonly level: Level;
   readonly zone: ZoneName;
   /** One of the bodies being compared, instead of the present warlock. */
-  readonly hero: HeroName | undefined;
+  readonly hero: HeroChoice;
 }
 
 export interface ViewStats {
@@ -159,11 +160,12 @@ export class View {
           landmark: lighting.hasLandmark,
           settings: CURRENT_SETTINGS,
         });
-    const warlock = hero
-      ? await import('./heroes/load.ts').then(({ loadHero }) =>
-          loadHero(`${folder}heroes/`, hero, shared),
-        )
-      : await Warlock.load(`${folder}warlock.glb`, world.characterMaterial);
+    const warlock =
+      hero === 'pack'
+        ? await import('./characters/warlock.ts').then(({ Warlock }) =>
+            Warlock.load(`${folder}warlock.glb`, world.characterMaterial),
+          )
+        : await loadHero(`${folder}heroes/`, hero, shared);
     scene.add(warlock.root);
     const play =
       effects && world instanceof RoomScene
@@ -254,7 +256,7 @@ export class View {
     if (events.length === 0) return;
     if (!this.#play) {
       for (const event of events) {
-        const act = STRESS_ACTS[event.type];
+        const act = event.type === 'cast-started' ? event.spell : STRESS_ACTS[event.type];
         const still = event.type === 'rolled' && event.backwards;
         if (act) this.warlock.act(act, still ? 0 : Math.max(1, state.player.speed));
         if (event.type === 'returned') this.warlock.startAfresh();

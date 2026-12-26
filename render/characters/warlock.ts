@@ -18,7 +18,9 @@ const CLIP_RUN_SPEED = 5;
 const FADE = 0.12;
 
 const CLIP_OF_ACT: Partial<Record<Act, string>> = {
-  cast: 'cast',
+  ember: 'cast',
+  force: 'cast',
+  frost: 'cast',
   sight: 'sight',
   roll: 'roll',
   heal: 'heal',
@@ -28,7 +30,7 @@ const CLIP_OF_ACT: Partial<Record<Act, string>> = {
 /** The game's roll lasts longer than the pack's dodge (DESIGN, section 2). */
 const CLIP_SECONDS: Partial<Record<string, number>> = { roll: 0.6, 'roll-back': 0.6 };
 /** Movements that end with the action. The others may go on a little after it. */
-const EXACT: ReadonlySet<string> = new Set(['roll', 'roll-back', 'heal']);
+const EXACT: ReadonlySet<string> = new Set(['roll', 'roll-back', 'heal', 'cast']);
 
 export class Warlock implements Character {
   /** It has none: its colours are in its vertices. */
@@ -117,7 +119,9 @@ export class Warlock implements Character {
   freeze(name: string, seconds: number): void {
     this.#frozen = true;
     this.#mixer.stopAllAction();
-    const action = this.clip(name).reset().play();
+    const action = this.clip(CLIP_OF_ACT[name as Act] ?? name)
+      .reset()
+      .play();
     action.time = Math.min(seconds, action.getClip().duration);
     this.#current = action;
     this.#mixer.update(0);

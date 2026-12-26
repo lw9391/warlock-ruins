@@ -4,7 +4,7 @@ import type { SharedUniforms } from '../material.ts';
 import { Hero } from './hero.ts';
 import { bodyMaterial, staffMaterial } from './material.ts';
 
-/** The three bodies that are being compared (docs/PLAN.md, the trial). */
+/** The three bodies on the shared skeleton. `makehuman` is the game's; the others stay to try things on. */
 export type HeroName = 'own' | 'makehuman' | 'quaternius';
 
 /** `folder` is the address of the heroes' files, ending in a slash. */

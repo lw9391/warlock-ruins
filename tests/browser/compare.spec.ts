@@ -227,8 +227,10 @@ test('every case of the speed test does what its name says', async ({ page }) =>
   expect((await show('Without the finish')).drawCalls).toBe(now.drawCalls);
   expect((await show('after-effects only')).drawCalls).toBe(11);
 
+  // The shadow map, and the warlock's two pictures of 1024 by 1024 with their smaller copies.
+  const others = 32 + (2 * 4 * 4) / 3;
   expect((await show('Former grainChannels')).textureMegabytes).toBeCloseTo(
-    32 + (now.textureMegabytes - 32) * 4,
+    others + (now.textureMegabytes - others) * 4,
   );
   expect((await show('Former bloomDivisor')).drawCalls).toBe(now.drawCalls + 2);
   expect((await show('Former singleLastPass')).drawCalls).toBe(now.drawCalls + 2);

@@ -12,6 +12,9 @@ export type Who = string;
  */
 export type GameEvent = { readonly tick: number } & (
   | { readonly type: 'spell-chosen'; readonly spell: Spell }
+  /** The staff is raised. The spell follows as `spell-cast`, unless the cast is broken off. */
+  | { readonly type: 'cast-started'; readonly spell: Spell }
+  | { readonly type: 'cast-broken-off' }
   | {
       readonly type: 'spell-cast';
       readonly spell: Spell;
@@ -50,6 +53,7 @@ export type GameEvent = { readonly tick: number } & (
     }
   | { readonly type: 'heal-started' }
   | { readonly type: 'healed' }
+  /** Before the sip. After it nothing is lost any more. */
   | { readonly type: 'heal-interrupted' }
   /** Into a pit or deep water, at the place where it was noticed. */
   | { readonly type: 'fell'; readonly at: Point; readonly damage: number }

@@ -32,6 +32,7 @@ Notice something odd → pulse Spirit Sight → work out which spell it needs �
 | | Value |
 |---|---|
 | Run / sprint | 5 / 7 m/s* |
+| Walking while casting / drinking | 2.5 / 2 m/s*, any way, while the warlock looks at what they aim at |
 | Roll | 0.6 s (36 ticks), about 4.5 m*, in the direction of movement, or backwards when standing still |
 | Roll invulnerability | From 0.05 to 0.35 s (ticks 3 to 20 inclusive, 18 ticks) |
 | After a roll | 0.2 s* before the next. No stamina bar |
@@ -40,7 +41,7 @@ Notice something odd → pulse Spirit Sight → work out which spell it needs �
 | Edges | A roll stops at an edge that leads to a pit. Gaps that need a spell are at least 3 m wide |
 | Rolling and monsters | A roll passes through monsters' bodies. If it ends inside one, the player is pushed out |
 
-A roll cancels the end of a cast but not its start; pressed too early, it waits for that moment. Roll invulnerability covers attacks and traps, not falling.
+A roll breaks off a cast at any time; if the spell has not left the staff yet, there is none, and it costs no mana. The next cast or drink has to wait until a cast is nearly over; pressed a little too early, it is remembered. A hit does not break off a cast. Roll invulnerability covers attacks and traps, not falling.
 
 ### Ground that does not last
 
@@ -55,22 +56,23 @@ Ice, revealed steps, false walls and cracked tiles all end or give way, so:
 ## 3. Health, mana, death
 
 - **Health:** 5 segments*. Most hits cost 1; the guardian's big attacks and spikes cost 2. After a hit the player is invulnerable for 0.8 s*.
-- **Healing:** 2 heal charges*, each restoring 2 segments, refilled at shrines. The drink takes 0.8 s and can be interrupted.
+- **Healing:** 2 heal charges*, each restoring 2 segments, refilled at shrines. The drink takes 1.6 s*: reach to the belt, sip, put away. The health comes with the sip, after 1.1 s*. A hit or a roll before it wastes the time but not the charge; a hit after it changes nothing.
 - **Mana:** 100*, refilling at 20 per second* starting 0.8 s after the last cast. No pickups. It limits bursts, never exploration.
 - **Death:** back to the last shrine within 2 seconds, which counts as resting there. Found secrets, spells and opened mechanisms are kept. Monsters return, except the guardian once beaten. Unsolved puzzles go back to their start. The start of the game counts as a shrine.
 - **Resting at a shrine** refills everything, saves, and brings monsters back.
 
 ## 4. Spells
 
-| Spell | Button | Cost* | Time between casts* | In a fight | In the world | Shape |
-|---|---|---|---|---|---|---|
-| **Ember Bolt** | Cast | 12 | 0.45 s | Projectile, 28 m/s, 30 m range, 10 damage | Lights braziers, burns dry vines | Triangle |
-| **Force** | Cast | 25 | 0.6 s | 8 m cone, 5 damage, staggers and pushes; turns the sentinel round for 3 s | Slides the one block under the reticle by one cell along its groove | Broken ring |
-| **Frost** | Cast | 30 | 0.8 s | 6 m cone, slows by half for 4 s | Freezes water for 12 s, freezes traps for 8 s | Hexagon |
-| **Spirit Sight** | Own button | None | 6 s | Shows wraiths, which cannot be hurt while unseen | 14 m pulse; hidden things show for 5 s | Eye |
+| Spell | Button | Cost* | Leaves the staff after* | Time between casts* | In a fight | In the world | Shape |
+|---|---|---|---|---|---|---|---|
+| **Ember Bolt** | Cast | 12 | 0.35 s | 0.9 s | Projectile, 28 m/s, 30 m range, 10 damage | Lights braziers, burns dry vines | Triangle |
+| **Force** | Cast | 25 | 0.45 s | 1.1 s | 8 m cone, 5 damage, staggers and pushes; turns the sentinel round for 3 s | Slides the one block under the reticle by one cell along its groove | Broken ring |
+| **Frost** | Cast | 30 | 0.6 s | 1.4 s | 6 m cone, slows by half for 4 s | Freezes water for 12 s, freezes traps for 8 s | Hexagon |
+| **Spirit Sight** | Own button | None | At once | 6 s | Shows wraiths, which cannot be hurt while unseen | 14 m pulse; hidden things show for 5 s | Eye |
 
 - The warlock starts with Ember Bolt and Spirit Sight. Force and Frost are found, each in a room whose only exit needs the new spell. The way in closes behind the player and opens again only after they leave by using the spell, die, or reload, so nobody is locked out.
 - Spirit Sight has its own button so the player never gives up the attack spell in a fight to see. It is a pulse, not a mode, so the game is not played through a purple filter.
+- Every spell is a movement that can be told from afar: Ember a thrust of the staff from beside the shoulder, Force a wide swing from the right to the left, Frost a blow of the staff on the ground. Light gathers at the orb until the spell leaves, and it goes where the reticle is at that moment.
 - A cone affects every monster in it, but of the things that stand still only the one under the reticle, so nobody changes a puzzle by accident in a fight.
 - Aiming is free, with a centre reticle. Projectiles bend by up to 4°* towards an enemy near the reticle. No lock-on with a mouse.
 

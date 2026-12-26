@@ -14,7 +14,15 @@ import {
   type Point,
 } from './shapes.ts';
 import { SPELLS, type Cone, type Spell } from './spells.ts';
-import type { Camera, GameState, MonsterState, Player, Projectile, Pulse } from './state.ts';
+import type {
+  Camera,
+  GameState,
+  MonsterState,
+  Player,
+  PlayerAction,
+  Projectile,
+  Pulse,
+} from './state.ts';
 import { waitFor } from './player.ts';
 import type { Physics } from './physics.ts';
 import { reactsTo, touch } from './touching.ts';
@@ -34,19 +42,54 @@ import type { Turn } from './turn.ts';
 const SAME_PLACE = 0.05;
 const NOWHERE: Point = { x: 0, y: 0, z: 0 };
 
-/**
- * Casts the chosen spell at what is under the reticle. A cone touches every monster in it, but of
- * the things that stand still only the one under the reticle, so that a puzzle is never changed by
- * accident.
- */
-export function cast(turn: Turn, state: GameState, { aimYaw, aimPitch }: Intent): GameState {
+/** Raises the staff for the chosen spell. It costs nothing until the spell leaves. */
+export function cast(turn: Turn, state: GameState, { aimYaw }: Intent): GameState {
   const { player } = state;
   const { spell } = player;
-  const { ticks, mana, flight, cone } = SPELLS[spell];
+  const { ticks, mana } = SPELLS[spell];
   if (player.mana < mana) {
     turn.tell({ type: 'spell-refused', why: 'mana' });
     return state;
   }
+  turn.tell({ type: 'cast-started', spell });
+  return {
+    ...state,
+    player: {
+      ...player,
+      doing: { kind: 'cast', tick: 1, length: ticks, yaw: aimYaw, spell },
+      ...waitFor(player, { cast: ticks }),
+    },
+  };
+}
+
+/** Whether the spell has not left yet. In the tick in which it does, that comes after the presses. */
+export const windsUp = (doing: PlayerAction | null): doing is PlayerAction & { spell: Spell } =>
+  doing?.kind === 'cast' && doing.spell !== null && doing.tick <= SPELLS[doing.spell].windup + 1;
+
+/** Until the spell leaves, the player goes on aiming. */
+export function goOnCasting(turn: Turn, state: GameState, intent: Intent): GameState {
+  const { player } = state;
+  const { doing } = player;
+  if (!windsUp(doing)) return state;
+  const aimed = { ...doing, yaw: intent.aimYaw };
+  const next = { ...state, player: { ...player, doing: aimed } };
+  const { spell, tick } = doing;
+  return tick > SPELLS[spell].windup ? release(turn, next, spell, intent) : next;
+}
+
+/**
+ * The spell goes to what is under the reticle now. A cone touches every monster in it, but of the
+ * things that stand still only the one under the reticle, so that a puzzle is never changed by
+ * accident.
+ */
+function release(
+  turn: Turn,
+  state: GameState,
+  spell: Spell,
+  { aimYaw, aimPitch }: Intent,
+): GameState {
+  const { player } = state;
+  const { mana, flight, cone } = SPELLS[spell];
   const { aim, camera } = look(turn.physics, player, aimYaw, aimPitch, state.camera.feetY);
   const { on, ...to } = aim;
   const from = handOf(player);
@@ -56,8 +99,7 @@ export function cast(turn: Turn, state: GameState, { aimYaw, aimPitch }: Intent)
     player: {
       ...player,
       mana: player.mana - mana,
-      doing: { kind: 'cast', tick: 1, length: ticks, yaw: aimYaw, spell },
-      ...waitFor(player, { cast: ticks, mana: MANA_WAIT_TICKS }),
+      ...waitFor(player, { mana: MANA_WAIT_TICKS }),
     },
   };
   if (flight) {

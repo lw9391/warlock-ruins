@@ -1,7 +1,8 @@
-# Three warlocks to compare
+# The warlock, and two other bodies for them
 
-The owner picks the look of the main character by playing the same scene with three bodies. Only the
-body differs: skeleton, movement, light and staff are shared, so that nothing else sways the choice.
+The owner picked the look of the main character by playing the same scene with three bodies, and chose
+`makehuman`. The other two stay for experiments. Only the body differs: skeleton, movement, light, staff
+and flask are shared.
 
 | Name | Body | Clothes | Built by |
 |---|---|---|---|
@@ -9,7 +10,8 @@ body differs: skeleton, movement, light and staff are shared, so that nothing el
 | `makehuman` | MakeHuman (CC0), through MPFB | Ours | `makehuman/` |
 | `quaternius` | Quaternius, Universal Base Characters | Quaternius, Modular Character Outfits | `quaternius/` |
 
-`?hero=<name>` in the address shows one; without it the game is as before. The target look is that of
+`?hero=<name>` in the address shows one; without it the game shows `makehuman`. `?hero=pack` is the ready-made
+warlock that the game began with, which has its own skeleton and clips. The target look is that of
 **Gothic 3**: human proportions, plain shapes, and textures that carry skin, dirt and folds.
 
 ## What every body must keep to
@@ -51,8 +53,15 @@ repository. For each pack, `motion/sources.py` names its bones and says which cl
 what is changed in them. The script moves them to our skeleton, keeps the carrying foot in its place
 and closes the right hand around the staff.
 
-The roll backwards comes from no pack. `motion/roll_back.py` makes it from curves through a few keys,
-and works out the rest: hips as high as the back on the ground wants them, feet and hand that stay
+Some movements come from no pack. They are made from curves through a few keys, and `motion/body.py`
+bends the limbs so that hands and feet are where they should be:
+
+- `motion/gestures.py`: the three spells and the drink. One table for each says when the hands, the staff
+  and the trunk are where. The staff must never point along the forearm, or the wrist turns right round.
+  Lengths and moments are those of `game/spells.ts` and `game/tuning.ts`, so change them together;
+  `tests/gestures.test.ts` fails otherwise.
+- `motion/carrying.py`: the right arm with the staff while walking and running, over the pack's gaits.
+- `motion/roll_back.py`: the roll backwards. It works out the rest from the keys: hips as high as the back on the ground wants them, feet and hand that stay
 where they push, knees and elbows that bend around their hinges. It counts on the length and speed of
 a roll in `game/tuning.ts`, so change them together; `tests/roll-back.test.ts` fails otherwise.
 

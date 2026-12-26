@@ -1,14 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { NewEvent } from './events.ts';
+import type { GameEvent, NewEvent } from './events.ts';
 import { Game } from './game.ts';
 import { strikePlayer } from './hurt.ts';
+import type { Action } from './intent.ts';
 import type { MonsterSpawn } from './level.ts';
 import { MONSTERS } from './monsters.ts';
-import { SPELLS } from './spells.ts';
+import { SPELLS, type Spell } from './spells.ts';
 import type { GameState } from './state.ts';
 import { ahead, FLOOR, testLevel } from './test-level.ts';
 import { hold, play, press, still, withPlayer } from './test-play.ts';
 import {
+  CAST_SPEED,
   HIT_INVULNERABLE_TICKS,
   PATIENCE_TICKS,
   PLAYER_RADIUS,
@@ -16,6 +18,8 @@ import {
   ROLL_WAIT_TICKS,
   RUN_SPEED,
   SIGHT_CANCEL_TICK,
+  SPRINT_SPEED,
+  TICKS_PER_SECOND,
 } from './tuning.ts';
 import type { Turn } from './turn.ts';
 
@@ -149,29 +153,93 @@ describe('a roll', () => {
 });
 
 describe('a cast', () => {
-  const firstRoll = (pressedAt: number): number | undefined => {
-    const intents = [press('cast'), ...still(60)];
-    intents[pressedAt - 1] = press('roll');
-    return play(game, game.start, intents).events.find(({ type }) => type === 'rolled')?.tick;
+  const { windup, ticks, cancelTick } = SPELLS.ember;
+  /** What happens after `cast`, and something else later. */
+  const castThen = (pressedAt: number, what: Action, spell: Spell = 'ember') => {
+    const from = withPlayer(game.start, { spell });
+    const intents = [press('cast'), ...still(110)];
+    intents[pressedAt - 1] = press(what);
+    return play(game, from, intents);
   };
+  const times = (events: readonly GameEvent[]) => events.map(({ type, tick }) => [type, tick]);
 
-  it('is broken off at its end by a roll, but not at its start', () => {
-    expect(firstRoll(SPELLS.ember.cancelTick)).toBe(SPELLS.ember.cancelTick);
-    // Pressed too early it waits instead of being lost.
-    expect(firstRoll(2)).toBe(SPELLS.ember.cancelTick);
+  it('begins with a wind-up, and only then the spell leaves and costs mana', () => {
+    for (const [spell, seconds, whole] of [
+      ['ember', 0.35, 0.9],
+      ['force', 0.45, 1.1],
+      ['frost', 0.6, 1.4],
+    ] as const) {
+      const row = SPELLS[spell];
+      expect(row.windup / TICKS_PER_SECOND).toBeCloseTo(seconds);
+      expect(row.ticks / TICKS_PER_SECOND).toBeCloseTo(whole);
+      const { events, states } = castThen(100, 'use', spell);
+      expect(events.slice(0, 2)).toMatchObject([
+        { type: 'cast-started', tick: 1, spell },
+        { type: 'spell-cast', tick: row.windup + 1, spell },
+      ]);
+      expect(states[row.windup]?.player.mana).toBe(100);
+      expect(states[row.windup + 1]?.player.mana).toBe(100 - row.mana);
+      expect(states[row.ticks]?.player.doing?.kind).toBe('cast');
+      expect(states[row.ticks + 1]?.player.doing).toBeNull();
+    }
+  });
+
+  it('casts the spell that it began with, though another is chosen meanwhile', () => {
+    expect(castThen(5, 'spell-3').events).toMatchObject([
+      ...[{ type: 'cast-started', spell: 'ember' }, { type: 'spell-chosen' }],
+      { type: 'spell-cast', spell: 'ember' },
+    ]);
+  });
+
+  it('is broken off by a roll at any time, and before the spell leaves that costs nothing', () => {
+    for (const at of [2, windup, windup + 1]) {
+      const { events, states } = castThen(at, 'roll');
+      expect(times(events)).toEqual([
+        ['cast-started', 1],
+        ['cast-broken-off', at],
+        ['rolled', at],
+      ]);
+      expect(states[at]?.player).toMatchObject({ mana: 100, waits: { cast: 0 } });
+    }
+    const late = castThen(windup + 2, 'roll');
+    expect(times(late.events)).toEqual([
+      ['cast-started', 1],
+      ['spell-cast', windup + 1],
+      ['rolled', windup + 2],
+    ]);
+    // A roll is no way to cast sooner.
+    expect(late.states[windup + 2]?.player.waits.cast).toBe(ticks - windup - 1);
+  });
+
+  it('is not broken off by a hit', () => {
+    const { state } = play(game, game.start, [press('cast'), ...still(9)]);
+    const { state: hit, events } = strike(state);
+    expect(events.map(({ type }) => type)).toEqual(['hit']);
+    expect(play(game, hit, still(30)).types).toEqual(['spell-cast']);
+  });
+
+  it('is broken off by Sight at its end only', () => {
+    expect(times(castThen(cancelTick, 'sight').events)[2]).toEqual(['sight-pulse', cancelTick]);
+    const early = castThen(cancelTick - PATIENCE_TICKS, 'sight');
+    expect(times(early.events)[2]).toEqual(['sight-pulse', cancelTick]);
+    expect(castThen(3, 'sight').types).not.toContain('sight-pulse');
+    for (const row of Object.values(SPELLS)) {
+      expect(row.cancelTick).toBeGreaterThan(row.windup + 1);
+      expect(row.cancelTick).toBeLessThan(row.ticks);
+    }
   });
 
   it('that was asked for twice too early comes once', () => {
     const { events } = play(game, game.start, [
-      ...[press('cast'), ...still(17), press('cast'), press('cast')],
-      ...still(60),
+      ...[press('cast'), ...still(ticks - 10), press('cast'), press('cast')],
+      ...still(90),
     ]);
-    expect(events.map(({ type, tick }) => [type, tick])).toEqual(
-      [1, 28].map((tick) => ['spell-cast', tick]),
-    );
-    // And the second press is not refused, either.
-    const twice = [press('cast'), press('sight'), press('sight'), ...still(30)];
-    expect(play(game, game.start, twice).types).toEqual(['spell-cast', 'sight-pulse']);
+    expect(times(events)).toEqual([
+      ['cast-started', 1],
+      ['spell-cast', windup + 1],
+      ['cast-started', ticks + 1],
+      ['spell-cast', ticks + windup + 1],
+    ]);
   });
 
   it('of Sight is broken off by a roll at its end, too, but not at its start', () => {
@@ -182,44 +250,52 @@ describe('a cast', () => {
     ]);
   });
 
-  it('can always be broken off by a roll that was pressed at its start', () => {
-    for (const { cancelTick, ticks } of Object.values(SPELLS)) {
-      expect(cancelTick - 1).toBeLessThanOrEqual(PATIENCE_TICKS);
-      expect(cancelTick).toBeLessThan(ticks);
-    }
+  it('of Sight can always be broken off by a roll that was pressed at its start', () => {
     expect(SIGHT_CANCEL_TICK - 1).toBeLessThanOrEqual(PATIENCE_TICKS);
   });
 
   it('tells the display how long each wait is', () => {
-    const { state } = play(game, game.start, [press('cast'), ...still(12), press('roll')]);
-    expect(state.player.waitLengths).toEqual({ cast: 27, roll: 48, sight: 0, mana: 48 });
-    expect(state.player.waits).toEqual({ cast: 14, roll: 48, sight: 0, mana: 35 });
+    const { state } = play(game, game.start, [press('cast'), ...still(33), press('roll')]);
+    expect(state.player.waitLengths).toEqual({ cast: 54, roll: 48, sight: 0, mana: 48 });
+    expect(state.player.waits).toEqual({ cast: 20, roll: 48, sight: 0, mana: 35 });
   });
 
-  it('allows running, but no sprint', () => {
-    const { state } = play(game, game.start, [
+  it('is slow walking from its first tick to its last', () => {
+    const { states } = play(game, game.start, [
       { ...press('cast'), moveForward: 1, sprint: true },
-      ...hold(10, { moveForward: 1, sprint: true }),
+      ...hold(ticks, { moveForward: 1, sprint: true }),
     ]);
-    expect(state.player.speed).toBeCloseTo(RUN_SPEED);
+    const speeds = states.slice(1).map(({ player }) => Math.round(player.speed * 1000) / 1000);
+    expect(speeds).toEqual([...speeds.slice(1).map(() => CAST_SPEED), SPRINT_SPEED]);
+    expect(CAST_SPEED).toBeLessThan(RUN_SPEED);
   });
 
-  it('turns the player to where it goes', () => {
-    const { state } = play(game, game.start, [{ ...press('cast'), aimYaw: 1, moveRight: 1 }]);
-    expect(state.player.yaw).toBe(1);
-    expect(state.player.speed).toBeGreaterThan(1);
+  it('turns the player to where it aims until the spell leaves, and then not any more', () => {
+    const look = (tick: number) => ({ aimYaw: tick / 50, moveRight: 1 });
+    const { states } = play(game, game.start, [
+      { ...press('cast'), ...look(1) },
+      ...Array.from({ length: ticks - 1 }, (_, i) => look(i + 2)),
+    ]);
+    states.slice(1).forEach(({ player }, i) => {
+      const yaw = Math.min(i + 1, windup + 1) / 50;
+      expect(player.yaw).toBeCloseTo(yaw);
+      expect(player.doing?.yaw).toBeCloseTo(yaw);
+    });
+    expect(states[1]?.player.speed).toBeGreaterThan(1);
   });
 });
 
 describe('a press that comes too early', () => {
   it('waits for a moment, and longer ones are lost', () => {
-    const next = (pressedAt: number): number => {
-      const intents = [press('cast'), ...still(80)];
+    const casts = (pressedAt: number): number => {
+      const intents = [press('cast'), ...still(120)];
       intents[pressedAt - 1] = press('cast');
-      return play(game, game.start, intents).types.length;
+      const { types } = play(game, game.start, intents);
+      return types.filter((type) => type === 'spell-cast').length;
     };
-    expect(next(28 - PATIENCE_TICKS)).toBe(2);
-    expect(next(28 - PATIENCE_TICKS - 1)).toBe(1);
+    const next = SPELLS.ember.ticks + 1;
+    expect(casts(next - PATIENCE_TICKS)).toBe(2);
+    expect(casts(next - PATIENCE_TICKS - 1)).toBe(1);
   });
 
   it('is used once however often it was made', () => {

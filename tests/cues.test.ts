@@ -41,6 +41,7 @@ const cast = { type: 'spell-cast', from: AT, to: AT, cone } as const;
 
 /** Everything that the player has to tell apart by ear, and the sound for it. */
 const TOLD_APART: readonly (readonly [sound: string, event: NewEvent])[] = [
+  ['gather', { type: 'cast-started', spell: 'force' }],
   ['cast-ember', { ...cast, spell: 'ember' }],
   ['cast-force', { ...cast, spell: 'force' }],
   ['cast-frost', { ...cast, spell: 'frost' }],
@@ -134,6 +135,8 @@ describe('what is heard', () => {
     expect(ended(phase('stagger'))).toEqual(['jaguar']);
     expect(ended(phase('dead'))).toEqual(['jaguar']);
     expect(ended({ type: 'heal-interrupted' })).toEqual(['player']);
+    expect(heard({ type: 'cast-started', spell: 'frost' })[0]?.of).toBe('player');
+    expect(ended({ type: 'cast-broken-off' })).toEqual(['player']);
     expect(ended({ type: 'died' })).toEqual(['player']);
     // The end of the sound belongs to the beginning of the strike.
     expect([ended(phase('strike')), ended({ type: 'healed' })]).toEqual([[], []]);

@@ -8,8 +8,7 @@ import type { Act, Character } from './characters/character.ts';
 import { AfterImage, Cover, FlatMaterial } from './effects/cover.ts';
 
 /** After a fall the player only stands for a moment, which is no movement. */
-const ACT_OF: Readonly<Record<PlayerAction['kind'], Act | null>> = {
-  cast: 'cast',
+const ACT_OF: Readonly<Record<Exclude<PlayerAction['kind'], 'cast'>, Act | null>> = {
   sight: 'sight',
   roll: 'roll',
   heal: 'heal',
@@ -36,6 +35,9 @@ const SECOND_IMAGE = 5;
 /** Metres that one foot must be lower than the other to have taken over the weight. */
 const WEIGHT_SHIFT = 0.03;
 
+/** Metres in a tick below which nobody goes anywhere, as when pushing against a wall. */
+const STANDS = 0.002;
+
 export type PlayerLook = 'own' | 'outline' | 'white' | 'unseen' | 'faint';
 
 /** How the warlock looks. `white` is true for a moment after a hit. */
@@ -51,6 +53,14 @@ export function lookOf(
   const blinks = player.doing?.kind !== 'die';
   if (blinks && Math.floor(player.hitInvulnerableTicks / BLINK) % 2 === 1) return 'unseen';
   return cameraDistance < FADES_BELOW ? 'faint' : 'own';
+}
+
+/** Where the player goes, in radians to the left of where they face. */
+function wayOf({ previous, current }: Moment, facing: number): number {
+  const [x, z] = [current.player.x - previous.player.x, current.player.z - previous.player.z];
+  if (current.player.speed === 0 || Math.hypot(x, z) < STANDS) return 0;
+  const way = Math.atan2(-x, -z) - facing;
+  return Math.atan2(Math.sin(way), Math.cos(way));
 }
 
 /** The player's body: it stands where the state has it, does what the state says, and shows harm. */
@@ -118,27 +128,27 @@ export class PlayerFigure {
     const { doing } = player;
     const aims = doing?.kind === 'cast' || doing?.kind === 'sight';
     root.rotation.y = (aims ? doing.yaw : player.yaw) + Math.PI;
-    this.#perform(moment, world);
+    this.#perform(moment, world, aims ? wayOf(moment, doing.yaw) : 0);
     root.updateMatrixWorld(true);
     this.#step(player);
     this.#dress(current.player, seconds, colour, distance);
   }
 
   /** Keeps the movement at exactly the tick of the state, also when it began between two pictures. */
-  #perform({ current, blend }: Moment, world: number): void {
+  #perform({ current, blend }: Moment, world: number, way: number): void {
     const { doing, speed } = current.player;
     const character = this.#character;
     // The same for as long as one action goes on, since both stand still together.
     const began = current.tick - (doing?.tick ?? 0);
     const last = this.#doing;
     this.#doing = doing && { kind: doing.kind, began };
-    const act = doing && ACT_OF[doing.kind];
+    const act = doing && (doing.kind === 'cast' ? doing.spell : ACT_OF[doing.kind]);
     if (!act || (last?.kind === doing.kind && last.began === began)) {
-      character.update(world, speed);
+      character.update(world, speed, way);
       return;
     }
     const since = Math.max(0, doing.tick - 1 + blend) * TICK_SECONDS;
-    character.update(Math.max(0, world - since), speed);
+    character.update(Math.max(0, world - since), speed, way);
     character.act(
       act,
       doing.kind === 'roll' && this.#backwards ? 0 : Math.max(speed, 1),
@@ -146,7 +156,7 @@ export class PlayerFigure {
     );
     // In steps, since cloth does not take a long one well.
     for (let left = since; left > 0; left -= TICK_SECONDS) {
-      character.update(Math.min(left, TICK_SECONDS), speed);
+      character.update(Math.min(left, TICK_SECONDS), speed, way);
     }
   }
 

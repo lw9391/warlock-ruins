@@ -19,6 +19,8 @@ export interface Cue {
 }
 
 const CAST = { ember: 'cast-ember', force: 'cast-force', frost: 'cast-frost' } as const;
+/** Light gathers for longer the lower it sounds: about as long as the staff is raised for a spell. */
+const GATHERING = { ember: 1, force: 0.8, frost: 0.62 } as const;
 const PHASE: Readonly<Partial<Record<MonsterPhase, SoundName>>> = {
   notice: 'notice',
   windup: 'windup-jaguar',
@@ -67,11 +69,12 @@ export function cuesOf(
 /** Whose sound ends with what they were doing: see `Cue.of`. */
 export function brokenOff(events: readonly GameEvent[]): readonly string[] {
   return events.flatMap((event) => {
-    if (event.type === 'heal-interrupted' || event.type === 'died') return ['player'];
+    if (OWN_ENDS.includes(event.type)) return ['player'];
     const ends = event.type === 'monster-phase' && ENDS.includes(event.phase);
     return ends ? [event.who] : [];
   });
 }
+const OWN_ENDS: readonly GameEvent['type'][] = ['heal-interrupted', 'cast-broken-off', 'died'];
 const ENDS: readonly MonsterPhase[] = ['stagger', 'dead'];
 
 /** How fast someone's time goes. A warning lasts longer while Frost slows the monster. */
@@ -88,6 +91,11 @@ function cueOf(
   switch (event.type) {
     case 'spell-chosen':
       return own('choose');
+    case 'cast-started':
+      return { ...own('gather'), higher: GATHERING[event.spell], of: 'player' };
+    case 'cast-broken-off':
+      // Its gathering stops, and the roll that broke it off is heard.
+      return null;
     case 'spell-cast':
       return own(CAST[event.spell]);
     case 'spell-refused':

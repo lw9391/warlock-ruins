@@ -1,4 +1,4 @@
-import { cast, pulse } from './casting.ts';
+import { cast, pulse, windsUp } from './casting.ts';
 import { breakOffDrink } from './hurt.ts';
 import type { Action, Intent } from './intent.ts';
 import { waitFor, wishedWay } from './player.ts';
@@ -6,6 +6,7 @@ import { SPELLS, type Spell } from './spells.ts';
 import type { GameState, Player, Timed } from './state.ts';
 import {
   HEAL_AMOUNT,
+  HEAL_SIP_TICK,
   HEAL_TICKS,
   MANA_PER_SECOND,
   PATIENCE_TICKS,
@@ -41,8 +42,10 @@ export function goOn(turn: Turn, before: Player): Player {
     hitInvulnerableTicks: countDown(before.hitInvulnerableTicks),
   };
   if (!doing) return player;
-  if (!isLast(doing)) return withRoll({ ...player, doing: { ...doing, tick: doing.tick + 1 } });
-  return doing.kind === 'heal' ? healed(turn, player) : { ...player, doing: null };
+  if (isLast(doing)) return { ...player, doing: null };
+  const next = { ...doing, tick: doing.tick + 1 };
+  const goes = withRoll({ ...player, doing: next });
+  return next.kind === 'heal' && next.tick === HEAL_SIP_TICK ? healed(turn, goes) : goes;
 }
 
 const countDown = (ticks: number): number => Math.max(0, ticks - 1);
@@ -55,7 +58,6 @@ function healed(turn: Turn, player: Player): Player {
   turn.tell({ type: 'healed' });
   return {
     ...player,
-    doing: null,
     health: Math.min(player.maxHealth, player.health + HEAL_AMOUNT),
     healCharges: player.healCharges - 1,
   };
@@ -122,8 +124,9 @@ function ticksUntil(action: Doing, player: Player): number {
   switch (doing.kind) {
     case 'die':
       return Infinity;
-    // The end of a cast can be broken off, but not its start.
+    // A roll gets out of a cast at any time. All else can only break off its end.
     case 'cast':
+      if (action === 'roll') return rested;
       return Math.max(rested, (doing.spell ? SPELLS[doing.spell].cancelTick : 0) - doing.tick);
     case 'sight':
       return Math.max(rested, SIGHT_CANCEL_TICK - doing.tick);
@@ -136,10 +139,17 @@ function ticksUntil(action: Doing, player: Player): number {
   }
 }
 
+/** Nothing has been cast yet, so nothing has to be waited for. */
+function breakOffCast(turn: Turn, player: Player): Player {
+  if (!windsUp(player.doing)) return player;
+  turn.tell({ type: 'cast-broken-off' });
+  return { ...player, doing: null, ...waitFor(player, { cast: 0 }) };
+}
+
 /** The way the player wants to go, or backwards when standing still. */
 function roll(turn: Turn, from: Player, intent: Intent): Player {
   if (!from.onGround) return from;
-  const player = breakOffDrink(turn, from);
+  const player = breakOffDrink(turn, breakOffCast(turn, from));
   const way = wishedWay(intent);
   const yaw = way ?? player.yaw + Math.PI;
   turn.tell({ type: 'rolled', yaw, backwards: way === null });

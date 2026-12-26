@@ -31,6 +31,8 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 | [x] | T.6 Review of the whole trial | Must-fix list empty |
 | [ ] | T.7 (owner) Play all three | **Gate:** one is chosen, the others are deleted, and ART_DIRECTION is changed to match |
 
+The owner chose `makehuman` on 2026-12-26. The others are not deleted for now: they stay behind `?hero=`, for experiments.
+
 ## M1 Feel, in one grey room
 
 | Done | Task | Accepted when |
@@ -44,6 +46,7 @@ The first warlock looks like a puppet, and the owner wants people. Before M1 goe
 | [x] | 1.7 First pass of hit effects and sounds | Hits, dodges and warnings can be told apart in screenshots; each has its own sound, judged in 1.9 |
 | [x] | 1.8 Milestone review | Must-fix list empty. Focus: tick order, invulnerability edges, reactions really are data |
 | [x] | 1.10 The jaguar after the owner's first fights: it rushes, dodges what flies and burns, circles and pounces faster | Both attacks can be rolled through in every direction; it dodges more often from afar, and never while it attacks or recovers (tests) |
+| [x] | 1.11 The chosen warlock in the game, and heavier movements: a wind-up and a movement of its own for each spell, a slower drink with a flask, a staff that swings on the run | Clips are exactly as long as the rules say and spells leave at the right moment of them; a roll breaks off a wind-up and saves its mana; nothing jumps between two pictures, whichever way the caster walks (tests); looked at in strips and in the room |
 | [ ] | 1.9 (owner) Play the room for 15 minutes | **Gate:** moving, rolling, casting and the sounds feel good. If not, stay in M1 |
 
 The room is `levels/grey-room.ts`. `npm run shots -- fight` draws every moment of a fight from made-up states (`tools/moments.ts`), and `npm run sounds` saves every sound. What only a person can judge is left to 1.9: whether the mouse, the pictures and the sounds feel right.
@@ -139,12 +142,14 @@ The savings are switched on since then (`CURRENT_SETTINGS` in `render/settings.t
 |---|---|---|
 | 0.7 | If the `check` job is made a required status, confirm that a failing push run blocks the merge: its copy for pull requests from this repository is skipped, which GitHub counts as passed | 1.8 |
 | 0.7, T.6 | Lights, stress scene and the robe (`render/heroes/robe.ts`, about 30 KB) make small objects per frame. Avoid them in the real renderer if garbage collection shows up as stutter | 2.8 |
-| T.6 | In the middle of a roll the skirt still opens like a fan, and after one backwards its front hangs down only from 0.8 s on. The skirt of `makehuman` has a slit at the back left that shows its dark inside, and at walking speed a leg shows through its front now and then | T.7, for the body that is chosen |
+| T.6 | In the middle of a roll the skirt still opens like a fan, and after one backwards its front hangs down only from 0.8 s on. The skirt of `makehuman` has a slit at the back left that shows its dark inside, and at walking speed a leg shows through its front now and then | 2.8 |
 | T.6 | The roll backwards is now our own (`tools/assets/heroes/motion/roll_back.py`). The head skims the ground after the shoulder, and on `own` the left sleeve sinks up to 9 cm into it. How it feels to play is for the owner to judge | 1.9 (owner) |
 | T.6 | The addresses of the packs in `CREDITS.md` could not be opened from the cloud session. The licences were read from the packs themselves | T.7 (owner) |
 | 1.6 | Jaguars keep apart while they circle, but one that pounces passes through another and may end inside of it. The two part again as soon as they walk. With one in the grey room this does not happen; decide on it before a room has a group | The first room with a group |
 | 1.2 | The mouse was tested in a test browser only. Try Esc, switching windows and raw mouse movement in Chrome, Firefox and Safari | 1.9 (owner) |
-| 1.6 | If the jaguar dies too easily now that it dodges: 90 health instead of 70 takes nine Ember Bolts, more than a full bar of mana | 1.9 (owner) |
+| 1.6 | If the jaguar dies too easily or, now that spells take twice as long, too slowly, change its health (90 instead of 70 takes nine Ember Bolts, more than a full bar of mana) | 1.9 (owner) |
+| 1.11 | `warlock.glb`, the pack's body that the game began with, is only there for `?hero=pack`. Decide whether it goes, with `render/characters/warlock.ts` and `tools/assets/build-warlock.ts` | T.7 (owner) |
+| 1.11 | While walking, Frost's staff stops about 0.15 m above the ground, since only the part above the waist casts then. The robe hides most of it | 4.2 |
 | 1.6 | On open floor the jaguar hits somebody who always runs round it the same way in 29 of 71 attacks, and somebody who changes direction every two seconds in 4 of 67. The rush hits hardly anybody who keeps moving aside. If that is too safe, aim the lane 28 ticks ahead of a runner and turn it by 3 rad/s: before task 1.10 that hit 38 of 39 times. Rolls still always work, but it then misses whoever stops at the last moment | 1.9 (owner) |
 | 1.10 | Once in 974 wind-ups a slowed jaguar beside the ramp slid 0.13 m less than its lane expects and made up for it in the first tick of the leap. Nobody was hit outside of the red shape | 2.4 |
 | 1.6 | There are places in the grey room from which the jaguar can be shot without reaching the player: the upper terrace around z -5 to -7, the far side of the pit, the alcove and the ledges. And once it has followed somebody into the corridor of the darts, it does not find the way home, since it looks only a short way ahead. Rooms need waypoints, or a jaguar that retreats out of sight | 2.4 |

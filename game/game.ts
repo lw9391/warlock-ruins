@@ -1,7 +1,7 @@
 import { goOn, isLast, press, putOff } from './acting.ts';
 import { checkLevel } from './check-level.ts';
 import { follow, look } from './camera.ts';
-import { fly, grow, isInReach, reveal } from './casting.ts';
+import { fly, goOnCasting, grow, isInReach, reveal } from './casting.ts';
 import type { GameEvent, NewEvent } from './events.ts';
 import { breakOffDrink, loseHealth } from './hurt.ts';
 import type { Intent } from './intent.ts';
@@ -116,6 +116,7 @@ export class Game {
     for (const action of [...state.waiting, ...intent.pressed]) {
       next = action === 'use' ? this.#rest(turn, next) : press(turn, next, action, intent);
     }
+    next = goOnCasting(turn, next, intent);
     next = { ...next, player: this.#move(turn, next, intent) };
     // Last what can turn solid, when everybody is where they will be.
     for (const rule of [reveal, fly, moveMonsters, springTraps, settleObjects]) {

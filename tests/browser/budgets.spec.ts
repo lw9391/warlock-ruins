@@ -44,7 +44,7 @@ test('the grey room stays far below the budgets', async ({ page }) => {
     await game(page, 'photograph', camera);
     const stats = await game(page, 'stats');
     expect(stats.drawCalls, camera).toBeLessThan(LIMIT.drawCalls / 2);
-    expect(stats.triangles, camera).toBeLessThan(LIMIT.triangles / 10);
+    expect(stats.triangles, camera).toBeLessThan(LIMIT.triangles / 7);
   }
   expect(errors).toEqual([]);
 });

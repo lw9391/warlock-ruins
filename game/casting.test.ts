@@ -10,7 +10,7 @@ import { forwards } from './shapes.ts';
 import { SPELLS } from './spells.ts';
 import type { GameState, MonsterState, ObjectState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
-import { hold, play, press, still, withPlayer } from './test-play.ts';
+import { hold, play, press, raised, still, withPlayer } from './test-play.ts';
 import { TRAPS } from './traps.ts';
 import {
   BEND,
@@ -65,11 +65,11 @@ describe('spells and things meet through rows of data only', () => {
     const row = OBJECTS.brazier as { reactions: readonly Reaction[] };
     const before = row.reactions;
     const game = await start({ objects: [brazier(0, -4)] });
-    const frost = [{ ...press('spell-3', 'cast'), ...AT_MIDDLE }];
-    expect(objectOf(play(game, game.start, frost).state, 'brazier').lit).toBe(false);
+    const from = raised(game.start, 'frost');
+    expect(objectOf(play(game, from, [AT_MIDDLE]).state, 'brazier').lit).toBe(false);
     try {
       row.reactions = [{ on: 'freeze', do: 'light' }];
-      const { state, events } = play(game, game.start, frost);
+      const { state, events } = play(game, from, [AT_MIDDLE]);
       expect(objectOf(state, 'brazier').lit).toBe(true);
       expect(landed(events)).toMatchObject([{ on: 'brazier', reacted: true }]);
     } finally {
@@ -87,8 +87,8 @@ describe('Ember Bolt', () => {
   });
 
   it('flies to a brazier and lights it', () => {
-    const intents = [{ ...press('cast'), ...AT_MIDDLE }, ...still(20)];
-    const { states, state, events } = play(game, game.start, intents);
+    const intents = [AT_MIDDLE, ...still(20)];
+    const { states, state, events } = play(game, raised(game.start), intents);
     expect(states[1]?.projectiles).toMatchObject([{ spell: 'ember' }]);
     expect(state.projectiles).toEqual([]);
     expect(objectOf(state, 'brazier').lit).toBe(true);
@@ -103,7 +103,7 @@ describe('Ember Bolt', () => {
 
   it('burns vines away, and then the way is free', () => {
     const right = Math.atan2(-2.4, 4);
-    const { state } = play(game, game.start, [{ ...press('cast'), aimYaw: right }, ...still(30)]);
+    const { state } = play(game, raised(game.start), [{ aimYaw: right }, ...still(30)]);
     expect(objectOf(state, 'v')).toMatchObject({ burnt: true, solid: false });
   });
 
@@ -111,7 +111,7 @@ describe('Ember Bolt', () => {
     const wall = await start({ solids: [FLOOR, ahead(-10, 5, 1, 40)] });
     for (const intent of [{}, { aimYaw: 0.5, aimPitch: 0.1 }, { aimPitch: -0.3 }]) {
       const { state } = play(wall, wall.start, [intent]);
-      const { events } = play(wall, state, [{ ...press('cast'), ...intent }, ...still(40)]);
+      const { events } = play(wall, raised(state), [intent, ...still(40)]);
       const [hit] = landed(events);
       if (hit?.type !== 'spell-landed') throw new Error('It never landed');
       expect(hit).toMatchObject({ on: null, reacted: false });
@@ -123,8 +123,7 @@ describe('Ember Bolt', () => {
 
   it('goes out after 30 m without a word', async () => {
     const open = await start({ solids: [{ ...FLOOR, width: 100, depth: 100 }] });
-    const cast = { ...press('cast'), aimPitch: 0.1 };
-    const { states, events } = play(open, open.start, [cast, ...still(80)]);
+    const { states, events } = play(open, raised(open.start), [{ aimPitch: 0.1 }, ...still(80)]);
     expect(landed(events)).toEqual([]);
     const flying = states.filter(({ projectiles }) => projectiles.length > 0);
     expect(flying).toHaveLength(Math.floor((30 / 28) * 60));
@@ -137,7 +136,7 @@ describe('Ember Bolt', () => {
     let state: GameState = { ...hunt.start, monsters };
     for (let health = HEALTH - 10; health >= 0; health -= 10) {
       const aim = { aimYaw: Math.atan2(0.6, 6), aimPitch: -0.15 };
-      state = withPlayer(play(hunt, state, [{ ...press('cast'), ...aim }]).state, { mana: 100 });
+      state = withPlayer(play(hunt, raised(state), [aim]).state, { mana: 100 });
       const events: GameEvent[] = [];
       while (state.projectiles.length > 0) {
         const next = play(hunt, state, [{}]);
@@ -171,7 +170,7 @@ describe('Ember Bolt', () => {
         aimYaw: Math.atan2(0.6 - far.x, -far.z),
         aimPitch: pitch,
       };
-      let { state, events } = play(hunt, hunt.start, [{ ...press('cast'), ...intent }]);
+      let { state, events } = play(hunt, raised(hunt.start), [intent]);
       while (state.projectiles.length > 0) {
         // It stands still, so that only the bend decides.
         const next = play(hunt, { ...state, monsters: [spawn] }, [{}]);
@@ -241,23 +240,21 @@ describe('Ember Bolt', () => {
 
   it('flies straight at a thing that is aimed at, whoever stands beside it', async () => {
     const both = await start({ objects: [brazier(0, -8)], monsters: [jaguar(0.9, -7)] });
-    const { events } = play(both, both.start, [
-      { ...press('cast'), aimYaw: Math.atan2(0.75, 7.5) },
-      ...still(20),
-    ]);
+    const aim = { aimYaw: Math.atan2(0.75, 7.5) };
+    const { events } = play(both, raised(both.start), [aim, ...still(20)]);
     expect(landed(events)).toMatchObject([{ on: 'brazier' }]);
     // Even one that runs in just now does not draw it away.
-    const intent = { ...press('cast'), aimYaw: Math.atan2(0.75, 7.5) };
-    expect(play(both, both.start, [intent]).state.projectiles[0]?.bend).toBe(0);
+    expect(play(both, raised(both.start), [aim]).state.projectiles[0]?.bend).toBe(0);
   });
 });
 
 describe('Force', () => {
-  const force = { ...press('spell-2', 'cast'), ...AT_MIDDLE };
-
   it('hurts, breaks off and pushes away what is in its cone', async () => {
     const game = await start({ monsters: [jaguar(0, -4)] });
-    const { state, states, events } = play(game, game.start, [force, ...still(40)]);
+    const { state, states, events } = play(game, raised(game.start, 'force'), [
+      AT_MIDDLE,
+      ...still(40),
+    ]);
     expect(monsterOf(state)).toMatchObject({ health: HEALTH - 5, phase: 'stagger', shove: null });
     // Quickly at first, over 0.4 s, and not as if it walked.
     const places = states.map((one) => monsterOf(one).z);
@@ -272,34 +269,26 @@ describe('Force', () => {
     expect(monsterOf(lies).z).toBe(dead.z);
     expect(monsterOf(state).z).toBeLessThan(-5.5);
     expect(events.map((event) => event.type)).toEqual([
-      ...[
-        'spell-chosen',
-        'spell-cast',
-        'spell-landed',
-        'hit',
-        'reacted',
-        'monster-phase',
-        'reacted',
-      ],
+      ...['spell-cast', 'spell-landed', 'hit', 'reacted', 'monster-phase', 'reacted'],
     ]);
   });
 
   it('touches the one under the reticle once, and the dead not at all', async () => {
     const game = await start({ monsters: [{ ...jaguar(0, -4), y: 0.6 }] });
     expect(game.start.aim.on).toBe(null);
-    const { state, events } = play(game, game.start, [force]);
+    const { state, events } = play(game, raised(game.start, 'force'), [AT_MIDDLE]);
     expect(state.aim.on).toBe('jaguar');
     expect(landed(events)).toHaveLength(1);
     expect(monsterOf(state).health).toBe(HEALTH - 5);
     const dead = { ...monsterOf(game.start), phase: 'dead' as const, tick: 60, length: 60 };
-    const again = play(game, { ...game.start, monsters: [dead] }, [force]);
+    const again = play(game, raised({ ...game.start, monsters: [dead] }, 'force'), [AT_MIDDLE]);
     expect(landed(again.events).filter(({ on }) => on !== null)).toEqual([]);
   });
 
   it('covers 8 m and 60 degrees, not what is behind a wall', async () => {
     const caught = async (x: number, z: number, level: Partial<Level> = {}): Promise<boolean> => {
       const game = await start({ monsters: [jaguar(x, z)], ...level });
-      return play(game, game.start, [press('spell-2', 'cast')]).types.includes('hit');
+      return play(game, raised(game.start, 'force'), [{}]).types.includes('hit');
     };
     const at = (metres: number, degrees: number): [number, number] => {
       const { x, z } = forwards((degrees * Math.PI) / 180);
@@ -317,12 +306,17 @@ describe('Force', () => {
     const pit = await start({
       ...{ monsters: [jaguar(0, -4)], solids: [{ ...ahead(6, 1, 11), y: -1 }], fallBelow: -1 },
     });
-    expect(monsterOf(play(pit, pit.start, [force, ...still(45)]).state).y).toBeCloseTo(0);
+    expect(
+      monsterOf(play(pit, raised(pit.start, 'force'), [AT_MIDDLE, ...still(45)]).state).y,
+    ).toBeCloseTo(0);
   });
 
   it('slides the block under the reticle by one cell, away from the player', async () => {
     const game = await start({ objects: [BLOCK] });
-    const { states, state, events } = play(game, game.start, [force, ...still(30)]);
+    const { states, state, events } = play(game, raised(game.start, 'force'), [
+      AT_MIDDLE,
+      ...still(30),
+    ]);
     expect(landed(events)).toMatchObject([{ on: 'block', reacted: true }]);
     expect(objectOf(state, 'block')).toMatchObject({ z: -5, slidesTo: null, solid: true });
     // It glides instead of jumping.
@@ -330,9 +324,9 @@ describe('Force', () => {
     expect(places[5]).toBeGreaterThan(-4.5);
     expect(new Set(places).size).toBe(19);
     // At the end of its groove it stays.
-    const end = play(game, state, [...still(60), force, ...still(40)]).state;
+    const end = play(game, raised(state, 'force'), [AT_MIDDLE, ...still(40)]).state;
     expect(objectOf(end, 'block').z).toBe(-6);
-    const more = play(game, end, [...still(60), force, ...still(40)]);
+    const more = play(game, raised(end, 'force'), [AT_MIDDLE, ...still(40)]);
     expect(objectOf(more.state, 'block').z).toBe(-6);
     // It is still the right spell.
     expect(landed(more.events)).toMatchObject([{ on: 'block', reacted: true }]);
@@ -342,32 +336,38 @@ describe('Force', () => {
     const [left, right] = [-2.2, 2.2].map((x) => ({ ...BLOCK, id: `beside ${x}`, x }));
     if (!left || !right) throw new Error('Two of them');
     const game = await start({ objects: [BLOCK, left, right] });
-    const { state } = play(game, game.start, [force, ...still(30)]);
+    const { state } = play(game, raised(game.start, 'force'), [AT_MIDDLE, ...still(30)]);
     expect(state.objects.map(({ z }) => z)).toEqual([-5, -4, -4]);
 
     const across = await start({
       objects: [{ ...BLOCK, groove: { axis: 'x', from: -2, to: 2 } }],
     });
-    const after = play(across, across.start, [force, ...still(30)]).state;
+    const after = play(across, raised(across.start, 'force'), [AT_MIDDLE, ...still(30)]).state;
     expect(objectOf(after, 'block')).toMatchObject({ x: 0, z: -4 });
   });
 
   it('slides no block into another, even into one that is on its way', async () => {
     const other = { ...BLOCK, id: 'other', z: -5, y: 0 };
     const game = await start({ objects: [BLOCK, other] });
-    const { state } = play(game, game.start, [force, ...still(30)]);
+    const { state } = play(game, raised(game.start, 'force'), [AT_MIDDLE, ...still(30)]);
     expect(objectOf(state, 'block').z).toBe(-4);
     const objects = game.start.objects.map((object) =>
       object.id === 'other' ? { ...object, z: -6, slidesTo: -5 } : object,
     );
-    const later = play(game, { ...game.start, objects }, [force, ...still(30)]).state;
+    const later = play(game, raised({ ...game.start, objects }, 'force'), [
+      AT_MIDDLE,
+      ...still(30),
+    ]).state;
     expect(objectOf(later, 'block').z).toBe(-4);
     expect(objectOf(later, 'other').z).toBe(-5);
     // One that is just leaving is still there, too.
     const leaves = game.start.objects.map((object) =>
       object.id === 'other' ? { ...object, z: -5, slidesTo: -6 } : object,
     );
-    const soon = play(game, { ...game.start, objects: leaves }, [force, ...still(30)]).state;
+    const soon = play(game, raised({ ...game.start, objects: leaves }, 'force'), [
+      AT_MIDDLE,
+      ...still(30),
+    ]).state;
     expect(objectOf(soon, 'block').z).toBe(-4);
   });
 
@@ -376,28 +376,34 @@ describe('Force', () => {
       ...{ id: 'vines', kind: 'vines', ...box([-0.5, 0.5], [0, 2], [-5.7, -4.7]) },
     };
     const game = await start({ objects: [BLOCK, vines] });
-    expect(objectOf(play(game, game.start, [force, ...still(30)]).state, 'block').z).toBe(-4);
+    expect(
+      objectOf(play(game, raised(game.start, 'force'), [AT_MIDDLE, ...still(30)]).state, 'block').z,
+    ).toBe(-4);
     const objects = game.start.objects.map((object) =>
       object.id === 'vines' ? { ...object, burnt: true, solid: false } : object,
     );
-    const { state } = play(game, { ...game.start, objects }, [force, ...still(30)]);
+    const { state } = play(game, raised({ ...game.start, objects }, 'force'), [
+      AT_MIDDLE,
+      ...still(30),
+    ]);
     expect(objectOf(state, 'block').z).toBe(-5);
   });
 
   it('does not push a block that is on its way', async () => {
     const game = await start({ objects: [BLOCK] });
     const objects = game.start.objects.map((object) => ({ ...object, z: -4.4, slidesTo: -5 }));
-    const { state } = play(game, { ...game.start, objects }, [force, ...still(40)]);
+    const { state } = play(game, raised({ ...game.start, objects }, 'force'), [
+      AT_MIDDLE,
+      ...still(40),
+    ]);
     expect(objectOf(state, 'block').z).toBe(-5);
   });
 });
 
 describe('Frost', () => {
-  const frost = { ...press('spell-3', 'cast'), ...AT_MIDDLE };
-
   it('slows a monster by half for 4 s', async () => {
     const game = await start({ monsters: [jaguar(0, -4)] });
-    const { states, events } = play(game, game.start, [frost, ...still(241)]);
+    const { states, events } = play(game, raised(game.start, 'frost'), [AT_MIDDLE, ...still(241)]);
     expect(monsterOf(states[1] ?? game.start)).toMatchObject({ slowTicks: 240, pace: 0.5 });
     expect(monsterOf(states[240] ?? game.start).pace).toBe(0.5);
     expect(monsterOf(states[241] ?? game.start)).toMatchObject({ slowTicks: 0, pace: 1 });
@@ -406,7 +412,7 @@ describe('Frost', () => {
 
   it('freezes traps for 8 s', async () => {
     const game = await start({ traps: [DARTS] });
-    const { states, events } = play(game, game.start, [frost, ...still(480)]);
+    const { states, events } = play(game, raised(game.start, 'frost'), [AT_MIDDLE, ...still(480)]);
     expect(states[1]?.traps).toMatchObject([{ frozenTicks: 480 }]);
     expect(states[480]?.traps).toMatchObject([{ frozenTicks: 1 }]);
     expect(states[481]?.traps).toMatchObject([{ frozenTicks: 0 }]);
@@ -423,13 +429,13 @@ describe('water', () => {
     objects: [{ id: 'pool', kind: 'water', ...box([-20, 20], [-3, -0.15], [-5, -1.5]) }],
     fallBelow: -1.5,
   };
-  const frost = { ...press('spell-3', 'cast'), aimPitch: -0.6 };
+  const frost = { aimPitch: -0.6 };
   const across = (ticks: number) => hold(ticks, { moveForward: 1 });
 
   it('is a pit until it is frozen, and then a way across for 12 s', async () => {
     const game = await start(POOL);
     expect(play(game, game.start, across(100)).types).toContain('fell');
-    const { state, types } = play(game, game.start, [frost, ...across(100)]);
+    const { state, types } = play(game, raised(game.start, 'frost'), [frost, ...across(100)]);
     expect(types).not.toContain('fell');
     expect(state.player.z).toBeLessThan(-6);
     expect(objectOf(state, 'pool').frozenTicks).toBe(720 - 100);
@@ -437,9 +443,9 @@ describe('water', () => {
 
   it('drops who stands on it when it thaws, back to safe ground', async () => {
     const game = await start(POOL);
-    const { events, state, states } = play(game, game.start, [
-      ...[frost, ...across(40)],
-      ...still(760),
+    const { events, state, states } = play(game, raised(game.start, 'frost'), [
+      ...[frost, ...across(70)],
+      ...still(730),
     ]);
     // It carries for exactly as long as it says.
     for (const one of states) {
@@ -521,16 +527,16 @@ describe('nothing turns solid on top of the player', () => {
 
 describe('the wrong spell', () => {
   it.each([
-    ['spell-1', 'block', { objects: [BLOCK] }],
-    ['spell-3', 'block', { objects: [BLOCK] }],
-    ['spell-2', 'brazier', { objects: [brazier(0, -4)] }],
-    ['spell-3', 'brazier', { objects: [brazier(0, -4)] }],
-    ['spell-1', 'darts', { traps: [DARTS] }],
-    ['spell-2', 'darts', { traps: [DARTS] }],
+    ['ember', 'block', { objects: [BLOCK] }],
+    ['frost', 'block', { objects: [BLOCK] }],
+    ['force', 'brazier', { objects: [brazier(0, -4)] }],
+    ['frost', 'brazier', { objects: [brazier(0, -4)] }],
+    ['ember', 'darts', { traps: [DARTS] }],
+    ['force', 'darts', { traps: [DARTS] }],
   ] as const)('%s fizzles on the %s and changes nothing', async (spell, on, level) => {
     const game = await start(level);
-    const intents = [{ ...press(spell, 'cast'), ...AT_MIDDLE }, ...still(20)];
-    const { state, events } = play(game, game.start, intents);
+    const intents = [AT_MIDDLE, ...still(20)];
+    const { state, events } = play(game, raised(game.start, spell), intents);
     expect(landed(events)).toMatchObject([{ on, reacted: false }]);
     expect(only(events, 'reacted')).toEqual([]);
     expect(state.objects).toEqual(game.start.objects);
@@ -587,7 +593,7 @@ describe('the reticle', () => {
           const from = play(game, withPlayer(game.start, { spell }), [look]).state;
           const { on, inReach } = from.aim;
           if (on === null) continue;
-          const cast = play(game, from, [{ ...press('cast'), ...look }, ...hold(40, look)]);
+          const cast = play(game, raised(from, spell), hold(41, look));
           const touched = landed(cast.events).some((event) => 'on' in event && event.on === on);
           if (touched !== inReach) wrong.push({ spell, on, aimYaw, aimPitch, inReach });
           seen.add(`${spell} ${on} ${inReach}`);
@@ -604,10 +610,14 @@ describe('the reticle', () => {
     }
   });
 
-  it('aims with the look of the very tick in which the key is pressed', async () => {
+  it('aims with the look of the very tick in which the spell leaves', async () => {
     const wall = await start({ solids: [FLOOR, ahead(-10, 5, 1, 40)] });
-    const turns = { ...press('cast'), aimYaw: 0.6 };
-    const { state, events } = play(wall, wall.start, [turns]);
+    const { windup } = SPELLS.ember;
+    const { state, events } = play(wall, wall.start, [
+      press('cast'),
+      ...still(windup - 1),
+      { aimYaw: 0.6 },
+    ]);
     const [cast] = only(events, 'spell-cast');
     if (cast?.type !== 'spell-cast') throw new Error('Nothing cast');
     expect(cast.to.x).toBeCloseTo(state.aim.x);
@@ -615,9 +625,9 @@ describe('the reticle', () => {
 
   it('close to a wall sends a spell the way of the look, not across it', async () => {
     const wall = await start({ solids: [FLOOR, ahead(-0.6, 5, 1, 40)] });
-    const { state } = play(wall, wall.start, [press('cast')]);
+    const { state } = play(wall, raised(wall.start), [{}]);
     const far = await start({ solids: [FLOOR, ahead(-3, 5, 1, 40)] });
-    for (const one of [state, play(far, far.start, [press('cast')]).state]) {
+    for (const one of [state, play(far, raised(far.start), [{}]).state]) {
       const { x = 9, z = 0 } = one.projectiles[0]?.velocity ?? {};
       expect(Math.abs(x)).toBeLessThan(-z);
     }
@@ -639,13 +649,13 @@ describe('hidden things give nothing away', () => {
   ];
   const PLAIN = [FLOOR, box([-9, 9], [0, 3], [-4.5, -3.5])];
 
-  it.each(['spell-1', 'spell-2', 'spell-3'] as const)(
+  it.each(['ember', 'force', 'frost'] as const)(
     '%s says the same as on plain stone or bare floor',
     async (spell) => {
       const tells = async (level: Partial<Level>, aimPitch: number) => {
         const game = await start(level);
-        const intents = [{ ...press(spell, 'cast'), ...AT_MIDDLE, aimPitch }, ...still(40)];
-        const { events, states } = play(game, game.start, intents);
+        const intents = [{ ...AT_MIDDLE, aimPitch }, ...still(40)];
+        const { events, states } = play(game, raised(game.start, spell), intents);
         return { events, aims: states.map(({ aim }) => aim) };
       };
       const digits = (value: unknown): unknown =>
@@ -715,21 +725,22 @@ describe('Spirit Sight', () => {
 
   it('leaves a hidden block to be seen for good once it was moved', async () => {
     const game = await start({ objects: [{ ...BLOCK, hidden: true }] });
-    const force = { ...press('spell-2', 'cast'), ...AT_MIDDLE };
-    const seen = [press('sight'), ...still(35)];
-    const { state } = play(game, game.start, [...seen, force, ...still(400)]);
+    const seen = play(game, game.start, [press('sight'), ...still(35)]).state;
+    const { state } = play(game, raised(seen, 'force'), [AT_MIDDLE, ...still(400)]);
     expect(objectOf(state, 'block')).toMatchObject({ z: -5, hidden: false });
-    const left = play(game, game.start, [...seen, ...still(400)]).state;
+    const left = play(game, seen, still(400)).state;
     expect(objectOf(left, 'block').hidden).toBe(true);
   });
 
   it('leaves it to be seen even when it is moved in the last tick', async () => {
     const game = await start({ objects: [{ ...BLOCK, hidden: true }] });
-    const force = { ...press('spell-2', 'cast'), ...AT_MIDDLE };
     const { state } = play(game, game.start, [press('sight'), ...still(35)]);
     const last = state.objects.map((object) => ({ ...object, shownTicks: 1 }));
     // It is still seen when the reticle finds it, and hides in the tick in which it is pushed.
-    const after = play(game, { ...state, objects: last }, [force, ...still(40)]).state;
+    const after = play(game, raised({ ...state, objects: last }, 'force'), [
+      AT_MIDDLE,
+      ...still(40),
+    ]).state;
     const { z, hidden } = objectOf(after, 'block');
     expect(hidden).toBe(z === -4);
   });
@@ -749,7 +760,7 @@ describe('mana', () => {
   });
 
   it('pays for each cast and comes back from 0.8 s after the last one', () => {
-    const { states } = play(game, game.start, [press('cast'), ...still(120)]);
+    const { states } = play(game, raised(game.start), still(121));
     const mana = states.map(({ player }) => player.mana);
     expect(mana[1]).toBe(88);
     expect(mana[MANA_WAIT_TICKS]).toBe(88);
@@ -763,11 +774,11 @@ describe('mana', () => {
     const enough = withPlayer(game.start, {
       spell,
       mana,
-      waits: { ...game.start.player.waits, mana: 10 },
+      waits: { ...game.start.player.waits, mana: 99 },
     });
-    expect(play(game, enough, [press('cast')])).toMatchObject({
+    expect(play(game, enough, [press('cast'), ...still(SPELLS[spell].windup)])).toMatchObject({
       types: expect.arrayContaining(['spell-cast']) as string[],
-      state: { player: { mana: 0 } },
+      state: { player: { mana: 0, doing: { spell } } },
     });
     const waits = { ...game.start.player.waits, mana: 10 };
     const less = withPlayer(game.start, { spell, mana: mana - 1, waits });

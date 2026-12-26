@@ -1,4 +1,4 @@
-import { Quaternion, type AnimationClip, type Object3D, type Vector3 } from 'three';
+import { Quaternion, Vector3, type AnimationClip, type Object3D } from 'three';
 
 /** The turn of every bone that clips move, and the place of the hips. All as in the bones. */
 export interface Pose {
@@ -15,6 +15,8 @@ export class Rig {
   readonly above: ReadonlySet<number>;
   readonly below: ReadonlySet<number>;
   readonly rest: Pose;
+  /** Which way is up for the hips, whose place and turn are those in the bone above them. */
+  readonly up = new Vector3(0, 1, 0);
   readonly #hips: Object3D;
 
   /** `names` lists the bones, parents before children. */
@@ -26,6 +28,11 @@ export class Rig {
     this.above = new Set(all.filter((i) => isInside(this.bones[i], waist)));
     this.below = new Set(all.filter((i) => !this.above.has(i)));
     this.#hips = boneOf(body, 'pelvis');
+    const above = new Quaternion();
+    for (let item = this.#hips.parent; item && item !== body; item = item.parent) {
+      above.premultiply(item.quaternion);
+    }
+    this.up.applyQuaternion(above.invert());
     this.rest = this.empty();
     this.bones.forEach((bone, i) => bone.quaternion.toArray(this.rest.turns, i * 4));
     this.#hips.position.toArray(this.rest.hips);

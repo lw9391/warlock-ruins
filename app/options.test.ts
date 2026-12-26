@@ -11,6 +11,7 @@ describe('options in the address', () => {
       scene: 'room',
       zone: 'plaza',
       scale: 1,
+      hero: 'makehuman',
     });
   });
 
@@ -23,6 +24,7 @@ describe('options in the address', () => {
       scene: 'stress',
       zone: 'cenote',
       scale: 0.8,
+      hero: 'makehuman',
     });
   });
 

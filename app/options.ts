@@ -1,6 +1,5 @@
 import type { ZoneName } from '../render/atmosphere.ts';
-import type { HeroName } from '../render/heroes/load.ts';
-import type { SceneName } from '../render/view.ts';
+import type { HeroChoice, SceneName } from '../render/view.ts';
 
 export interface Options {
   /** Shows the measurements and draws at exactly 1920 by 1080, whatever the window's size. */
@@ -22,8 +21,8 @@ export interface Options {
   readonly zone: ZoneName;
   /** Resolution scale, from 0.7 to 1. */
   readonly scale: number;
-  /** One of the bodies being compared, or undefined for the present warlock. */
-  readonly hero: HeroName | undefined;
+  /** Which body the warlock has. The others stay to compare with and to try things on. */
+  readonly hero: HeroChoice;
 }
 
 const ZONES: ReadonlySet<string> = new Set<ZoneName>(['plaza', 'jungle', 'cenote', 'pyramid']);
@@ -35,7 +34,7 @@ function isZone(name: string): name is ZoneName {
 const SCENES: readonly SceneName[] = ['room', 'stress'];
 const MEASURING = ['perf', 'zone', 'hero'];
 
-const HEROES: readonly HeroName[] = ['own', 'makehuman', 'quaternius'];
+const HEROES: readonly HeroChoice[] = ['makehuman', 'own', 'quaternius', 'pack'];
 
 /** Reads the part of the address after the question mark. Anything it cannot read is ignored. */
 export function readOptions(search: string): Options {
@@ -53,6 +52,6 @@ export function readOptions(search: string): Options {
     scene,
     zone: isZone(zone) ? zone : 'plaza',
     scale: Number.isFinite(scale) ? Math.min(1, Math.max(0.7, scale)) : 1,
-    hero: HEROES.find((name) => name === query.get('hero')),
+    hero: HEROES.find((name) => name === query.get('hero')) ?? 'makehuman',
   };
 }

@@ -80,7 +80,22 @@ const action =
   });
 const chest = ({ x, y, z }: Point): Point => ({ x, y: y + EYE, z });
 
-const cast = (spell: Spell, from: Point & { readonly yaw: number }, ticks: number): Scene => ({
+type From = Point & { readonly yaw: number };
+const casting = (spell: Spell, { yaw }: From, tick: number) =>
+  ({
+    doing: { kind: 'cast', tick, length: SPELLS[spell].ticks, yaw, spell },
+    waits: { cast: SPELLS[spell].ticks - tick + 1, roll: 0, sight: 0, mana: 40 },
+    waitLengths: { cast: SPELLS[spell].ticks, roll: 0, sight: 0, mana: 48 },
+  }) as const;
+
+/** The staff is raised for a spell, so many ticks long. */
+const raise = (spell: Spell, from: From, ticks = SPELLS[spell].windup): Scene => ({
+  events: [{ type: 'cast-started', spell }],
+  ticks,
+  state: (tick) => ({ player: casting(spell, from, tick) }),
+});
+/** The spell leaves the staff, so many ticks ago. */
+const cast = (spell: Spell, from: From, ticks: number): Scene => ({
   events: [
     {
       type: 'spell-cast',
@@ -93,9 +108,7 @@ const cast = (spell: Spell, from: Point & { readonly yaw: number }, ticks: numbe
   ticks,
   state: (tick) => ({
     player: {
-      doing: { kind: 'cast', tick, length: SPELLS[spell].ticks, yaw: from.yaw, spell },
-      waits: { cast: SPELLS[spell].ticks - tick + 1, roll: 0, sight: 0, mana: 40 },
-      waitLengths: { cast: SPELLS[spell].ticks, roll: 0, sight: 0, mana: 48 },
+      ...casting(spell, from, SPELLS[spell].windup + tick),
       mana: 100 - SPELLS[spell].mana,
     },
     projectiles:
@@ -199,8 +212,31 @@ export const MOMENTS: readonly Moment[] = [
   uneven('windup-stairs-down', { x: 10.4, y: 1.2, z: 3.75 }, { x: 7.2, y: 0, z: 3.6 }),
   uneven('windup-ramp', { x: 10.4, y: 1.2, z: -0.3 }, { x: 7.3, y: 0.22, z: -0.2 }),
   uneven('windup-edge', { x: 13.2, y: 1.2, z: 8.6 }, { x: 10.7, y: 1.2, z: 8.6 }),
-  { name: 'cast-ember', at: FIGHT, given: facing, then: [cast('ember', FIGHT, 5)] },
-  { name: 'cast-ember-flight', at: FIGHT, given: facing, then: [cast('ember', FIGHT, 9)] },
+  { name: 'raise-ember', at: FIGHT, given: facing, then: [raise('ember', FIGHT, 18)] },
+  {
+    name: 'raise-force',
+    at: FIGHT,
+    given: { ...facing, player: { spell: 'force' } },
+    then: [raise('force', FIGHT, 24)],
+  },
+  {
+    name: 'raise-frost',
+    at: FIGHT,
+    given: { ...facing, player: { spell: 'frost' } },
+    then: [raise('frost', FIGHT, 28)],
+  },
+  {
+    name: 'cast-ember',
+    at: FIGHT,
+    given: facing,
+    then: [raise('ember', FIGHT), cast('ember', FIGHT, 5)],
+  },
+  {
+    name: 'cast-ember-flight',
+    at: FIGHT,
+    given: facing,
+    then: [raise('ember', FIGHT), cast('ember', FIGHT, 9)],
+  },
   {
     name: 'landed-ember',
     at: BY_PILLAR,
@@ -223,13 +259,13 @@ export const MOMENTS: readonly Moment[] = [
     name: 'cast-force',
     at: FIGHT,
     given: { ...facing, player: { spell: 'force' } },
-    then: [cast('force', FIGHT, 8)],
+    then: [raise('force', FIGHT), cast('force', FIGHT, 8)],
   },
   {
     name: 'cast-frost',
     at: FIGHT,
     given: { ...facing, player: { spell: 'frost' } },
-    then: [cast('frost', FIGHT, 10)],
+    then: [raise('frost', FIGHT), cast('frost', FIGHT, 10)],
   },
   {
     name: 'cast-sight',
@@ -266,6 +302,7 @@ export const MOMENTS: readonly Moment[] = [
     at: FIGHT,
     given: facing,
     then: [
+      raise('ember', FIGHT),
       cast('ember', FIGHT, 5),
       {
         events: [{ type: 'monster-phase', who: 'jaguar', phase: 'dodge' }],
@@ -414,7 +451,7 @@ export const MOMENTS: readonly Moment[] = [
     name: 'drinking',
     at: { ...FIGHT, yaw: 0 },
     given: { player: { health: 2 } },
-    then: [{ events: [{ type: 'heal-started' }], ticks: 26, state: action('heal', HEAL_TICKS) }],
+    then: [{ events: [{ type: 'heal-started' }], ticks: 56, state: action('heal', HEAL_TICKS) }],
   },
   {
     name: 'healed',

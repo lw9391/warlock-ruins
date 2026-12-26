@@ -2,6 +2,7 @@ import type { GameEvent } from './events.ts';
 import type { Game } from './game.ts';
 import { IDLE, type Action, type Intent } from './intent.ts';
 import { distance, forwards, yawTo, type Point } from './shapes.ts';
+import { SPELLS, type Spell } from './spells.ts';
 import type { GameState, Player } from './state.ts';
 import { CAMERA } from './tuning.ts';
 
@@ -30,6 +31,18 @@ export const withPlayer = (state: GameState, change: Partial<Player>): GameState
   ...state,
   player: { ...state.player, ...change },
 });
+
+/** With the staff raised, so that the spell leaves in the next tick, to where that tick aims. */
+export const raised = (state: GameState, spell: Spell = 'ember'): GameState => {
+  const { windup, ticks } = SPELLS[spell];
+  const { waits, waitLengths } = state.player;
+  return withPlayer(state, {
+    spell,
+    doing: { kind: 'cast', tick: windup, length: ticks, yaw: state.player.yaw, spell },
+    waits: { ...waits, cast: ticks - windup + 1 },
+    waitLengths: { ...waitLengths, cast: ticks },
+  });
+};
 
 /** Where to look for the reticle to be on a point, if nothing is in the way. */
 export function aimAt({ player }: GameState, to: Point): Pick<Intent, 'aimYaw' | 'aimPitch'> {

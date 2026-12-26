@@ -63,6 +63,28 @@ describe('effects', () => {
     expect(scene.children).toHaveLength(parts);
   });
 
+  it('gather light at the raised staff until the spell leaves or is broken off', () => {
+    const doing = { kind: 'cast', tick: 5, length: 54, yaw: 0, spell: 'ember' };
+    const casts = { ...STATE, player: { ...player, doing } } as unknown as GameState;
+    const { effects, draw, happen } = setUp();
+    const brightness = (): number => effects.glows[0]?.intensity ?? 0;
+    happen({ type: 'cast-started', spell: 'ember' });
+    draw(0.1, casts);
+    const early = brightness();
+    draw(0.25, casts);
+    expect(early).toBeGreaterThan(0);
+    expect(brightness()).toBeGreaterThan(early);
+    expect(effects.particles.alive).toBeGreaterThan(5);
+    happen({ type: 'cast-broken-off' });
+    draw(TICK_SECONDS, casts);
+    expect(effects.glows).toEqual([]);
+    // Also when the caster dies.
+    happen({ type: 'cast-started', spell: 'ember' });
+    draw(0.2, casts);
+    draw(TICK_SECONDS);
+    expect(effects.glows).toEqual([]);
+  });
+
   it('are over after a while', () => {
     const { effects, draw, happen } = setUp();
     happen(landed('vines', true), { type: 'healed' }, { type: 'rested', shrine: 'shrine' });

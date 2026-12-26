@@ -4,7 +4,7 @@ import type { LevelTrap } from './level.ts';
 import { MONSTERS } from './monsters.ts';
 import type { GameState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
-import { aimAt, hold, play, press, still, withPlayer } from './test-play.ts';
+import { aimAt, hold, play, press, raised, still, withPlayer } from './test-play.ts';
 
 /** Across the way north: first the plate, then the lane. */
 const DARTS: LevelTrap = {
@@ -114,11 +114,14 @@ describe('the dart wall', () => {
   });
 
   it('does nothing while it is frozen, not even what it was about to do', () => {
-    const frost = { ...press('spell-3', 'cast'), ...aimAt(at(0, -1.5), { x: -2, y: 1.1, z: -4 }) };
-    const { events, state } = play(game, at(0, -1.5), [{}, {}, frost, ...still(490)]);
+    const aim = aimAt(at(0, -1.5), { x: -2, y: 1.1, z: -4 });
+    const from = raised(at(0, -1.5), 'frost');
+    const { doing } = from.player;
+    if (!doing) throw new Error('The staff is raised');
+    const soon = withPlayer(from, { doing: { ...doing, tick: doing.tick - 2 } });
+    const { events, state } = play(game, soon, [{}, {}, aim, ...still(490)]);
     expect(events).toMatchObject([
       { type: 'trap-phase', phase: 'warning', tick: 1 },
-      { type: 'spell-chosen' },
       { type: 'spell-cast' },
       { type: 'spell-landed', on: 'darts', reacted: true },
       { type: 'reacted', who: 'darts', did: 'freeze' },
