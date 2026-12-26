@@ -119,7 +119,7 @@ One inscription-like typeface with an open licence for titles, a plain sans-seri
 
 Pixel ratio is capped at 1 by default, with resolution scaling between 0.7 and 1.
 
-The buffers of the after-effects depend only on the size of the picture and come on top: about 62 MB at 1920 × 1080. `?perf` shows them on their own line.
+The buffers of the after-effects depend only on the size of the picture and come on top: about 18 MB at 1920 × 1080. `?perf` shows them on their own line.
 
 During the trial of three warlocks (PLAN) each of them may have 12,000 triangles, which brings the heaviest view to about 355,000. The one that is chosen gets its own line in this table, and the stress scene gives up as many triangles as it needs. All of this waits for the measurements of task 0.8.
 

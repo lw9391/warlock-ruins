@@ -28,7 +28,10 @@ import { backdropPyramid, createPieces, type PieceName } from './pieces.ts';
 const REGION = 64 / 3;
 /** Half the side of the square that is built, in metres. */
 const EXTENT = 32;
-/** One grain texture with its smaller copies takes 21 MB; four and the shadow map take 117. */
+/**
+ * One grain texture with its smaller copies takes 5 MB; four and the shadow map take 53. That is far
+ * below the budget since the grain has one channel (task 0.8), so this scene measures no memory.
+ */
 const GRAIN_SIZE = 2048;
 
 const FLAMES_HEIGHT = 1.5;
@@ -49,7 +52,7 @@ interface Runner {
 }
 
 /**
- * A made-up plaza as heavy as the budgets of ART_DIRECTION, section 8, allow. It is there to
+ * A made-up plaza with as much to draw as the budgets of ART_DIRECTION, section 8, allow. It is there to
  * measure, not to play: nothing in it is a rule, a level or final art.
  */
 export class StressScene {
