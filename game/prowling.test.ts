@@ -15,6 +15,7 @@ import {
   yawTo,
   type Lane,
 } from './shapes.ts';
+import type { Spell } from './spells.ts';
 import type { GameState, MonsterPhase, MonsterState } from './state.ts';
 import { ahead, box, FLOOR, testLevel } from './test-level.ts';
 import { aimAt, hold, play, press, still, withPlayer } from './test-play.ts';
@@ -659,6 +660,42 @@ describe('the rush', () => {
     }
   });
 
+  it('may also begin when somebody runs away from it', async () => {
+    const all = Array.from({ length: 60 }, (_, i) => i * 37);
+    const { game, state } = await hunts(9, { yaw: Math.PI });
+    const begun = all.filter((tick) => {
+      const runs = hold(60, { moveForward: -1, sprint: true });
+      const { states } = play(game, { ...state, tick }, runs);
+      return states.some((one) => monsterOf(one).rushes);
+    });
+    expect(begun.length).toBeGreaterThan(10);
+    expect(begun.length).toBeLessThan(58);
+  });
+
+  it('is given up when something is in the way', async () => {
+    const low = { solids: [FLOOR, box([-20, 20], [0, 0.9], [-2, -1.5])] };
+    const { game, state } = await hunts(8, { rushes: true }, low);
+    const { states, events } = play(game, state, still(120));
+    expect(phases(events)).not.toContain('windup');
+    expect(states.slice(60).some((one) => !monsterOf(one).rushes)).toBe(true);
+  });
+
+  it('slides at half the speed in twice the time when it is slow', async () => {
+    const { game, state } = await hunts(14, { rushes: true, slowTicks: 900, pace: 0.5 });
+    const { states } = play(game, state, still(300));
+    const all = states.map(monsterOf);
+    const first = all.findIndex(({ phase }) => phase === 'windup');
+    const winds = all.slice(first - 1).filter(({ phase }, i) => i === 0 || phase === 'windup');
+    for (const [i, one] of winds.slice(1).entries()) {
+      expect(Math.abs((winds[i]?.speed ?? 0) - one.speed)).toBeLessThan(0.6);
+    }
+    const end = winds[2 * RUSH.slides + 2];
+    if (!end?.lane) throw new Error('No lane');
+    expect(end.speed).toBe(0);
+    expect(distance(end, end.lane)).toBeLessThan(0.01);
+    expect(winds[RUSH.slides]?.speed).toBeGreaterThan(0.5);
+  });
+
   it('slides into no wall and no pit', async () => {
     const wall = box([-20, 20], [0, 3], [1, 2]);
     const pit = [{ ...FLOOR, z: -19.4 }];
@@ -677,13 +714,12 @@ describe('a jaguar dodges', () => {
   const shots = async (
     far: number,
     change: Partial<MonsterState> = {},
-    spell: 'spell-1' | 'spell-3' = 'spell-1',
     level: Partial<Level> = {},
   ) => {
     const { game, state } = await hunts(far, { circleTicks: 900, yaw: Math.PI, ...change }, level);
     return Array.from({ length: 60 }, (_, i) => {
       const from = { ...state, tick: i * 37 };
-      const cast = { ...press(spell, 'cast'), ...aimAt(from, { ...monsterOf(from), y: 0.45 }) };
+      const cast = { ...press('cast'), ...aimAt(from, { ...monsterOf(from), y: 0.45 }) };
       return play(game, from, [cast, ...still(50)]);
     });
   };
@@ -709,6 +745,7 @@ describe('a jaguar dodges', () => {
   it('to both sides, in one hop, and goes on where it was', async () => {
     const all = (await shots(13, { rushes: true })).filter((one) => share([one], 'dodge') > 0);
     const sides = all.map(({ states }) => {
+      const after = states.map(monsterOf).findLastIndex(({ phase }) => phase === 'dodge') + 1;
       const hops = states.map(monsterOf).filter(({ phase }) => phase === 'dodge');
       expect(hops.length).toBeLessThanOrEqual((JAGUAR.lasts.dodge ?? 0) + 1);
       const [first, last] = [hops[0], hops.at(-1)];
@@ -718,7 +755,8 @@ describe('a jaguar dodges', () => {
       expect(Math.abs(aside)).toBeLessThan(JAGUAR.dodge.metres + 0.1);
       // It keeps its eyes on whoever shoots, and forgets no rush.
       expect(Math.abs(turnTo(last.yaw, Math.PI))).toBeLessThan(0.3);
-      expect(last.rushes).toBe(true);
+      const next = states[after] && monsterOf(states[after]);
+      expect(next).toMatchObject({ phase: 'approach', rushes: true, side: last.side });
       // Seen from the jaguar that faces the player, its left is the player's right.
       expect(Math.sign(aside)).toBe(last.side);
       return last.side;
@@ -735,15 +773,66 @@ describe('a jaguar dodges', () => {
   });
 
   it('only while it runs or circles, so an attack that misses is a chance to hit it', async () => {
-    for (const phase of ['recover', 'stagger'] as const) {
-      const all = await shots(13, { phase, length: 200 });
+    const lane = { x: 0, y: 0, z: -13, yaw: Math.PI, length: 1, width: 1.4 };
+    for (const phase of ['recover', 'stagger', 'windup', 'strike'] as const) {
+      const all = await shots(13, { phase, length: 200, lane });
       expect(share(all, 'dodge'), phase).toBe(0);
       expect(share(all, 'hit'), phase).toBe(1);
     }
   });
 
-  it('nothing but what flies and burns', async () => {
-    expect(share(await shots(5, {}, 'spell-3'), 'dodge')).toBe(0);
+  /** Bolts that are made up, at a jaguar 6 m to the north, and how often it dodges them. */
+  const boltsAt = async (spell: Spell, x: number, level: Partial<Level> = {}) => {
+    const { game, state } = await hunts(13, { circleTicks: 900, yaw: Math.PI }, level);
+    const all = Array.from({ length: 60 }, (_, i) => {
+      const id = 1000 + i * 37;
+      const flies = { velocity: { x: 0, y: 0, z: -28 }, reach: 30, bend: 0 };
+      const bolt = { id, spell, x, y: 0.45, z: -5, ...flies };
+      return play(game, { ...state, tick: id, projectiles: [bolt] }, still(20));
+    });
+    return share(all, 'dodge');
+  };
+
+  it('nothing but what burns, is about to hit it, and has nothing in between', async () => {
+    expect(await boltsAt('ember', 0)).toBeGreaterThan(0.5);
+    expect(await boltsAt('frost', 0)).toBe(0);
+    expect(await boltsAt('force', 0)).toBe(0);
+    expect(await boltsAt('ember', 2.5)).toBe(0);
+    const wall = { solids: [FLOOR, box([-3, 3], [0, 3], [-9, -8.5])] };
+    expect(await boltsAt('ember', 0, wall)).toBe(0);
+  });
+
+  it('straight ahead when it circles, never backwards', async () => {
+    for (const side of [1, -1] as const) {
+      const circles = { side, yaw: Math.PI + side * 1.4, speed: 3 };
+      const all = (await shots(5, circles)).filter((one) => share([one], 'dodge') > 0);
+      expect(all.length).toBeGreaterThan(5);
+      for (const { states } of all) {
+        const hops = states.map(monsterOf).filter(({ phase }) => phase === 'dodge');
+        const [first, last] = [hops[0], hops.at(-1)];
+        if (!first || !last) throw new Error('No hop');
+        const to = forwards(first.yaw);
+        expect((last.x - first.x) * to.x + (last.z - first.z) * to.z).toBeGreaterThan(1);
+        expect(last.yaw).toBe(first.yaw);
+        expect(last.side).toBe(side);
+      }
+    }
+  });
+
+  it('as far as ever when it is slow, but in twice the time', async () => {
+    const hop = { phase: 'dodge', length: JAGUAR.lasts.dodge ?? 0, dodgeYaw: 0, yaw: 0 } as const;
+    const { game, state } = await hunts(13, hop);
+    const goes = (change: Partial<MonsterState>) => {
+      const { states } = play(game, withMonster(state, change), still(60));
+      const hops = states.map(monsterOf).filter(({ phase }) => phase === 'dodge');
+      return {
+        ticks: hops.length,
+        metres: distance(monsterOf(state), hops.at(-1) ?? monsterOf(state)),
+      };
+    };
+    const [quick, slow] = [goes({}), goes({ slowTicks: 240, pace: 0.5 })];
+    expect(slow.ticks / quick.ticks).toBeCloseTo(2, 0);
+    expect(slow.metres / quick.metres).toBeCloseTo(1, 1);
   });
 
   it('never into a wall or a pit', async () => {
@@ -751,9 +840,9 @@ describe('a jaguar dodges', () => {
       FLOOR,
       ...[box([-9, -gap], [0, 3], [-20, -5]), box([gap, 9], [0, 3], [-20, -5])],
     ];
-    expect(share(await shots(13, {}, 'spell-1', { solids: between(1) }), 'dodge')).toBe(0);
+    expect(share(await shots(13, {}, { solids: between(1) }), 'dodge')).toBe(0);
     const path = { solids: [{ ...FLOOR, width: 2 }], fallBelow: -1 };
-    expect(share(await shots(13, {}, 'spell-1', path), 'dodge')).toBe(0);
+    expect(share(await shots(13, {}, path), 'dodge')).toBe(0);
   });
 });
 
@@ -945,6 +1034,20 @@ describe('a jaguar on ice that melts', () => {
 });
 
 describe('several jaguars', () => {
+  it('decide each for itself', async () => {
+    const pair = [jaguar(-1.5, -8, { id: 'one' }), jaguar(1.5, -8, { id: 'other' })];
+    const game = await start({ monsters: pair });
+    const pairs = (phase: MonsterPhase) =>
+      Array.from({ length: 60 }, (_, i) => {
+        const monsters = game.start.monsters.map((one) => ({ ...one, phase, tick: 9, length: 9 }));
+        return play(game, { ...game.start, tick: i * 37, monsters }, [{}]).state.monsters;
+      });
+    const alike = pairs('recover').filter(([one, other]) => one?.rushes === other?.rushes);
+    expect(alike.length).toBeLessThan(45);
+    const both = pairs('strike').filter(([one, other]) => one?.circleTicks === other?.circleTicks);
+    expect(both.length).toBeLessThan(10);
+  });
+
   it('never attack more than two at once, and none waits for ever', async () => {
     const places = [-6, -3, 0, 3, 6].map((x) => jaguar(x, -7, { id: `jaguar ${x}` }));
     const game = await start({ monsters: places });

@@ -218,6 +218,7 @@ describe('no jumps', () => {
     { phase: 'windup', length: 25 / 60 },
     { phase: 'strike', length: 16 / 60, speed: 5 / (16 / 60) },
     { phase: 'dodge', length: 20 / 60 },
+    { phase: 'dodge', length: 20 / 60, way: 0.3 },
     { phase: 'recover', length: 0.7 },
     { phase: 'stagger', length: 0.8 },
     { phase: 'approach', length: 1.07, speed: 1.8, turn: 1 },
@@ -403,8 +404,8 @@ describe('the leap and the fall', () => {
 });
 
 describe('the hop out of the way', () => {
-  const hop = (side: 1 | -1): Scene =>
-    scene('', going(3, 0, 1), { phase: 'dodge', length: 20 / 60, side });
+  const hop = (way: number): Scene =>
+    scene('', going(3, 0, 1), { phase: 'dodge', length: 20 / 60, way });
 
   it('goes as far and as fast as in the rules', () => {
     const { metres, first, last } = MONSTERS.jaguar.dodge;
@@ -416,7 +417,7 @@ describe('the hop out of the way', () => {
     const rest = restTips();
     const heights: number[][] = [];
     const leans: number[] = [];
-    play(beast, hop(side), 120, ({ phase }) => {
+    play(beast, hop((side * Math.PI) / 2), 120, ({ phase }) => {
       if (phase !== 'dodge') return;
       heights.push(PAWS.map((_, leg) => tipOf(beast, rest, leg).y));
       const paws = PAWS.map((_, leg) => beast.root.worldToLocal(tipOf(beast, rest, leg)).x);
@@ -427,6 +428,24 @@ describe('the hop out of the way', () => {
     expect(Math.max(...at(0.98))).toBeLessThan(0.05);
     // At first the body is ahead of its paws, towards where it goes. Left is +x of the root.
     expect((leans[Math.floor(0.15 * leans.length)] ?? 0) * side).toBeGreaterThan(0.05);
+  });
+
+  it('springs off the hind paws when it goes ahead, and does not lean over', () => {
+    for (const way of [0, 0.3, -0.3]) {
+      const { beast } = newBeast();
+      const rest = restTips();
+      const tips: Vector3[][] = [];
+      play(beast, hop(way), 120, ({ phase }) => {
+        if (phase !== 'dodge') return;
+        tips.push(PAWS.map((_, leg) => beast.root.worldToLocal(tipOf(beast, rest, leg))));
+        expect(Math.abs(placeOf(beast, 'chest').x)).toBeLessThan(0.08);
+      });
+      const early = tips[Math.floor(0.15 * tips.length)] ?? [];
+      const height = (legs: readonly number[]) =>
+        legs.reduce((sum, leg) => sum + (early[leg]?.y ?? 0), 0) / 2;
+      expect(height([0, 1])).toBeGreaterThan(height([2, 3]) + 0.02);
+      expect(Math.max(...(tips.at(-1) ?? []).map(({ y }) => y))).toBeLessThan(0.05);
+    }
   });
 
   it('pushes off with paws that stay where they are', () => {

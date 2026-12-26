@@ -84,6 +84,11 @@ describe('blending between ticks', () => {
 });
 
 describe('a monster as drawn', () => {
+  it('knows where it hops', () => {
+    const hops = monster({ phase: 'dodge', dodgeYaw: 1.25 });
+    expect(blendMonster(hops, hops, 0.5).dodgeYaw).toBe(1.25);
+  });
+
   const monster = (change: Partial<MonsterState>): MonsterState =>
     ({
       x: 0,

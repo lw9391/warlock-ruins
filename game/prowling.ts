@@ -111,7 +111,7 @@ function enter(turn: Turn, monster: MonsterState, phase: MonsterPhase): MonsterS
     // Only what walks on keeps its speed.
     speed: phase === 'approach' || phase === 'idle' ? monster.speed : 0,
     lane: phase === 'strike' ? monster.lane : null,
-    rushes: phase === 'approach' ? isRushing(turn, monster) : monster.rushes,
+    rushes: phase === 'approach' ? isRushing(turn, monster) : phase === 'dodge' && monster.rushes,
     // After these it circles for a while, unless it is hurt before that.
     circleTicks:
       phase === 'notice' || phase === 'recover'
@@ -122,10 +122,10 @@ function enter(turn: Turn, monster: MonsterState, phase: MonsterPhase): MonsterS
 }
 
 /** After a dodge it goes on with what it was doing. */
-function isRushing({ tick }: Turn, { kind, phase, rushes }: MonsterState): boolean {
+function isRushing({ tick }: Turn, { id, kind, phase, rushes }: MonsterState): boolean {
   if (phase === 'dodge') return rushes;
   const { first, later } = MONSTERS[kind].rush.chance;
-  return scatter(tick, 1) < (phase === 'notice' || phase === 'idle' ? first : later);
+  return scatter(id, tick, 'rush') < (phase === 'notice' || phase === 'idle' ? first : later);
 }
 
 /** What a phase that is over leads to. The others last until something happens. */
@@ -162,10 +162,7 @@ export function passMonsters(turn: Turn, state: GameState): GameState {
     const after = AFTER[phase];
     if (!after) return monster;
     const next = enter(turn, monster, after);
-    // From a dodge it goes on round the way that it hopped.
-    if (after === 'approach' && phase !== 'dodge') {
-      return { ...next, side: sideOf(next, state.player) };
-    }
+    if (after === 'approach') return { ...next, side: sideOf(next, state.player) };
     return next;
   });
   return { ...state, monsters };
@@ -175,17 +172,19 @@ export function passMonsters(turn: Turn, state: GameState): GameState {
 const sideOf = (monster: MonsterState, player: Player): 1 | -1 =>
   turnTo(yawTo(monster, player), monster.yaw) < 0 ? -1 : 1;
 
-function circleTicksOf({ tick }: Turn, { kind }: MonsterState): number {
+function circleTicksOf({ tick }: Turn, { id, kind }: MonsterState): number {
   const { least, most } = MONSTERS[kind].circle;
-  return least + Math.floor(scatter(tick, 0) * (most - least));
+  return least + Math.floor(scatter(id, tick, 'circle') * (most - least));
 }
 
 /**
- * From 0 to 1, different in every tick but always the same in the same one. `of` is a number for
- * what is decided, so that two decisions in one tick have nothing to do with each other.
+ * From 0 to 1, different in every tick but always the same in the same one. Neither two monsters
+ * nor two decisions of the same one have anything to do with each other.
  */
-function scatter(tick: number, of: number): number {
-  let mixed = Math.imul(tick + of * 0x3c6ef372, 0x9e3779b1);
+function scatter(who: Who, tick: number, what: string): number {
+  let of = 0;
+  for (const letter of `${who} ${what}`) of = Math.imul(of ^ letter.charCodeAt(0), 0x01000193);
+  let mixed = Math.imul(tick ^ of, 0x9e3779b1);
   mixed = Math.imul(mixed ^ (mixed >>> 15), 0x85ebca6b);
   return ((mixed ^ (mixed >>> 13)) >>> 0) / 2 ** 32;
 }
@@ -274,7 +273,7 @@ function move(turn: Turn, state: GameState, before: MonsterState): MonsterState 
     case 'strike':
       return pounce(turn, monster);
     case 'dodge':
-      return hop(turn, monster, player);
+      return hop(turn, monster);
     case 'stagger':
     case 'recover':
     case 'dead':
@@ -336,7 +335,11 @@ function prowl(turn: Turn, state: GameState, monster: MonsterState): MonsterStat
     if (far > attacks.rush.distance) return steer(turn, state, monster, there, rush.speed);
   }
   const name = monster.rushes ? 'rush' : 'pounce';
-  if (far > circle.chases && !monster.rushes) return steer(turn, state, monster, there, speed);
+  if (far > circle.chases && !monster.rushes) {
+    const chance = (rush.chance.chasing * monster.pace) / TICKS_PER_SECOND;
+    const rushes = far > attacks.rush.distance && scatter(monster.id, turn.tick, 'chase') < chance;
+    return steer(turn, state, { ...monster, rushes }, there, speed);
+  }
 
   const attackers = monsters.filter(({ phase }) => phase === 'windup' || phase === 'strike');
   // With something in the way it goes on round until the way is free.
@@ -537,33 +540,37 @@ function dodge(turn: Turn, state: GameState, monster: MonsterState): MonsterStat
     const ahead = (toX * x + toY * y + toZ * z) / speed;
     const aside = Math.sqrt(Math.max(0, toX ** 2 + toY ** 2 + toZ ** 2 - ahead ** 2));
     const isNear = ahead > 0 && ahead <= (speed * row.sees) / TICKS_PER_SECOND;
-    return isNear && aside < radius + height;
+    return isNear && aside < radius + height && turn.physics.isClear(bolt, middle);
   });
   if (!comes) return monster;
   const { near, far } = row;
   const share = (distance(monster, state.player) - near.metres) / (far.metres - near.metres);
   const chance = near.chance + (far.chance - near.chance) * Math.max(0, Math.min(1, share));
   const judged = { ...monster, judged: comes.id };
-  if (monster.dodgeWait > 0 || scatter(comes.id, 2) >= chance) return judged;
+  if (monster.dodgeWait > 0 || scatter(monster.id, comes.id, 'dodge') >= chance) return judged;
 
   const there = yawTo(monster, state.player);
-  const first = scatter(comes.id, 3) < 0.5 ? 1 : -1;
+  const first = scatter(monster.id, comes.id, 'side') < 0.5 ? 1 : -1;
+  const wayTo = (side: 1 | -1): number => there + (side * Math.PI) / 2;
   const side = ([first, first === 1 ? -1 : 1] as const).find(
-    (one) => wayFor(turn, monster, there + (one * Math.PI) / 2, row.metres).covered >= row.least,
+    (one) =>
+      // Nobody hops backwards out of a walk.
+      Math.cos(turnTo(monster.yaw, wayTo(one))) > row.backwards &&
+      wayFor(turn, monster, wayTo(one), row.metres).covered >= row.least,
   );
   if (side === undefined) return judged;
-  const hops = { ...judged, side, dodgeWait: row.waits };
+  const hops = { ...judged, side, dodgeYaw: wayTo(side), dodgeWait: row.waits };
   return enter(turn, hops, 'dodge');
 }
 
-/** Sideways as seen from whoever it watches, fast at first and then slower. */
-function hop(turn: Turn, monster: MonsterState, player: Player): MonsterState {
-  const { tick, length, kind, side, pace } = monster;
+/** Across the way of what flies at it, fast at first and then slower. */
+function hop(turn: Turn, monster: MonsterState): MonsterState {
+  const { tick, length, kind, dodgeYaw, yaw, pace } = monster;
   const { metres, ...speeds } = MONSTERS[kind].dodge;
-  const there = yawTo(monster, player);
   const way =
     metres * (coveredAt(tick / length, speeds) - coveredAt((tick - pace) / length, speeds));
-  return { ...go(turn, face(monster, there), there + (side * Math.PI) / 2, way), speed: 0 };
+  const hops = go(turn, monster, dodgeYaw, way);
+  return { ...hops, speed: hops.speed * Math.max(0, Math.cos(turnTo(yaw, dodgeYaw))) };
 }
 
 /** The share of its way that is behind it after a share of its time, if it slows down evenly. */

@@ -160,8 +160,8 @@ export interface MonsterState extends Standing, Timed {
   readonly kind: MonsterKind;
   readonly phase: MonsterPhase;
   /**
-   * Metres per second that it really walks or pounces, the way it faces. A dodge goes sideways and
-   * is no part of this.
+   * Metres per second that it really walks or pounces, the way it faces. Of a dodge only the
+   * part that goes ahead counts.
    */
   readonly speed: number;
   /** Metres per second downwards, after it went over an edge. */
@@ -185,7 +185,9 @@ export interface MonsterState extends Standing, Timed {
   /** Ticks left in which it dodges nothing, and the last projectile that it has thought about. */
   readonly dodgeWait: number;
   readonly judged: number;
-  /** The way round: 1 has the player on its right. A dodge goes that way, too: 1 is to its left. */
+  /** The direction of its last dodge. The body does not turn while it hops. */
+  readonly dodgeYaw: number;
+  /** The way round: 1 has the player on its right. */
   readonly side: 1 | -1;
   readonly health: number;
   readonly maxHealth: number;

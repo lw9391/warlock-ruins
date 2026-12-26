@@ -21,7 +21,6 @@ export interface Cue {
 const CAST = { ember: 'cast-ember', force: 'cast-force', frost: 'cast-frost' } as const;
 const PHASE: Readonly<Partial<Record<MonsterPhase, SoundName>>> = {
   notice: 'notice',
-  dodge: 'roll',
   windup: 'windup-jaguar',
   strike: 'pounce',
   stagger: 'stagger',
@@ -52,6 +51,13 @@ export function cuesOf(
 ): readonly Cue[] {
   const cues = events.flatMap((event) => cueOf(event, previous, current, level) ?? []);
   const [before, now] = [previous.player, current.player];
+  for (const monster of current.monsters) {
+    // A rush is announced. Whoever has just noticed somebody or is woken by a hit growls anyway.
+    const was = previous.monsters.find(({ id }) => id === monster.id);
+    const growled = was?.phase === 'idle' || was?.phase === 'notice';
+    if (monster.rushes && was?.rushes === false && !growled)
+      cues.push({ sound: 'notice', at: monster });
+  }
   if (!before.onGround && now.onGround && before.fallSpeed > FALL) {
     cues.push({ sound: 'touch-down', at: null });
   }
@@ -127,10 +133,11 @@ function cueOf(
     case 'monster-phase': {
       const before = previous.monsters.find(({ id }) => id === event.who)?.phase;
       const monster = monsters.find(({ id }) => id === event.who);
-      // One that is hit from afar comes at once, but not without a growl. Nor does one that rushes.
-      const rushes = monster?.rushes === true && before !== 'notice' && before !== 'dodge';
-      const growls = event.phase === 'approach' && (before === 'idle' || rushes);
+      // One that is hit from afar comes at once, but not without a growl.
+      const growls = event.phase === 'approach' && before === 'idle';
       const sound = growls ? 'notice' : PHASE[event.phase];
+      // Like a roll of the player, but of something heavier.
+      if (event.phase === 'dodge' && monster) return { sound: 'roll', at: monster, higher: 0.7 };
       if (!sound || !monster) return null;
       return event.phase === 'windup'
         ? { sound, at: monster, of: event.who }

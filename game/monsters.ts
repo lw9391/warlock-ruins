@@ -59,12 +59,13 @@ interface MonsterRow {
   readonly attacks: Readonly<Record<AttackName, AttackRow>>;
   /**
    * How fast it runs when it rushes, and from how far away at least. The chances are for when it
-   * has just found the player, and for every time after that.
+   * has just found the player, for every time after that, and for each second in which it has to run
+   * after somebody.
    */
   readonly rush: {
     readonly speed: number;
     readonly least: number;
-    readonly chance: { readonly first: number; readonly later: number };
+    readonly chance: { readonly first: number; readonly later: number; readonly chasing: number };
   };
   /**
    * A hop out of the way of what flies at it with this element, while it runs or circles: so many
@@ -75,6 +76,8 @@ interface MonsterRow {
     readonly from: Element;
     readonly metres: number;
     readonly least: number;
+    /** The cosine of the widest angle between its body and the way that it hops. */
+    readonly backwards: number;
     /** How fast at its two ends, as for the lane of an attack. */
     readonly first: number;
     readonly last: number;
@@ -122,9 +125,18 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterRow>> = {
         },
       },
     },
-    rush: { speed: 8.5, least: 5, chance: { first: 0.8, later: 0.4 } },
+    rush: { speed: 8.5, least: 5, chance: { first: 0.8, later: 0.4, chasing: 0.7 } },
     dodge: {
-      ...{ from: 'burn', metres: 2.4, least: 1.6, first: 1.7, last: 0.3, sees: 18, waits: 100 },
+      ...{
+        from: 'burn',
+        metres: 2.4,
+        least: 1.6,
+        backwards: -0.3,
+        first: 1.7,
+        last: 0.3,
+        sees: 18,
+        waits: 100,
+      },
       near: { metres: 4, chance: 0.15 },
       far: { metres: 11, chance: 0.75 },
     },
@@ -165,6 +177,7 @@ export function startMonster({ id, kind, x, y, z, yaw }: MonsterSpawn): MonsterS
     angryTicks: 0,
     dodgeWait: 0,
     judged: 0,
+    dodgeYaw: 0,
     side: 1,
     health,
     maxHealth: health,

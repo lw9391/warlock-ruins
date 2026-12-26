@@ -273,7 +273,7 @@ export const MOMENTS: readonly Moment[] = [
         state: (tick) =>
           jaguar('dodge', tick, {
             ...along(FOE, forwards(FOE.yaw + Math.PI / 2), (dodge.metres * tick) / LASTS.dodge),
-            side: 1,
+            dodgeYaw: FOE.yaw + Math.PI / 2,
           }),
       },
     ],
